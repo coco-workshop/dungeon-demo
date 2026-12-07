@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.8.0] - 2026-12-06
+
+### Added
+- **Level screens:** when you enter the dungeon and each time you go down the stairs, the view shows a level screen and waits for a key. The monsters wait too. It shows:
+  - "YOU ENTER THE DUNGEON" or "YOU DESCEND THE STAIRS"
+  - the level number
+  - a flight of steps
+  - your kills and hit points
+
 ## [0.7.0] - 2026-12-06
 
 ### Changed

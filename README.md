@@ -21,12 +21,14 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
+- **Between levels:** a screen shows the new level number, your kills and hit points, and waits for a key. It appears when you enter the dungeon and each time you go down the stairs.
 - **Map:** a top-down map (**M**) with fog of war. Squares show only once you have seen them, and monsters only while they are in sight.
 - **Between key presses:** the world keeps going. The torch flickers, monsters in view stir, and nearby monsters close in.
 
 ![Monsters](docs/images/monsters_preview.png)
 ![Torch light](docs/images/light_preview.png)
 ![Map with fog of war](docs/images/fog_preview.png)
+![Level screens](docs/images/level_screen.png)
 ![Monsters in your square](docs/images/in_your_square.png)
 ![Attack indicators](docs/images/attack_indicator.png)
 

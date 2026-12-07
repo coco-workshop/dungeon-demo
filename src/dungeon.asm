@@ -153,6 +153,8 @@ NewGame lda     #MAXHP
         clr     steps
         clr     regen
         jsr     NewLevel
+        clra                    the "you enter the dungeon" screen
+        jsr     LevelScreen
         lda     #12
         ldx     #m_enter
         jsr     LogLine
@@ -617,6 +619,8 @@ k_stair lda     level
         bhs     k_sl
         inc     level
 k_sl    jsr     NewLevel
+        lda     #1              the "you descend" screen
+        jsr     LevelScreen
         lda     #12
         jsr     LogStart
         ldx     #m_desc
@@ -626,6 +630,89 @@ k_sl    jsr     NewLevel
         ldx     #m_dot
         jsr     LogPut
         jmp     k_fin
+
+********************************************************************
+* LevelScreen: between levels, the view shows where you are going:
+* A = 0 entering the dungeon, 1 going down the stairs. The level
+* number, a flight of steps, your kills and hit points, and a key to
+* go on. The world waits meanwhile.
+********************************************************************
+LevelScreen
+        clr     idleon          nothing moves while this is up
+        pshs    a
+        jsr     ToBuffer
+        clr     rx              a black view
+        clr     ry
+        lda     #VIEWW
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     ls_dn
+        jsr     PrintAt
+        fcb     1,10,10,0
+        fcc     "YOU ENTER THE DUNGEON"
+        fcb     0
+        bra     ls_lv
+ls_dn   jsr     PrintAt
+        fcb     1,10,10,0
+        fcc     "YOU DESCEND THE STAIRS"
+        fcb     0
+ls_lv   jsr     PrintAt
+        fcb     8,28,11,0
+        fcc     "LEVEL "
+        fcb     0
+        lda     level
+        jsr     PutNum2
+        ldu     #shsteps        a flight of steps
+        clr     cdark
+        ldd     #36*256+44
+        std     gx
+        ldd     #24*256+32
+        std     gw
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     3,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #9
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     12,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #15
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     17,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt
+        fcb     5,110,15,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jsr     Present
+        jsr     GetKey
+        lda     #1
+        sta     idleon
+        rts
+
+shsteps fcb     0,48,64,255,$44     steps going down to the right
+        fcb     64,96,128,255,$44
+        fcb     128,144,192,255,$44
+        fcb     192,192,255,255,$44
+        fcb     0,48,64,60,$AA
+        fcb     64,96,128,108,$AA
+        fcb     128,144,192,156,$AA
+        fcb     192,192,255,204,$AA
+        fcb     $FF
 
 ********************************************************************
 * MonAttack: the monster "mtype" strikes back (50% chance).
