@@ -14,7 +14,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - A monster wakes when you come within 4 walking steps, or when it comes into your view.
   - Once awake it follows you along the corridors. When it reaches you it comes into your square ("THE GOBLIN IS UPON YOU!") on the side it came from, and attacks from its next turn on.
   - You see it, and can fight it with ↑, only while facing that side. It blocks that way, but you can back off in any other direction, and it chases you again.
-  - Each attack flashes a short bar at the middle of that edge of the view: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss.
+  - Each attack flashes a small arrow at the middle of that edge of the view, pointing at the attacker: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss.
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.

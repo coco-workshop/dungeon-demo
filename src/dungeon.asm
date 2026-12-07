@@ -1719,30 +1719,37 @@ DrawView
         ldd     #thstand
         std     thptr
         jsr     R3D
-* the attack indicator: a short bar at the middle of the edge of
-* the view the last attack came from (one fill); red for a hit,
-* yellow for a miss
+* the attack indicator: a small rough arrow (strips 2, 4 and 8
+* pixels long) at the middle of the edge of the view the last attack
+* came from, pointing at it; red for a hit, yellow for a miss
         tst     hittime
         beq     dv_x
         lda     hitcol
         sta     rc
-        ldx     #hitbars
+        ldx     #hitarr
         lda     hitside
-        lsla
-        lsla
-        leax    a,x
+        ldb     #12             3 strips of 4 bytes each
+        mul
+        abx
+        ldb     #3
+dv_lp   pshs    b,x
         ldd     ,x
         sta     rx
         stb     ry
         ldd     2,x
         sta     rw
         stb     rh
-        jmp     FillRect
+        jsr     FillRect
+        puls    b,x
+        leax    4,x
+        decb
+        bne     dv_lp
 dv_x    rts
-hitbars fcb     42,1,12,3               front (top edge)
-        fcb     VIEWW-3,56,2,16         right
-        fcb     42,VIEWH-4,12,3         behind (bottom edge)
-        fcb     1,56,2,16               left
+*                x,y,w,h: tip, middle, base
+hitarr  fcb     47,1,1,2,47,3,2,2,46,5,4,2                  front (top)
+        fcb     VIEWW-2,63,1,2,VIEWW-3,62,1,4,VIEWW-4,60,1,8  right
+        fcb     47,VIEWH-3,1,2,47,VIEWH-5,2,2,46,VIEWH-7,4,2  behind
+        fcb     1,63,1,2,2,62,1,4,3,60,1,8                  left
 
 ********************************************************************
 * DrawMid: the in-between frame of a step. A,B = the rear cell of

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.5.2] - 2026-12-06
+
+### Changed
+- **Attack indicator:** now a small rough arrow pointing at the attacker, made of strips 2, 4 and 8 pixels long. It costs about the same as the bar.
+
 ## [0.5.1] - 2026-12-06
 
 ### Changed
