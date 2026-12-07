@@ -27,7 +27,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Title screen:** DUNGEON in block letters, a doorway between two torches, and "PRESS ANY KEY".
 - **Between levels:** a screen shows the new level number, your kills and hit points, and waits for a key. It appears when you enter the dungeon and each time you go down the stairs.
 - **Goal:** the dungeon is 10 levels deep, and the stairs on level 10 lead out to daylight, which wins the game. You have one life: if your hit points reach 0, the game is over and starts again from level 1. Both endings have their own screen.
-- **Map:** a top-down map (**M**) with fog of war: dark grey walls, light grey open squares. Squares show only once you have seen them, and monsters only while they are in sight. The walls and doors all round you (diagonals too) always go on the map, even in the dark.
+- **Map:** a top-down map (**M**) with fog of war: dark grey walls, light grey open squares. Squares show only once you have seen them, and monsters only while they are in sight. The walls and doors right beside you always go on the map, even in the dark, and a diagonal one too when an open square next to it lets you see it (not one hidden behind two walls).
 - **Keys while drawing:** a key tapped while a move is still being drawn is remembered and acted on next, so quick taps aren't lost.
 - **Between key presses:** the world keeps going. The torch flickers, monsters in view stir, and nearby monsters close in.
 

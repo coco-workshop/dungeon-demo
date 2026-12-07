@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.1] - 2026-12-07
+
+### Fixed
+- **Map fog:** a diagonal wall square round you is revealed only when one of the two squares between it and you is open (or an open doorway). One behind two walls, such as the corners at a dead end, stays hidden.
+
 ## [0.14.0] - 2026-12-07
 
 ### Added

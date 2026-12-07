@@ -2627,7 +2627,18 @@ r3_v    lda     posx            you see your own square
         jsr     Seen
         ldb     #7              and the walls and doors all round you
 r3_nb   pshs    b               (diagonals too) go on the map, light
-        ldx     #nb8x           or not
+        bitb    #1              or not; a diagonal one only if a side
+        beq     r3_nb0          square next to it is open (else it is
+        decb                    behind walls)
+        bsr     NbBlk
+        beq     r3_nb0
+        ldb     ,s
+        incb
+        andb    #7
+        bsr     NbBlk
+        bne     r3_nb1
+r3_nb0  ldb     ,s
+        ldx     #nb8x
         lda     b,x
         adda    posx
         ldx     #nb8y
@@ -2642,6 +2653,23 @@ r3_nb   pshs    b               (diagonals too) go on the map, light
 r3_nb1  puls    b
         decb
         bpl     r3_nb
+        bra     r3_nbx
+* NbBlk: B = one of the 8 squares round you -> Z clear if it blocks
+* the view (rock or a closed door)
+NbBlk   ldx     #nb8x
+        lda     b,x
+        adda    posx
+        ldx     #nb8y
+        ldb     b,x
+        addb    posy
+        jsr     CStat
+        cmpa    #4
+        beq     nbk_0
+        tsta
+        rts
+nbk_0   clra
+        rts
+r3_nbx
         tst     mapscan         looking only (map up): nothing drawn
         bne     r3_ns
         jsr     ToBuffer
