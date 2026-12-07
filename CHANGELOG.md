@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.5.0] - 2026-12-06
+
+### Added
+- **Attack indicator:** each monster attack flashes a bar for half a second on the side of the view it comes from (top in front, left, right, bottom behind). Red means a hit, yellow a miss.
+
+### Changed
+- **The monster in your square has a side:** it stays on the side it came in from.
+  - It is drawn, and can be fought with ↑, only when you face that side.
+  - It blocks only that way: you can back off in any other direction, and it chases you again.
+
+### Fixed
+- **Black view at start:** the view could stay black until you toggled the map. Work variables were never cleared, and the RAM garbage they held (such as the map's look-only flag) left them set. All variables are now cleared at start.
+
 ## [0.4.0] - 2026-12-06
 
 ### Changed

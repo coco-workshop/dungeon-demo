@@ -62,6 +62,10 @@ start   orcc    #$50            interrupts off: we own the machine
         lds     #$6000          stack below the screen ($5E00-$5FFF)
         sta     $FFDF           all-RAM mode (needed when run from a cart)
         sta     $FFD9           1.79 MHz CPU speed
+        ldx     #rmbbeg         clear the work variables (flags such as
+st_clr  clr     ,x+             mapscan must start at 0)
+        cmpx    #varend
+        blo     st_clr
 
 * --- PIA 0: keyboard columns out ($FF02), rows in ($FF00) ---------
         clr     $FF01           select data direction registers
@@ -212,17 +216,20 @@ k_back  ldx     #m_back
         anda    #3
 
 k_move  stx     msg
-        pshs    a               a monster in your square: forward
-        lda     posx            fights it, back is blocked
+        pshs    a               a monster in your square?
+        lda     posx
         ldb     posy
         jsr     GetObj
         cmpa    #O_MON
         blo     km_ok
-        leas    1,s
         ldb     posx
         stb     tx
         ldb     posy
         stb     ty
+        ldb     ,s              moving towards its side: forward
+        cmpb    foedir          fights it, back is blocked; any other
+        bne     km_ok           way you can back off (it stays here)
+        leas    1,s
         tst     isback
         lbeq    k_fight
         anda    #7              "THE <MONSTER> BLOCKS YOUR WAY!"
@@ -524,7 +531,9 @@ k_fight anda    #7
         jsr     PutMName
         ldx     #m_dot
         jsr     LogPut
-        jsr     MonAttack       it strikes back
+        lda     facing          it strikes back (from in front)
+        sta     atkdir
+        jsr     MonAttack
         jmp     k_fin
 k_kill  lda     UNDER-MAP,x     it dies (whatever it stood on is
         sta     OBJ-MAP,x       left there)
@@ -584,6 +593,14 @@ k_sl    jsr     NewLevel
 * Hurt: take "dmg" hit points (stops at 0).
 ********************************************************************
 MonAttack
+        lda     atkdir          the side it attacks from, as seen by
+        suba    facing          you: 0 front, 1 right, 2 back, 3 left
+        anda    #3
+        sta     hitside
+        lda     #30             shown for half a second
+        sta     hittime
+        lda     #$DD            red: a hit
+        sta     hitcol
         lda     #2
         jsr     RandN
         tsta
@@ -606,7 +623,9 @@ MonAttack
         ldx     #m_dot
         jsr     LogPut
         bra     Hurt
-ma_miss lda     #10
+ma_miss lda     #$BB            yellow: a miss
+        sta     hitcol
+        lda     #10
         jsr     LogStart
         ldx     #m_the
         jsr     LogPut
@@ -1115,7 +1134,12 @@ Idle    tst     idleon
         beq     id_x
         tst     hp
         beq     id_x
-        inc     itick
+        tst     hittime         the attack indicator times out
+        beq     id_1
+        dec     hittime
+        bne     id_1
+        inc     ievent
+id_1    inc     itick
         lda     itick           torch: every 4th tick
         anda    #3
         bne     id_2
@@ -1287,6 +1311,16 @@ mm_go   lda     mdst
         cmpa    #O_MON
         lbhs    mm_nx
         jsr     MoveMon
+        ldy     #nboff          it stays on the side it came from
+        clrb
+mm_fd   lda     mnb
+        adda    b,y
+        cmpa    mcel
+        beq     mm_fd2
+        incb
+        cmpb    #3
+        blo     mm_fd
+mm_fd2  stb     foedir
         lda     OBJ-MAP,x       "THE <MONSTER> IS UPON YOU!"
         anda    #7
         sta     mtype
@@ -1302,6 +1336,8 @@ mm_go   lda     mdst
 mm_att  lda     OBJ-MAP,x       it attacks
         anda    #7
         sta     mtype
+        lda     foedir
+        sta     atkdir
         jsr     MonAttack
         inc     ievent
         bra     mm_nx
@@ -1682,7 +1718,30 @@ DrawView
         std     gptr
         ldd     #thstand
         std     thptr
-        jmp     R3D
+        jsr     R3D
+* the attack indicator: a bar along the side of the view the last
+* attack came from, red for a hit, yellow for a miss
+        tst     hittime
+        beq     dv_x
+        lda     hitcol
+        sta     rc
+        ldx     #hitbars
+        lda     hitside
+        lsla
+        lsla
+        leax    a,x
+        ldd     ,x
+        sta     rx
+        stb     ry
+        ldd     2,x
+        sta     rw
+        stb     rh
+        jmp     FillRect
+dv_x    rts
+hitbars fcb     0,0,VIEWW,4             front (top edge)
+        fcb     VIEWW-2,0,2,VIEWH       right
+        fcb     0,VIEWH-4,VIEWW,4       behind (bottom edge)
+        fcb     0,0,2,VIEWH             left
 
 ********************************************************************
 * DrawMid: the in-between frame of a step. A,B = the rear cell of
@@ -2588,9 +2647,16 @@ dly_2   puls    d
 dly_1   std     lerr
         bra     dly_lp
 
-* DrawFoe: a monster sharing your square stands right in front of
-* you (half a square away), whichever way you face
+* DrawFoe: a monster sharing your square stands on the side it came
+* in from (foedir): in front of you, half a square away, when you
+* face that way
 DrawFoe tst     mapscan
+        bne     dfo_x
+        ldd     vtbl            seen only standing and facing the side
+        cmpd    #vstand         of your square it is on
+        bne     dfo_x
+        lda     vf
+        cmpa    foedir
         bne     dfo_x
         lda     posx
         ldb     posy
@@ -4777,7 +4843,9 @@ regen   fcb     0
 tick    fdb     0
 seed    fdb     1
 
-* Work variables (rx..rc must stay in this order)
+* Work variables (rx..rc must stay in this order). Everything from
+* here to varend is cleared at start: RAM holds garbage at power-on.
+rmbbeg
 rx      rmb     1
 ry      rmb     1
 rw      rmb     1
@@ -4923,6 +4991,11 @@ xlimw   rmb     2
 ylim    rmb     1
 tmpw    rmb     2
 tmp2    rmb     1
+atkdir  rmb     1               map direction an attack comes from
+hitside rmb     1               ...as seen by you (0 front, 1 right..)
+hitcol  rmb     1               red hit, yellow miss
+hittime rmb     1               ticks left to show it
+foedir  rmb     1               side of your square a monster in it is on
 mapscan rmb     1               1: the view only looks, for the map
 vframe  rmb     1               stamp of the latest view
 SEEN    rmb     256             map squares seen (the view's stamp)
