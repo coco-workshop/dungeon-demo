@@ -1719,8 +1719,9 @@ DrawView
         ldd     #thstand
         std     thptr
         jsr     R3D
-* the attack indicator: a bar along the side of the view the last
-* attack came from, red for a hit, yellow for a miss
+* the attack indicator: a short bar at the middle of the edge of
+* the view the last attack came from (one fill); red for a hit,
+* yellow for a miss
         tst     hittime
         beq     dv_x
         lda     hitcol
@@ -1738,10 +1739,10 @@ DrawView
         stb     rh
         jmp     FillRect
 dv_x    rts
-hitbars fcb     0,0,VIEWW,4             front (top edge)
-        fcb     VIEWW-2,0,2,VIEWH       right
-        fcb     0,VIEWH-4,VIEWW,4       behind (bottom edge)
-        fcb     0,0,2,VIEWH             left
+hitbars fcb     42,1,12,3               front (top edge)
+        fcb     VIEWW-3,56,2,16         right
+        fcb     42,VIEWH-4,12,3         behind (bottom edge)
+        fcb     1,56,2,16               left
 
 ********************************************************************
 * DrawMid: the in-between frame of a step. A,B = the rear cell of

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.5.1] - 2026-12-06
+
+### Changed
+- **Attack indicator:** now a short bar in the middle of the edge the attack comes from, not the whole length of the view. It is still one fill.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
