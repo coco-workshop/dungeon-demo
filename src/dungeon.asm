@@ -258,9 +258,7 @@ km_bk2  lda     #13
         ldx     #m_block
         jsr     LogPut
         jmp     k_fin
-km_ok0  pshs    a
-km_ok   puls    a
-        sta     kmdir
+km_ok0  sta     kmdir
         clr     kmon
         ldx     #dirx           target = pos + direction
         ldb     a,x
@@ -327,24 +325,7 @@ km_nm   lda     tx
         blo     k_st
         clra
 k_st    sta     steps
-        lda     fuel            the torch burns down a step at a
-        beq     k_hl            time; its light reaches 3 squares,
-        deca                    then 2 from 50, 1 from 25, none at 0
-        sta     fuel
-        ldx     #m_lower
-        ldb     #11
-        cmpa    #50
-        beq     k_f2
-        ldx     #m_flick
-        cmpa    #25
-        beq     k_f2
-        ldx     #m_out
-        ldb     #13
-        tsta
-        bne     k_hl
-k_f2    tfr     b,a
-        jsr     LogLine
-k_hl    inc     regen           heal 1 HP every 8 steps
+        inc     regen           heal 1 HP every 8 steps
         lda     regen
         cmpa    #8
         blo     k_rg
@@ -1743,9 +1724,9 @@ ak_got  rts
 * Sets ievent when the view needs drawing again.
 ********************************************************************
 Idle    tst     idleon
-        beq     id_x
+        lbeq    id_x
         tst     hp
-        beq     id_x
+        lbeq    id_x
         ldx     #hitt           attack indicators time out
         ldb     #3
 id_0    lda     b,x
@@ -1764,7 +1745,28 @@ id_1    inc     itick
         anda    #3
         bne     id_2
         jsr     Flicker
-id_2    lda     itick           monsters in view: every 32 ticks
+id_2    lda     itick           the torch burns down over time: a
+        anda    #127            unit every 128 ticks (about 2 s);
+        bne     id_2b           its light reaches 3 squares, then 2
+        lda     fuel            from 50, 1 from 25, none at 0
+        beq     id_2b
+        deca
+        sta     fuel
+        inc     ievent          (redraw: the gauge, maybe the light)
+        ldx     #m_lower
+        ldb     #11
+        cmpa    #50
+        beq     id_f2
+        ldx     #m_flick
+        cmpa    #25
+        beq     id_f2
+        ldx     #m_out
+        ldb     #13
+        tsta
+        bne     id_2b
+id_f2   tfr     b,a
+        jsr     LogLine
+id_2b   lda     itick           monsters in view: every 32 ticks
         anda    #31
         bne     id_3
         tst     monvis

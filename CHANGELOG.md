@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.8] - 2026-12-07
+
+### Changed
+- **The torch burns over time, not per step:** one unit of fuel every 128 ticks of the idle loop (about 2 seconds), so a fresh torch (100) lasts about 3½ minutes whether you walk, fight, search or stand still. The light still shrinks at 50 and 25 and goes out at 0, with the same messages; the view and gauge are redrawn as it burns.
+
 ## [0.14.7] - 2026-12-07
 
 ### Fixed
