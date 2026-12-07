@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.7.0] - 2026-12-06
+
+### Changed
+- **Up to four monsters in your square:** your square now holds one monster on each side, north, east, south and west.
+  - A monster that reaches you takes the slot for the side it came from, if that slot is free. Otherwise it waits.
+  - You see the one on the side you face, and ↑ fights it.
+  - Each occupied side blocks that way; you can back off through a free side.
+  - When you step away, each one goes back to the square on its side (or the square you left) and chases you.
+- **Attacks only from inside your square:** monsters attack only from inside your square, each on its own type's turn. They no longer attack from the squares around you or strike back when you hit them from outside.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

@@ -216,23 +216,17 @@ k_back  ldx     #m_back
         anda    #3
 
 k_move  stx     msg
-        pshs    a               a monster in your square?
-        lda     posx
-        ldb     posy
-        jsr     GetObj
-        cmpa    #O_MON
-        blo     km_ok
-        ldb     posx
-        stb     tx
-        ldb     posy
-        stb     ty
-        ldb     ,s              moving towards its side: forward
-        cmpb    foedir          fights it, back is blocked; any other
-        bne     km_ok           way you can back off (it stays here)
-        leas    1,s
+        tfr     a,b             a monster on that side of your square?
+        ldx     #foeo
+        tst     b,x
+        beq     km_ok0
+        stb     fside           facing it: forward fights it; else it
+        cmpb    facing          blocks the way
+        bne     km_blk
         tst     isback
-        lbeq    k_fight
-        anda    #7              "THE <MONSTER> BLOCKS YOUR WAY!"
+        lbeq    k_fslot
+km_blk  lda     b,x             "THE <MONSTER> BLOCKS YOUR WAY!"
+        anda    #7
         sta     mtype
         lda     #13
         jsr     LogStart
@@ -242,6 +236,7 @@ k_move  stx     msg
         ldx     #m_block
         jsr     LogPut
         jmp     k_fin
+km_ok0  pshs    a
 km_ok   puls    a
         ldx     #dirx           target = pos + direction
         ldb     a,x
@@ -272,8 +267,12 @@ km_ok   puls    a
         beq     k_mid1
         lda     tx
         ldb     ty
-k_mid1  jsr     DrawMid
-k_nomid lda     tx
+k_mid1  pshs    a,b
+        jsr     Eject
+        puls    a,b
+        jsr     DrawMid
+k_nomid jsr     Eject           those in your square stay behind
+        lda     tx
         sta     posx
         lda     ty
         sta     posy
@@ -531,10 +530,7 @@ k_fight anda    #7
         jsr     PutMName
         ldx     #m_dot
         jsr     LogPut
-        lda     facing          it strikes back (from in front)
-        sta     atkdir
-        jsr     MonAttack
-        jmp     k_fin
+        jmp     k_fin           (it fights back once in your square)
 k_kill  lda     UNDER-MAP,x     it dies (whatever it stood on is
         sta     OBJ-MAP,x       left there)
         clr     UNDER-MAP,x
@@ -543,6 +539,49 @@ k_kill  lda     UNDER-MAP,x     it dies (whatever it stood on is
         bhs     k_kl
         inc     kills
 k_kl    lda     #12
+        jsr     LogStart
+        ldx     #m_the          "THE <MONSTER> DIES."
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_dies
+        jsr     LogPut
+        jmp     k_fin
+
+* --- fighting the monster on side fside of your square -----------
+k_fslot ldx     #foeo
+        ldb     fside
+        lda     b,x
+        anda    #7
+        sta     mtype
+        ldx     #wdmg           damage by weapon
+        ldb     wpn
+        lslb
+        abx
+        lda     ,x
+        jsr     RandN
+        adda    1,x
+        sta     dmg
+        ldx     #foeh
+        ldb     fside
+        lda     b,x
+        suba    dmg
+        bls     k_fsk
+        sta     b,x
+        lda     #10
+        jsr     LogStart
+        ldx     #m_youhit       "YOU HIT THE <MONSTER>."
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_dot
+        jsr     LogPut
+        jmp     k_fin
+k_fsk   ldx     #foeo           it dies
+        clr     b,x
+        lda     kills
+        cmpa    #99
+        bhs     k_fsk2
+        inc     kills
+k_fsk2  lda     #12
         jsr     LogStart
         ldx     #m_the          "THE <MONSTER> DIES."
         jsr     LogPut
@@ -714,6 +753,10 @@ gn_clr  lda     #1
         cmpx    #MAP+256
         bne     gn_clr
 
+        clr     foeo            nothing in your square
+        clr     foeo+1
+        clr     foeo+2
+        clr     foeo+3
         ldx     #mcd            monster pace counters
         ldu     #mper
         ldb     #7
@@ -1250,7 +1293,25 @@ fl2     fcb     64,0,192,96,$00
 * Awake = bit 7 of its object byte. A monster can stand on an item
 * or in a doorway: what it covers waits in UNDER until it moves on.
 ********************************************************************
-MonAct  jsr     PFlood
+MonAct  clrb                    the monsters in your square attack
+ma_sl   ldx     #foeo           on their type's turn
+        lda     b,x
+        beq     ma_sn
+        anda    #7
+        sta     mtype
+        ldy     #bitv
+        lda     a,y
+        anda    actm
+        beq     ma_sn
+        stb     atkdir
+        pshs    b
+        jsr     MonAttack
+        puls    b
+        inc     ievent
+ma_sn   incb
+        cmpb    #4
+        blo     ma_sl
+        jsr     PFlood
         clr     nmon            1) list the monsters whose turn it is
         ldx     #OBJ            (up to 16)
 mm_sc   lda     ,x
@@ -1307,25 +1368,18 @@ mm_awk  lda     mdst            awake: lost beyond 8 steps
         sta     OBJ-MAP,x
         lbra    mm_nx
 mm_go   lda     mdst
-        beq     mm_att          in your square: it attacks
+        lbeq    mm_att          in your square: it attacks
         cmpa    #1
         lbne    mm_step
-        lda     posy            next to you: it comes into your square
-        lsla                    (if no other monster is there yet)
+        ldy     #nboff          next to you: it comes into your square
+        clrb                    on its side, if that side is free
+        lda     posy
+        lsla
         lsla
         lsla
         lsla
         adda    posx
         sta     mnb
-        tfr     a,b
-        ldx     #MAP
-        abx
-        lda     OBJ-MAP,x
-        cmpa    #O_MON
-        lbhs    mm_adj          taken: it attacks from where it is
-        jsr     MoveMon
-        ldy     #nboff          it stays on the side it came from
-        clrb
 mm_fd   lda     mnb
         adda    b,y
         cmpa    mcel
@@ -1333,11 +1387,29 @@ mm_fd   lda     mnb
         incb
         cmpb    #3
         blo     mm_fd
-mm_fd2  stb     foedir
-        lda     OBJ-MAP,x       "THE <MONSTER> IS UPON YOU!"
+mm_fd2  stb     fside
+        ldy     #foeo
+        tst     b,y
+        lbne    mm_nx           taken: it waits its turn
+        ldb     mcel            take it off the map...
+        ldx     #MAP
+        abx
+        lda     OBJ-MAP,x
+        anda    #$9F            (awake)
+        ldb     fside           ...into the slot
+        sta     b,y
         anda    #7
         sta     mtype
-        lda     #13
+        ldy     #foeh
+        lda     MHP-MAP,x
+        sta     b,y
+        ldy     #foehm
+        lda     HOME-MAP,x
+        sta     b,y
+        lda     UNDER-MAP,x
+        sta     OBJ-MAP,x
+        clr     UNDER-MAP,x
+        lda     #13             "THE <MONSTER> IS UPON YOU!"
         jsr     LogStart
         ldx     #m_the
         jsr     LogPut
@@ -1346,31 +1418,7 @@ mm_fd2  stb     foedir
         jsr     LogPut
         inc     ievent
         lbra    mm_nx
-mm_att  lda     OBJ-MAP,x       it attacks
-        anda    #7
-        sta     mtype
-        lda     foedir
-        sta     atkdir
-        bra     mm_at2
-mm_adj  ldy     #nboff          next to you, your square taken: it
-        clrb                    attacks from its side
-mm_ad1  lda     mnb
-        adda    b,y
-        cmpa    mcel
-        beq     mm_ad2
-        incb
-        cmpb    #3
-        blo     mm_ad1
-mm_ad2  stb     atkdir
-        ldb     mcel
-        ldx     #MAP
-        abx
-        lda     OBJ-MAP,x
-        anda    #7
-        sta     mtype
-mm_at2  jsr     MonAttack
-        inc     ievent
-        bra     mm_nx
+mm_att  lbra    mm_nx           (nothing on the map is in your square)
 mm_step clr     mdir            the first neighbour nearer to you
 mm_d    ldy     #nboff          that has no monster on it
         ldb     mdir
@@ -1522,6 +1570,66 @@ hd2_x   rts
 * chance in 8 of a wandering step, by type:
 *               rat snake slime goblin skeleton orc troll
 wchance fcb     4,2,1,4,0,2,1
+
+* Eject: you step away; each monster in your square goes back to
+* the square on its side (or, if that is taken, the square you are
+* leaving) and chases you from there
+Eject   lda     posy
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    posx
+        sta     ejp
+        clr     ejs
+ej_lp   ldx     #foeo
+        ldb     ejs
+        lda     b,x
+        beq     ej_nx
+        ldy     #nboff          its side's square
+        lda     ejp
+        adda    b,y
+        bsr     EjFree
+        beq     ej_put
+        lda     ejp             else the one you leave
+        bsr     EjFree
+        bne     ej_nx           (nowhere: it stays, rare)
+ej_put  lda     OBJ-MAP,x       (X = the map cell) keep what is there
+        sta     UNDER-MAP,x
+        ldy     #foeo
+        ldb     ejs
+        lda     b,y
+        sta     OBJ-MAP,x
+        clr     b,y
+        ldy     #foeh
+        lda     b,y
+        sta     MHP-MAP,x
+        ldy     #foehm
+        lda     b,y
+        sta     HOME-MAP,x
+ej_nx   inc     ejs
+        lda     ejs
+        cmpa    #4
+        blo     ej_lp
+        rts
+* EjFree: A = square -> X = its map cell, Z set if a monster can go
+* there (floor, no monster, no door)
+EjFree  tfr     a,b
+        ldx     #MAP
+        abx
+        tst     ,x
+        bne     ef_n
+        lda     OBJ-MAP,x
+        cmpa    #O_MON
+        bhs     ef_n
+        cmpa    #O_DOOR
+        beq     ef_n
+        cmpa    #O_LOCK
+        beq     ef_n
+        clra
+        rts
+ef_n    lda     #1
+        rts
 
 * PFlood: DIST = walking distance from you (0) out to 9 steps, $FF
 * beyond or out of reach. Breadth-first, queue at DSTK.
@@ -2697,22 +2805,18 @@ dly_2   puls    d
 dly_1   std     lerr
         bra     dly_lp
 
-* DrawFoe: a monster sharing your square stands on the side it came
-* in from (foedir): just in front of you when you
-* face that way
+* DrawFoe: your square has room for a monster on each side (foeo,
+* by map direction): the one on the side you face stands just in
+* front of you
 DrawFoe tst     mapscan
         bne     dfo_x
-        ldd     vtbl            seen only standing and facing the side
-        cmpd    #vstand         of your square it is on
+        ldd     vtbl            seen only standing, facing its side
+        cmpd    #vstand
         bne     dfo_x
-        lda     vf
-        cmpa    foedir
-        bne     dfo_x
-        lda     posx
-        ldb     posy
-        jsr     GetObj
-        cmpa    #O_MON
-        blo     dfo_x
+        ldx     #foeo
+        ldb     vf
+        lda     b,x
+        beq     dfo_x
         sta     oitem
         ldx     #sclose
         lda     ,x
@@ -5045,7 +5149,12 @@ atkdir  rmb     1               map direction an attack comes from
 hitt    rmb     4               per map direction: ticks left to show
 hitc    rmb     4               ...its attack indicator, red hit/yellow miss
 hd      rmb     1
-foedir  rmb     1               side of your square a monster in it is on
+foeo    rmb     4               monster on each side of your square
+foeh    rmb     4               (by map direction), its hit points,
+foehm   rmb     4               its home square
+fside   rmb     1
+ejp     rmb     1
+ejs     rmb     1
 mapscan rmb     1               1: the view only looks, for the map
 vframe  rmb     1               stamp of the latest view
 SEEN    rmb     256             map squares seen (the view's stamp)
