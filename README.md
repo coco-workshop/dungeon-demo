@@ -56,9 +56,9 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 
 | Key | Action |
 |---|---|
-| ↑ / ↓ | walk forward / step back (a monster in the way blocks you) |
+| ↑ / ↓ | walk forward / step back; walking into a monster's square puts you in it, face to face (a monster already in your square blocks that side) |
 | ← / → | turn left / right |
-| Space | attack the monster you face: the one on that side of your square, or else one in the square ahead |
+| Space | attack the monster on the side of your square you face |
 | M | map on/off |
 | S | search for traps and secret doors |
 

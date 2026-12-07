@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.5] - 2026-12-07
+
+### Changed
+- **You fight the way monsters do: in the same square.** Walking into a monster's square takes you into it; the monster stands on the side you came in towards (in front of you walking forward, behind you stepping back) and wakes. Space attacks only the monster on the side of your square you face; it no longer reaches into the square ahead ("YOU SWING AT EMPTY AIR.").
+- Removed the old look-only pass flags (`mapscan`) to make room in the pack.
+
 ## [0.14.4] - 2026-12-07
 
 ### Fixed

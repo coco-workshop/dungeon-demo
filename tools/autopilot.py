@@ -75,7 +75,6 @@ def run(seedwait,maxkeys,want_frames=False):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
-                    if want==f and O[ny*MW+nx]>=0x10 and O[ny*MW+nx]&0x7F<0x17: k=7
                 foes=[mem[S['foeo']+d] for d in range(4)]
                 if any(foes):     # a monster in your square: face it and fight
                     want=foes.index(next(v for v in foes if v)) if not foes[f] else f

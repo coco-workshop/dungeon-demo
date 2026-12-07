@@ -75,8 +75,8 @@ start   orcc    #$50            interrupts off: we own the machine
         lds     #$0E00          stack below the program ($0C00-$0DFF)
         sta     $FFDF           all-RAM mode (needed when run from a cart)
         sta     $FFD9           1.79 MHz CPU speed
-        ldx     #rmbbeg         clear the work variables (flags such as
-st_clr  clr     ,x+             mapscan must start at 0)
+        ldx     #rmbbeg         clear the work variables (flags must
+st_clr  clr     ,x+             start at 0)
         cmpx    #varend
         blo     st_clr
         ldx     #font           split the font for PutChar
@@ -260,6 +260,8 @@ km_bk2  lda     #13
         jmp     k_fin
 km_ok0  pshs    a
 km_ok   puls    a
+        sta     kmdir
+        clr     kmon
         ldx     #dirx           target = pos + direction
         ldb     a,x
         addb    posx
@@ -279,11 +281,9 @@ km_ok   puls    a
         lbeq    k_door          door: open it
         cmpa    #O_LOCK
         lbeq    k_lock          locked: unlock it if we have a key
-        cmpa    #O_MON
-        blo     km_go
-        anda    #7              monster: it blocks the way
-        sta     mtype
-        bra     km_bk2
+        cmpa    #O_MON          a monster there: you step into its
+        blo     km_go           square, where it stands on the side
+        inc     kmon            you came in towards
 km_go   tst     mapmode         animate the step: a frame from half
         bne     k_nomid         way, seen from the rear cell of the
         lda     posx            two (old cell walking forward, new
@@ -297,7 +297,27 @@ k_mid1  pshs    a,b
         puls    a,b
         jsr     DrawMid
 k_nomid jsr     Eject           those in your square stay behind
-        lda     tx
+        tst     kmon
+        beq     km_nm
+        lda     tx              the monster on the new square goes
+        ldb     ty              into its slot: the side you face as
+        jsr     CellAddr        you come in
+        ldb     kmdir
+        lda     OBJ-MAP,x
+        ora     #$80            (and it is awake now)
+        anda    #$9F
+        ldy     #foeo
+        sta     b,y
+        lda     MHP-MAP,x
+        ldy     #foeh
+        sta     b,y
+        lda     HOME-MAP,x
+        ldy     #foehm
+        sta     b,y
+        lda     UNDER-MAP,x
+        sta     OBJ-MAP,x
+        clr     UNDER-MAP,x
+km_nm   lda     tx
         sta     posx
         lda     ty
         sta     posy
@@ -554,8 +574,8 @@ sp_nx   lda     dep
 sp_x    rts
 
 * --- fight the monster at tx,ty -----------------------------------
-* --- space bar: attack the monster you face: the one on that side
-* of your square, else one in the square ahead ---------------------
+* --- space bar: attack the monster on the side of your square you
+* face (step into a monster's square to fight it) ------------------
 k_attack
         ldb     facing
         ldx     #foeo
@@ -563,68 +583,9 @@ k_attack
         beq     ka_ahd
         stb     fside
         jmp     k_fslot
-ka_ahd  lda     facing
-        ldx     #dirx
-        ldb     a,x
-        addb    posx
-        stb     tx
-        ldx     #diry
-        ldb     a,x
-        addb    posy
-        stb     ty
-        lda     tx
-        jsr     GetCell
-        tsta
-        bne     ka_none
-        lda     tx
-        ldb     ty
-        jsr     GetObj
-        cmpa    #O_MON
-        bhs     k_fight
-ka_none ldx     #m_swing        nothing there
-        lda     #11
+ka_ahd  ldx     #m_swing        nothing there: monsters are fought
+        lda     #11             in your square, as they fight you
         jmp     k_log
-k_fight anda    #7
-        sta     mtype
-        ldx     #wdmg           damage by weapon: dagger 2-6,
-        ldb     wpn             sword 3-8, axe 4-10
-        lslb
-        abx
-        lda     ,x
-        jsr     RandN
-        adda    1,x
-        sta     dmg
-        lda     tx
-        ldb     ty
-        jsr     CellAddr
-        stx     mcell
-        lda     MHP-MAP,x
-        suba    dmg
-        bls     k_kill
-        sta     MHP-MAP,x
-        lda     #10
-        jsr     LogStart
-        ldx     #m_youhit       "YOU HIT THE <MONSTER>."
-        jsr     LogPut
-        jsr     PutMName
-        ldx     #m_dot
-        jsr     LogPut
-        jmp     k_fin           (it fights back once in your square)
-k_kill  lda     UNDER-MAP,x     it dies (whatever it stood on is
-        sta     OBJ-MAP,x       left there)
-        clr     UNDER-MAP,x
-        lda     kills
-        cmpa    #99
-        bhs     k_kl
-        inc     kills
-k_kl    lda     #12
-        jsr     LogStart
-        ldx     #m_the          "THE <MONSTER> DIES."
-        jsr     LogPut
-        jsr     PutMName
-        ldx     #m_dies
-        jsr     LogPut
-        jmp     k_fin
 
 * --- fighting the monster on side fside of your square -----------
 k_fslot ldx     #foeo
@@ -2618,8 +2579,6 @@ R3Db    jsr     KeyPeek
         bne     r3_v
         inc     vframe
 r3_v
-        tst     mapscan         looking only (map up): nothing drawn
-        bne     r3_ns
         jsr     ToBuffer
         ldu     bgptr           ceiling and floor bands
         jsr     DrawRects
@@ -2646,9 +2605,7 @@ r3_d    tfr     b,a             direction (ahead, right, back, left)
         cmpb    #4
         blo     r3_d
         rts
-r3_wd   tst     mapscan
-        bne     r3_ng
-        jsr     DrawGrid        dotted square edges on the floor
+r3_wd   jsr     DrawGrid        dotted square edges on the floor
 r3_ng
         ldu     vtbl
 r3_cell jsr     KeyPeek         (a tap during drawing)
@@ -3014,9 +2971,7 @@ df_go   ldx     fptr
         ldy     wcptr
         lda     a,y
         sta     wcol
-df_dk   tst     mapscan         looking only: done
-        beq     df_dw
-        rts
+df_dk
 df_dw   ldd     4,x
         std     hcur
         lda     2,x
@@ -3538,9 +3493,7 @@ dd_r    anda    #$7F
 * DrawFoe: your square has room for a monster on each side (foeo,
 * by map direction): the one on the side you face stands just in
 * front of you
-DrawFoe tst     mapscan
-        bne     dfo_x
-        ldd     vtbl            seen only standing, facing its side
+DrawFoe ldd     vtbl            seen only standing, facing its side
         cmpd    #vstand
         bne     dfo_x
         ldx     #foeo
@@ -3586,9 +3539,7 @@ DoSprite
         bne     qsp_1
         inc     cdark
 qsp_1
-qsp_sn  tst     mapscan         looking only: done
-        lbne    qsp_x
-        ldd     4,u             bottom row, cell width
+qsp_sn  ldd     4,u             bottom row, cell width
         std     cbot
         ldd     6,u             floor strip
         std     cft
@@ -6050,6 +6001,8 @@ tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
+kmdir   rmb     1               the way you step
+kmon    rmb     1               stepping into a monster's square
 hmin    rmb     1               FastFace: the shortest column
 ffxs    rmb     1               FastFace: first and last columns
 ffxe    rmb     1
@@ -6069,7 +6022,6 @@ foehm   rmb     4               its home square
 fside   rmb     1
 ejp     rmb     2
 ejs     rmb     1
-mapscan rmb     1               1: the view only looks, for the map
 vframe  rmb     1               stamp of the latest view
 idleon  rmb     1               1 once a game is under way
 ievent  rmb     1               the world changed while waiting
