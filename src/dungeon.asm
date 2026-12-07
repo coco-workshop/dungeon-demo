@@ -1801,7 +1801,9 @@ id_x    rts
 * the screen being shown); when the torch is low (25 or less) the
 * walls dim to dark grey now and then
 Flicker jsr     Rand            B = random
-        lda     #$38            walls: light grey
+        lda     #$38            walls: light grey (always on the map,
+        tst     mapmode         where colour 4 is the open squares)
+        bne     fk_w
         tst     fuel
         beq     fk_w
         pshs    b

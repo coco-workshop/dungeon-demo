@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.7] - 2026-12-07
+
+### Fixed
+- **Map flashing with a dying torch.** The torch flicker dims the walls by switching palette colour 4, which on the map is the open squares. The flicker now leaves colour 4 alone while the map is up.
+
 ## [0.14.6] - 2026-12-07
 
 ### Fixed
