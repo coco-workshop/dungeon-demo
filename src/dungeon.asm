@@ -45,6 +45,7 @@ OBJ     equ     MAP+$100        object in each cell (see O_ values)
 MHP     equ     MAP+$200        hit points of the monster in a cell
 DSTK    equ     MAP+$300        cell stack for the maze generator
 MAXHP   equ     30
+LASTLV  equ     10              the stairs on this level lead out: you win
 O_STAIR equ     1               objects: stairs down
 O_TRAP  equ     2               hidden trap
 O_KTRAP equ     3               trap already found
@@ -347,11 +348,8 @@ k_fin2  jsr     Redraw
         lda     #13             --- the player has died
         ldx     #m_dead
         jsr     LogLine
-        lda     #11
-        ldx     #m_again
-        jsr     LogLine
-        jsr     Present
-        jsr     GetKey
+        clra
+        jsr     EndScreen
         jmp     NewGame
 
 * --- doors and keys ----------------------------------------------
@@ -615,10 +613,16 @@ k_trap  lda     #O_KTRAP        now it is known
 
 * --- stairs down: a new, deeper level -----------------------------
 k_stair lda     level
-        cmpa    #99
-        bhs     k_sl
-        inc     level
-k_sl    jsr     NewLevel
+        cmpa    #LASTLV         the last level's stairs lead out
+        blo     k_s1
+        lda     #12
+        ldx     #m_win
+        jsr     LogLine
+        lda     #1
+        jsr     EndScreen
+        jmp     NewGame
+k_s1    inc     level
+        jsr     NewLevel
         lda     #1              the "you descend" screen
         jsr     LevelScreen
         lda     #12
@@ -703,6 +707,99 @@ ls_lv   jsr     PrintAt
         lda     #1
         sta     idleon
         rts
+
+********************************************************************
+* EndScreen: A = 0 you died, 1 you got out (won). The view shows
+* it, with the level, your kills and steps... then a key starts a
+* new game.
+********************************************************************
+EndScreen
+        clr     idleon
+        pshs    a
+        jsr     ToBuffer
+        clr     rx
+        clr     ry
+        lda     #VIEWW
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     es_win
+        jsr     PrintAt
+        fcb     5,10,13,0
+        fcc     "YOU HAVE DIED"
+        fcb     0
+        jsr     PrintAt
+        fcb     6,26,10,0
+        fcc     "ON LEVEL "
+        fcb     0
+        ldx     #shskull
+        bra     es_com
+es_win  jsr     PrintAt
+        fcb     1,10,11,0
+        fcc     "YOU ESCAPED THE DEPTHS"
+        fcb     0
+        jsr     PrintAt
+        fcb     6,26,10,0
+        fcc     "ALL LEVELS "
+        fcb     0
+        ldx     #shchest
+es_com  stx     esshp
+        lda     level
+        jsr     PutNum2
+        clr     cdark           the picture
+        ldd     #36*256+40
+        std     gx
+        ldd     #24*256+34
+        std     gw
+        ldu     esshp
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     3,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #9
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     12,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #15
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     17,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt
+        fcb     2,110,15,0
+        fcc     "PRESS A KEY TO PLAY"
+        fcb     0
+        jsr     Present
+        jmp     GetKey
+
+shskull fcb     48,0,208,144,$AA    a skull
+        fcb     80,144,176,208,$AA
+        fcb     80,48,112,96,$00
+        fcb     144,48,176,96,$00
+        fcb     120,104,136,128,$00
+        fcb     96,176,104,208,$00
+        fcb     120,176,128,208,$00
+        fcb     144,176,152,208,$00
+        fcb     $FF
+shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
+        fcb     16,32,240,64,$EE
+        fcb     16,128,240,144,$00
+        fcb     112,112,144,176,$BB
+        fcb     32,0,96,32,$BB
+        fcb     128,8,224,32,$BB
+        fcb     $FF
 
 shsteps fcb     0,48,64,255,$44     steps going down to the right
         fcb     64,96,128,255,$44
@@ -4951,6 +5048,8 @@ m_the   fcc     "THE "
         fcb     0
 m_dies  fcc     " DIES."
         fcb     0
+m_win   fcc     "DAYLIGHT! YOU ARE FREE."
+        fcb     0
 m_upon  fcc     " IS UPON YOU!"
         fcb     0
 m_block fcc     " BLOCKS YOUR WAY!"
@@ -5032,8 +5131,6 @@ m_found fcc     "YOUR SEARCH REVEALS A TRAP!"
 m_nothing fcc   "YOU SEARCH BUT FIND NOTHING."
         fcb     0
 m_dead  fcc     "YOU HAVE DIED."
-        fcb     0
-m_again fcc     "PRESS AN ARROW KEY TO TRY AGAIN."
         fcb     0
 m_fwd   fcc     "YOU WALK FORWARD."
         fcb     0
@@ -5232,6 +5329,7 @@ xlimw   rmb     2
 ylim    rmb     1
 tmpw    rmb     2
 tmp2    rmb     1
+esshp   rmb     2               end screen picture
 atkdir  rmb     1               map direction an attack comes from
 hitt    rmb     4               per map direction: ticks left to show
 hitc    rmb     4               ...its attack indicator, red hit/yellow miss

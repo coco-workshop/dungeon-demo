@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.9.0] - 2026-12-06
+
+### Added
+- **An ending:** the dungeon is 10 levels deep (`LASTLV`). Taking the stairs on level 10 wins the game: "DAYLIGHT! YOU ARE FREE." and a victory screen with a treasure chest.
+- **Death screen:** "YOU HAVE DIED", the level you reached, a skull, and your kills and hit points.
+- **After either ending:** a key starts a new game.
+
 ## [0.8.0] - 2026-12-06
 
 ### Added
