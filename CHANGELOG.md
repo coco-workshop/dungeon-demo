@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are documented here. The project uses
+vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
+
+## [0.1.0] - 2026-12-06
+
+First public version.
+
+### Added
+- **Screen:**
+  - 320×225 16-colour screen with a 3D view, info panel, message log and graphical status bar.
+  - The status bar shows health, compass, torch fuel, weapon, and what is ahead.
+- **3D view:**
+  - Precomputed views ([tools/gen3d.py](tools/gen3d.py)): you stand mid-square, steps animate through a half-step frame, and turns through a true 45° frame.
+  - Flat shading: light-grey walls, dark-grey ceiling and floor, dotted square edges.
+  - One-pixel corner lines, only where walls change direction.
+- **Torch:** lights 3 squares and shrinks to 2, 1 and then none as it burns down. Past the light, everything is black with dotted outlines.
+- **Dungeon:** procedural levels with doors, locked doors and their keys, traps (spotting and **S** to search), torches, weapons and stairs.
+- **Monsters:** rat, snake, slime, goblin, skeleton, orc and troll, each with its own speed.
+  - They wake within 4 steps, follow you along the corridors and attack.
+  - You lose them beyond 8 steps.
+- **Between key presses:** the world runs on — the torch flickers, monsters stir and approach.
+- **Map:** **M** shows a top-down map with fog of war.
+- **Packaging:** ROM pack with an LZSS unpacker, RS-DOS disk image and DECB binary.

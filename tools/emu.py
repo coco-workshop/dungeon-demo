@@ -1,0 +1,231 @@
+# minimal 6809 interpreter: only what the demo uses; flat 64K memory
+class CPU:
+    # mmu=True: GIME MMU task 0 ($FFA0-$FFA7, 8K blocks) over 512K of
+    # physical RAM; $FE00-$FEFF is the constant page, $FF00+ is I/O.
+    def __init__(s,mem,keyfn,mmu=False):
+        s.m=mem; s.a=s.b=s.x=s.y=s.u=s.s=s.pc=0; s.N=s.Z=s.V=s.C=0; s.col=0xFF; s.keyfn=keyfn
+        s.mmu=mmu
+        if mmu:
+            s.phys=bytearray(512*1024)
+            for i in range(8): mem[0xFFA0+i]=0x38+i
+    def tr(s,a):
+        if a>=0xFE00: return 0x3F*8192+(a&0x1FFF)
+        return (s.m[0xFFA0+(a>>13)]&0x3F)*8192+(a&0x1FFF)
+    def peek(s,a,n=1):
+        if not s.mmu: return bytes(s.m[a:a+n])
+        return bytes(s.phys[s.tr((a+i)&0xFFFF)] for i in range(n))
+    def display(s):
+        st=(s.m[0xFF9D]<<8|s.m[0xFF9E])*8
+        return bytes(s.phys[st:st+160*225]) if s.mmu else None
+    def rd(s,a):
+        a&=0xFFFF
+        if a==0xFF00: return s.keyfn(s.col)
+        if a==0xFF03: return s.m[a]|(0x80 if getattr(s,'vs',1) else 0)
+        if a==0xFF02: s.vs=0; return s.m[a]
+        if s.mmu and a<0xFF00: return s.phys[s.tr(a)]
+        return s.m[a]
+    def wr(s,a,v):
+        a&=0xFFFF; v&=0xFF
+        if a==0xFF02: s.col=v
+        if s.mmu and a<0xFF00: s.phys[s.tr(a)]=v; return
+        s.m[a]=v
+    def rd16(s,a): return s.rd(a)<<8|s.rd(a+1)
+    def wr16(s,a,v): s.wr(a,v>>8); s.wr(a+1,v)
+    def f8(s): v=s.rd(s.pc); s.pc=(s.pc+1)&0xFFFF; return v
+    def f16(s): v=s.rd16(s.pc); s.pc=(s.pc+2)&0xFFFF; return v
+    def nz8(s,v): s.N=v>>7&1; s.Z=int(v&0xFF==0)
+    def nz16(s,v): s.N=v>>15&1; s.Z=int(v&0xFFFF==0)
+    def getr(s,i): return [s.x,s.y,s.u,s.s][i]
+    def setr(s,i,v):
+        v&=0xFFFF
+        if i==0: s.x=v
+        elif i==1: s.y=v
+        elif i==2: s.u=v
+        else: s.s=v
+    def ea_idx(s):
+        pb=s.f8(); r=pb>>5&3; R=s.getr(r)
+        if not pb&0x80:
+            o=pb&0x1F; o=o-32 if o&0x10 else o; return (R+o)&0xFFFF
+        t=pb&0x1F
+        if t==0: s.setr(r,R+1); return R
+        if t==1: s.setr(r,R+2); return R
+        if t==4: return R
+        if t==5: return (R+(s.b-256 if s.b>127 else s.b))&0xFFFF
+        if t==6: return (R+(s.a-256 if s.a>127 else s.a))&0xFFFF
+        if t==0xB: return (R+(s.a<<8|s.b))&0xFFFF
+        if t==8: o=s.f8(); return (R+(o-256 if o>127 else o))&0xFFFF
+        if t==9: o=s.f16(); return (R+o)&0xFFFF
+        raise Exception('idx %02x'%pb)
+    def ea(s,mode):
+        return s.ea_idx() if mode==2 else s.f16()
+    def sub8(s,a,b):
+        r=a-b; s.C=int(r<0); s.V=int(((a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
+    def add8(s,a,b):
+        r=a+b; s.C=r>>8&1; s.V=int((~(a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
+    def push(s,v): s.s=(s.s-1)&0xFFFF; s.wr(s.s,v)
+    def pull(s): v=s.rd(s.s); s.s=(s.s+1)&0xFFFF; return v
+    def step(s):
+        s.vn=getattr(s,'vn',0)+1
+        if s.vn>=6600: s.vn=0; s.vs=1
+        op=s.f8()
+        if op==0x16:
+            o=s.f16(); s.pc=(s.pc+o)&0xFFFF; return
+        if op in(0x10,0x11):
+            op2=s.f8(); full=op<<8|op2
+            if op==0x10 and 0x20<=op2<=0x2F:
+                o=s.f16()
+                t={0x2A:not s.N,0x2B:bool(s.N),0x2C:s.N==s.V,0x2D:s.N!=s.V,0x2E:(not s.Z) and s.N==s.V,0x2F:bool(s.Z) or s.N!=s.V,0x22:not s.C and not s.Z,0x23:bool(s.C or s.Z),0x25:bool(s.C),0x24:not s.C,0x27:bool(s.Z),0x26:not s.Z}[op2]
+                if t: s.pc=(s.pc+o)&0xFFFF
+                return
+            if full in(0x10AF,0x10BF):
+                ea=s.ea(2 if full==0x10AF else 3); s.wr16(ea,s.y); s.nz16(s.y); return
+            if full in(0x11A3,0x11B3):
+                v=s.rd16(s.ea(2 if full==0x11A3 else 3)); r=s.u-v; s.C=int(r<0); s.nz16(r&0xFFFF); return
+            if full in(0x10FF,0x10EF):
+                ea=s.ea(3 if full==0x10FF else 2); s.wr16(ea,s.s); return
+            if full in(0x10FE,0x10EE):
+                ea=s.ea(3 if full==0x10FE else 2); s.s=s.rd16(ea); return
+            if full in(0x1083,0x1093,0x10A3,0x10B3):
+                mode=(full>>4)&3; v=s.f16() if mode==0 else s.rd16(s.ea(mode)); a=s.a<<8|s.b; d=a-v
+                s.C=int(d<0); d&=0xFFFF; s.V=int(((a^v)&(a^d))>>15&1); s.nz16(d); return
+            if full in(0x109E,0x10AE,0x10BE):
+                v=s.rd16(s.ea({0x109E:1,0x10AE:2,0x10BE:3}[full])); s.y=v; s.nz16(v); return
+            if full==0x108C:
+                v=s.f16(); r=s.y-v; s.C=int(r<0); s.nz16(r&0xFFFF); return
+            if full in(0x108E,0x10CE,0x1183):
+                v=s.f16()
+                if full==0x108E: s.y=v; s.nz16(v)
+                elif full==0x10CE: s.s=v; s.nz16(v)
+                else: r=s.u-v; s.C=int(r<0); s.nz16(r&0xFFFF)
+                return
+            raise Exception('op %04x at %04x'%(full,s.pc))
+        hi,lo=op>>4,op&15
+        # inherent
+        if op==0x3A: s.x=(s.x+s.b)&0xFFFF; return
+        if op==0x1D: s.a=0xFF if s.b&0x80 else 0; s.nz16(s.a<<8|s.b); return
+        if op==0x3D: r=s.a*s.b; s.a,s.b=r>>8,r&0xFF; s.Z=int(r==0); s.C=s.b>>7&1; return
+        if op==0x39: s.pc=s.pull()<<8|s.pull(); return
+        if op==0x1A:
+            v=s.f8(); s.C|=v&1; return             # orcc (only C matters here)
+        if op==0x1C:
+            v=s.f8(); s.C&=v&1; return             # andcc
+        if op==0x1D: s.a=0xFF if s.b&0x80 else 0; s.nz16(s.a<<8|s.b); return
+        if op==0x1E:
+            pb=s.f8()
+            if pb==0x89 or pb==0x98: s.a,s.b=s.b,s.a; return
+            r1,r2=pb>>4,pb&15
+            g=lambda r:{0:(s.a<<8|s.b),1:s.x,2:s.y,3:s.u,4:s.s}[r]
+            def st(r,v):
+                if r==0: s.a,s.b=v>>8,v&255
+                else: s.setr(r-1,v)
+            v1,v2=g(r1),g(r2); st(r1,v2); st(r2,v1); return
+        if op==0x1F:
+            pb=s.f8(); src,dst=pb>>4,pb&15
+            g={0:lambda:s.a<<8|s.b,1:lambda:s.x,2:lambda:s.y,3:lambda:s.u,4:lambda:s.s,8:lambda:s.a,9:lambda:s.b}[src]()
+            if dst==0: s.a,s.b=g>>8&0xFF,g&0xFF
+            elif dst==8: s.a=g&0xFF
+            elif dst==9: s.b=g&0xFF
+            else: s.setr(dst-1,g)
+            return
+        if op in(0x36,0x37):
+            pb=s.f8()
+            regs=[(0x80,'pc',16),(0x40,'s',16),(0x20,'y',16),(0x10,'x',16),(0x08,'dp',8),(0x04,'b',8),(0x02,'a',8),(0x01,'cc',8)]
+            if op==0x36:
+                for bit,n,w in regs:
+                    if pb&bit:
+                        v=getattr(s,n,0)
+                        if w==16: s.u=(s.u-1)&0xFFFF; s.wr(s.u,v&0xFF); s.u=(s.u-1)&0xFFFF; s.wr(s.u,v>>8)
+                        else: s.u=(s.u-1)&0xFFFF; s.wr(s.u,v)
+            else:
+                for bit,n,w in reversed(regs):
+                    if pb&bit:
+                        if w==16: v=s.rd(s.u)<<8|s.rd(s.u+1); s.u=(s.u+2)&0xFFFF
+                        else: v=s.rd(s.u); s.u=(s.u+1)&0xFFFF
+                        setattr(s,n,v)
+            return
+        if op in(0x34,0x35):
+            pb=s.f8()
+            regs=[(0x80,'pc',16),(0x40,'u',16),(0x20,'y',16),(0x10,'x',16),(0x08,'dp',8),(0x04,'b',8),(0x02,'a',8),(0x01,'cc',8)]
+            if op==0x34:
+                for bit,n,w in regs:
+                    if pb&bit:
+                        v=getattr(s,n,0)
+                        if w==16: s.push(v&0xFF); s.push(v>>8)
+                        else: s.push(v)
+            else:
+                for bit,n,w in reversed(regs):
+                    if pb&bit:
+                        if w==16: v=s.pull()<<8; v|=s.pull()
+                        else: v=s.pull()
+                        setattr(s,n,v)
+            return
+        if 0x20<=op<=0x2F or op==0x8D:
+            o=s.f8(); o=o-256 if o>127 else o
+            if op==0x8D: s.push(s.pc&0xFF); s.push(s.pc>>8); s.pc=(s.pc+o)&0xFFFF; return
+            t={0x2B:bool(s.N),0x2C:s.N==s.V,0x2D:s.N!=s.V,0x2E:(not s.Z) and s.N==s.V,0x2F:bool(s.Z) or s.N!=s.V,0x23:bool(s.C or s.Z),0x20:True,0x24:not s.C,0x2A:not s.N,0x22:not s.C and not s.Z,0x25:bool(s.C),0x26:not s.Z,0x27:bool(s.Z)}[op]
+            if t: s.pc=(s.pc+o)&0xFFFF
+            return
+        if op in(0x30,0x31,0x32,0x33):
+            e=s.ea_idx()
+            if op==0x30: s.x=e
+            elif op==0x33: s.u=e; return
+            elif op==0x32: s.s=e; return
+            else: s.y=e
+            s.Z=int(e==0); return
+        if hi in(4,5):
+            reg='a' if hi==4 else 'b'; v=getattr(s,reg)
+            if lo==0: r=s.sub8(0,v)
+            elif lo==4: s.C=v&1; r=v>>1; s.nz8(r)
+            elif lo==7: s.C=v&1; r=(v>>1)|(v&0x80); s.nz8(r)
+            elif lo==3: r=(~v)&0xFF; s.nz8(r); s.C=1; s.V=0
+            elif lo==6: c=s.C; s.C=v&1; r=(v>>1)|(c<<7); s.nz8(r)
+            elif lo==8: s.C=v>>7&1; r=(v<<1)&0xFF; s.nz8(r)
+            elif lo==9: c=s.C; s.C=v>>7&1; r=((v<<1)|c)&0xFF; s.nz8(r)
+            elif lo==0xA: r=(v-1)&0xFF; s.nz8(r)
+            elif lo==0xC: r=(v+1)&0xFF; s.nz8(r)
+            elif lo==0xD: r=v; s.nz8(r); s.V=0
+            elif lo==0xF: r=0; s.nz8(0); s.C=0
+            else: raise Exception('op %02x'%op)
+            setattr(s,reg,r); return
+        if hi in(6,7):
+            e=s.ea(2 if hi==6 else 3)
+            if lo==0xE: s.pc=e; return
+            v=s.rd(e)
+            if lo==0xF: s.wr(e,0); s.nz8(0); s.C=0
+            elif lo==0xC: r=(v+1)&0xFF; s.wr(e,r); s.nz8(r)
+            elif lo==0xA: r=(v-1)&0xFF; s.wr(e,r); s.nz8(r)
+            elif lo==0xD: s.nz8(v)
+            elif lo==8: r=(v<<1)&0xFF; s.C=v>>7&1; s.wr(e,r); s.nz8(r)
+            else: raise Exception('op %02x'%op)
+            return
+        if hi>=8:
+            mode=hi&3; isb=hi>=0xC
+            def operand8():
+                return s.f8() if mode==0 else s.rd(s.ea(mode))
+            def operand16():
+                return s.f16() if mode==0 else s.rd16(s.ea(mode))
+            if lo==0xD and not isb: e=s.ea(mode); s.push(s.pc&0xFF); s.push(s.pc>>8); s.pc=e; return
+            if lo==0x3 and isb:
+                v=operand16(); a=s.a<<8|s.b; d=a+v; s.C=d>>16&1; d&=0xFFFF; s.V=int((~(a^v)&(a^d))>>15&1); s.a,s.b=d>>8,d&0xFF; s.nz16(d); return
+            if lo==0x3 and not isb:
+                v=operand16(); a=s.a<<8|s.b; d=a-v; s.C=int(d<0); d&=0xFFFF; s.V=int(((a^v)&(a^d))>>15&1); s.a,s.b=d>>8,d&0xFF; s.nz16(d); return
+            if lo==0xC and isb: v=operand16(); s.a,s.b=v>>8,v&0xFF; s.nz16(v); return
+            if lo==0xC and not isb: v=operand16(); r=s.x-v; s.C=int(r<0); s.nz16(r&0xFFFF); return
+            if lo==0xD and isb: e=s.ea(mode); s.wr16(e,s.a<<8|s.b); s.nz16(s.a<<8|s.b); s.V=0; return
+            if lo==0xE: v=operand16(); s.nz16(v); setattr(s,'u' if isb else 'x',v); return
+            if lo==0xF and not isb: e=s.ea(mode); s.wr16(e,s.x); return
+            if lo==0xF and isb: e=s.ea(mode); s.wr16(e,s.u); return
+            reg='b' if isb else 'a'; R=getattr(s,reg)
+            if lo==7: e=s.ea(mode); s.wr(e,R); s.nz8(R); return
+            v=operand8()
+            if lo==6: setattr(s,reg,v); s.nz8(v)
+            elif lo==0: setattr(s,reg,s.sub8(R,v))
+            elif lo==1: s.sub8(R,v)
+            elif lo==0xB: setattr(s,reg,s.add8(R,v))
+            elif lo==4: r=R&v; s.nz8(r); setattr(s,reg,r)
+            elif lo==5: s.nz8(R&v)
+            elif lo==0xA: r=R|v; s.nz8(r); setattr(s,reg,r)
+            elif lo==8: r=R^v; s.nz8(r); setattr(s,reg,r)
+            else: raise Exception('op %02x'%op)
+            return
+        raise Exception('op %02x at %04x'%(op,(s.pc-1)&0xFFFF))

@@ -1,0 +1,4868 @@
+********************************************************************
+* DUNGEON.ASM  -  CoCo 3 dungeon-crawl screen layout demo
+*
+* 320x192, 16 colours (GIME), laid out as:
+*   3D view     192x128  top left   (bytes 0-95,   rows 0-127)
+*   info panel  128x128  top right  (bytes 96-159, rows 0-127)
+*   message log 320x64   bottom     (7 lines of 8x8 text)
+*
+* Each level is a new random maze with monsters, hidden traps,
+* doors (some locked; their keys are on the same level) and stairs
+* down. Walk into a monster to fight it, into a door to open it.
+* Traps in sight may be spotted; S searches the squares around you.
+*
+* Controls:  UP = walk forward   DOWN = step back
+*            LEFT / RIGHT = turn 90 degrees
+*            M = show / hide the top-down map (arrows still work)
+*            S = search the squares around you for traps
+*
+* Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
+* Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
+*         or as a ROM pack: see cart.asm
+* Exit:   press RESET
+*
+* Takes over the machine: interrupts off, BASIC ROM pages unmapped.
+* Plain 6809 code, so it also runs unchanged on a 6309.
+* Uses 512K: two 320x225 screens, A at physical $60000 (pages
+* $30-$34) and B at $50000 ($28-$2C), flipped at vertical blank; $38-$3A hold the
+* program, text journal at $3800, turn buffer at $4000, map at
+* $5800, font at $5C00 and the stack below $6000.
+********************************************************************
+
+SCREEN  equ     $6000           logical address of the screen
+JBUF    equ     $5000           text journal (see Present); the
+*                               program and its variables end below
+JEND    equ     $5700           journal limit
+DASHC   equ     $55             dark-grey dashes outlining the dark
+STRIDE  equ     160             bytes per screen row
+VIEWW   equ     96              3D view width in bytes (192 pixels)
+VIEWH   equ     128             3D view height in rows
+LOGTOP  equ     131             first pixel row of the message log
+LOGBOT  equ     LOGTOP+48       pixel row of the newest log line
+MAPW    equ     16              map is 16x16 cells, 1 byte per cell
+MAP     equ     $5800           map: 1 = wall, 0 = floor
+OBJ     equ     MAP+$100        object in each cell (see O_ values)
+MHP     equ     MAP+$200        hit points of the monster in a cell
+DSTK    equ     MAP+$300        cell stack for the maze generator
+MAXHP   equ     30
+O_STAIR equ     1               objects: stairs down
+O_TRAP  equ     2               hidden trap
+O_KTRAP equ     3               trap already found
+O_DOOR  equ     4               closed door (walk into it to open)
+O_LOCK  equ     5               locked door (needs a key)
+O_KEY   equ     6               key lying on the floor
+O_OPEN  equ     7               open door (stays a doorway)
+O_TORCH equ     8               spare torch
+O_WPN   equ     9               weapon (its type is kept in MHP)
+O_MON   equ     $10             monster, $10 + type (0-6)
+
+        org     $0E00
+
+start   orcc    #$50            interrupts off: we own the machine
+        lds     #$6000          stack below the screen ($5E00-$5FFF)
+        sta     $FFDF           all-RAM mode (needed when run from a cart)
+        sta     $FFD9           1.79 MHz CPU speed
+
+* --- PIA 0: keyboard columns out ($FF02), rows in ($FF00) ---------
+        clr     $FF01           select data direction registers
+        clr     $FF03
+        clr     $FF00           port A: all inputs (rows)
+        lda     #$FF
+        sta     $FF02           port B: all outputs (columns)
+        lda     #$34            back to the data registers
+        sta     $FF01
+        sta     $FF03
+
+* --- GIME setup ---------------------------------------------------
+        lda     #$4C            CoCo 3 mode, MMU on, FExx constant
+        sta     $FF90
+        clr     $FF91           MMU task 0
+        clr     $FF92           no GIME IRQs
+        clr     $FF93           no GIME FIRQs
+        lda     #$39            $2000-$5FFF: the normal RAM pages
+        sta     $FFA1           (view buffer, map, stack)
+        inca
+        sta     $FFA2
+        lda     #$30            physical pages $30-$33 ($60000-$67FFF)
+        sta     $FFA3           -> logical $6000-$DFFF (the screen)
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
+        inca
+        sta     $FFA6
+
+        ldx     #palette        load all 16 palette registers
+        ldu     #$FFB0
+pal_lp  lda     ,x+
+        sta     ,u+
+        cmpu    #$FFC0
+        bne     pal_lp
+
+        lda     #$80            graphics mode, 1 scan line per row
+        sta     $FF98
+        lda     #$7E            225 lines, 160 bytes/row, 16 colours
+        sta     $FF99
+        clr     $FF9A           black border
+        clr     $FF9C           no vertical fine scroll
+        ldd     #$C000          video start = $60000 / 8 (screen A)
+        std     $FF9D
+        clr     $FF9F           no HVEN, no horizontal offset
+
+* --- draw the first screen ----------------------------------------
+        jsr     ToScreen
+        lda     #1              set up both screens the same
+        sta     jrep            (no journal for this)
+        sta     back
+ini_lp  jsr     MapBack
+        ldu     #rects          clear screen, panel, borders
+        jsr     DrawRects
+        jsr     DrawStatic      fixed text in the info panel
+        dec     back
+        bpl     ini_lp
+        clr     back            A is shown (set above), B is drawn on
+        inc     back
+        jsr     MapBack
+        clr     jrep
+        ldx     #JBUF
+        stx     jptr
+        lda     #11
+        ldx     #m_hello1
+        jsr     LogLine
+        lda     #12
+        ldx     #m_hello2
+        jsr     LogLine
+        jsr     Present
+        jsr     GetKey          how long this takes seeds the dice
+        ldd     tick
+        orb     #1              (the generator needs a non-zero seed)
+        std     seed
+
+NewGame lda     #MAXHP
+        sta     hp
+        lda     #100            a fresh torch and a dagger
+        sta     fuel
+        clr     wpn
+        lda     #1
+        sta     level
+        clr     kills
+        clr     steps
+        clr     regen
+        jsr     NewLevel
+        lda     #12
+        ldx     #m_enter
+        jsr     LogLine
+        lda     #1              the world runs between key presses
+        sta     idleon
+        jmp     k_fin
+
+* --- main loop: wait for a key, act, redraw -----------------------
+main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
+        tsta                    0: something happened while waiting
+        lbeq    k_fin2          (a monster moved or struck): redraw
+        cmpa    #6              6 S
+        lbeq    k_search
+        cmpa    #5
+        beq     k_map
+        cmpa    #1
+        beq     k_fwd
+        cmpa    #2
+        beq     k_back
+        cmpa    #3
+        beq     k_left
+
+k_right lda     facing          turn right
+        inca
+        anda    #3
+        sta     facing
+        lda     #1
+        jsr     TurnAnim
+        ldx     #m_right
+        jmp     k_ok
+
+k_map   lda     mapmode         toggle the map
+        eora    #1
+        sta     mapmode
+        ldx     #m_mapoff
+        tst     mapmode
+        beq     k_mlog
+        ldx     #m_mapon
+k_mlog  lda     #11             yellow message
+        jmp     k_log
+
+k_left  lda     facing          turn left
+        deca
+        anda    #3
+        sta     facing
+        clra
+        jsr     TurnAnim
+        ldx     #m_left
+        jmp     k_ok
+
+k_fwd   ldx     #m_fwd
+        clr     isback
+        lda     facing          step in the facing direction
+        bra     k_move
+
+k_back  ldx     #m_back
+        ldb     #1
+        stb     isback
+        lda     facing          step the opposite way
+        adda    #2
+        anda    #3
+
+k_move  stx     msg
+        ldx     #dirx           target = pos + direction
+        ldb     a,x
+        addb    posx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    posy
+        stb     ty
+        lda     tx
+        jsr     GetCell         (B already = ty)
+        tsta
+        lbne    k_bump          wall: don't move
+        lda     tx
+        ldb     ty
+        jsr     GetObj
+        cmpa    #O_DOOR
+        lbeq    k_door          door: open it
+        cmpa    #O_LOCK
+        lbeq    k_lock          locked: unlock it if we have a key
+        cmpa    #O_MON
+        lbhs    k_fight         monster: attack it instead
+        tst     mapmode         animate the step: a frame from half
+        bne     k_nomid         way, seen from the rear cell of the
+        lda     posx            two (old cell walking forward, new
+        ldb     posy            cell stepping back)
+        tst     isback
+        beq     k_mid1
+        lda     tx
+        ldb     ty
+k_mid1  jsr     DrawMid
+k_nomid lda     tx
+        sta     posx
+        lda     ty
+        sta     posy
+        lda     steps           step counter, wraps at 100
+        inca
+        cmpa    #100
+        blo     k_st
+        clra
+k_st    sta     steps
+        lda     fuel            the torch burns down a step at a
+        beq     k_hl            time; its light reaches 3 squares,
+        deca                    then 2 from 50, 1 from 25, none at 0
+        sta     fuel
+        ldx     #m_lower
+        ldb     #11
+        cmpa    #50
+        beq     k_f2
+        ldx     #m_flick
+        cmpa    #25
+        beq     k_f2
+        ldx     #m_out
+        ldb     #13
+        tsta
+        bne     k_hl
+k_f2    tfr     b,a
+        jsr     LogLine
+k_hl    inc     regen           heal 1 HP every 8 steps
+        lda     regen
+        cmpa    #8
+        blo     k_rg
+        clr     regen
+        lda     hp
+        cmpa    #MAXHP
+        bhs     k_rg
+        inc     hp
+k_rg    lda     posx            what is on the new square?
+        ldb     posy
+        jsr     GetObj
+        cmpa    #O_STAIR
+        lbeq    k_stair
+        cmpa    #O_TRAP
+        lbeq    k_trap
+        cmpa    #O_KEY
+        lbeq    k_key
+        cmpa    #O_TORCH
+        lbeq    k_torch
+        cmpa    #O_WPN
+        lbeq    k_wpn
+        cmpa    #O_KTRAP
+        bne     k_plain
+        ldx     #m_avoid
+        bra     k_ok
+k_plain ldx     msg
+k_ok    lda     #10             white message
+        bra     k_log
+
+k_bump  ldx     #m_bump
+        lda     #13             red message
+
+k_log   jsr     LogLine
+k_fin   tst     hp              look ahead for traps (if alive)
+        beq     k_fin2
+        jsr     Spot
+k_fin2  jsr     Redraw
+        jsr     DrawInfo
+        jsr     DrawStatus
+        jsr     Present         show the finished frame
+        tst     hp
+        lbne    main
+        lda     #13             --- the player has died
+        ldx     #m_dead
+        jsr     LogLine
+        lda     #11
+        ldx     #m_again
+        jsr     LogLine
+        jsr     Present
+        jsr     GetKey
+        jmp     NewGame
+
+* --- doors and keys ----------------------------------------------
+k_door  lda     #O_OPEN         the door opens and stays open
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        ldx     #m_open
+        lda     #10
+        jmp     k_log
+k_lock  ldx     #m_locked
+        lda     #13
+        tst     keys
+        lbeq    k_log           no key: it stays shut
+        dec     keys
+        lda     #O_OPEN
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        ldx     #m_unlock
+        lda     #11
+        jmp     k_log
+k_key   clr     oval            pick it up
+        lda     posx
+        ldb     posy
+        jsr     SetObj
+        lda     keys
+        cmpa    #9
+        bhs     k_k1
+        inc     keys
+k_k1    ldx     #m_key
+        lda     #11
+        jmp     k_log
+
+* --- torches and weapons -----------------------------------------
+k_torch clr     oval            a fresh torch
+        lda     posx
+        ldb     posy
+        jsr     SetObj
+        lda     #100
+        sta     fuel
+        ldx     #m_torch
+        lda     #11
+        jmp     k_log
+k_wpn   lda     posx            a weapon: take it if it is better
+        ldb     posy
+        jsr     CellAddr
+        lda     MHP-MAP,x
+        sta     mtyp
+        ldu     #m_leave
+        cmpa    wpn
+        bls     k_w1
+        sta     wpn
+        clr     OBJ-MAP,x
+        ldu     #m_take
+k_w1    lda     #11
+        jsr     LogStart
+        tfr     u,x
+        jsr     LogPut
+        ldx     #wnames
+        lda     mtyp
+        lsla
+        ldx     a,x
+        jsr     LogPut
+        ldx     #m_dot
+        jsr     LogPut
+        jmp     k_fin
+
+* --- S: search the four squares around you ------------------------
+k_search
+        clr     found
+        clr     gdir
+ks_lp   lda     gdir
+        ldx     #dirx
+        ldb     a,x
+        addb    posx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    posy
+        stb     ty
+        lda     tx
+        jsr     GetObj          (B = ty)
+        cmpa    #O_TRAP
+        bne     ks_nx
+        lda     #4              3 in 4 chance to find each one
+        jsr     RandN
+        tsta
+        beq     ks_nx
+        lda     #O_KTRAP
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        inc     found
+ks_nx   inc     gdir
+        lda     gdir
+        cmpa    #4
+        blo     ks_lp
+        ldx     #m_nothing
+        lda     #10
+        tst     found
+        lbeq    k_log
+        ldx     #m_found
+        lda     #11
+        jmp     k_log
+
+********************************************************************
+* Spot: each hidden trap in the corridor ahead (up to 3 squares,
+* stopping at walls and doors) may be noticed: 1 in 2 next to you,
+* 1 in 3 two squares away, 1 in 4 three away.
+********************************************************************
+Spot    lda     posx
+        sta     cx
+        lda     posy
+        sta     cy
+        clr     dep
+sp_lp   lda     facing
+        jsr     Step
+        inc     dep
+        lda     cx
+        ldb     cy
+        jsr     GetCell
+        tsta
+        bne     sp_x
+        lda     cx
+        ldb     cy
+        jsr     GetObj
+        cmpa    #O_DOOR
+        blo     sp_1
+        cmpa    #O_LOCK
+        bls     sp_x            a closed door blocks the view
+sp_1    cmpa    #O_TRAP
+        bne     sp_nx
+        lda     dep
+        inca
+        jsr     RandN
+        tsta
+        bne     sp_nx
+        lda     #O_KTRAP
+        sta     oval
+        lda     cx
+        ldb     cy
+        jsr     SetObj
+        lda     #11
+        ldx     #m_spot
+        jsr     LogLine
+sp_nx   lda     dep
+        cmpa    #3
+        blo     sp_lp
+sp_x    rts
+
+* --- fight the monster at tx,ty -----------------------------------
+k_fight anda    #7
+        sta     mtype
+        ldx     #wdmg           damage by weapon: dagger 2-6,
+        ldb     wpn             sword 3-8, axe 4-10
+        lslb
+        abx
+        lda     ,x
+        jsr     RandN
+        adda    1,x
+        sta     dmg
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        stx     mcell
+        lda     MHP-MAP,x
+        suba    dmg
+        bls     k_kill
+        sta     MHP-MAP,x
+        lda     #10
+        jsr     LogStart
+        ldx     #m_youhit       "YOU HIT THE <MONSTER>."
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_dot
+        jsr     LogPut
+        jsr     MonAttack       it strikes back
+        jmp     k_fin
+k_kill  lda     UNDER-MAP,x     it dies (whatever it stood on is
+        sta     OBJ-MAP,x       left there)
+        clr     UNDER-MAP,x
+        lda     kills
+        cmpa    #99
+        bhs     k_kl
+        inc     kills
+k_kl    lda     #12
+        jsr     LogStart
+        ldx     #m_the          "THE <MONSTER> DIES."
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_dies
+        jsr     LogPut
+        jmp     k_fin
+
+* --- stepped on a hidden trap -------------------------------------
+k_trap  lda     #O_KTRAP        now it is known
+        sta     oval
+        lda     posx
+        ldb     posy
+        jsr     SetObj
+        lda     #4              2-5 damage
+        jsr     RandN
+        adda    #2
+        sta     dmg
+        lda     #13
+        jsr     LogStart
+        ldx     #m_trap
+        jsr     LogPut
+        lda     dmg
+        jsr     PutNum
+        ldx     #m_dot
+        jsr     LogPut
+        jsr     Hurt
+        jmp     k_fin
+
+* --- stairs down: a new, deeper level -----------------------------
+k_stair lda     level
+        cmpa    #99
+        bhs     k_sl
+        inc     level
+k_sl    jsr     NewLevel
+        lda     #12
+        jsr     LogStart
+        ldx     #m_desc
+        jsr     LogPut
+        lda     level
+        jsr     PutNum
+        ldx     #m_dot
+        jsr     LogPut
+        jmp     k_fin
+
+********************************************************************
+* MonAttack: the monster "mtype" strikes back (50% chance).
+* Hurt: take "dmg" hit points (stops at 0).
+********************************************************************
+MonAttack
+        lda     #2
+        jsr     RandN
+        tsta
+        beq     ma_miss
+        ldx     #mdmg           1 .. max damage for this type
+        ldb     mtype
+        lda     b,x
+        jsr     RandN
+        inca
+        sta     dmg
+        lda     #13
+        jsr     LogStart
+        ldx     #m_the          "THE <MONSTER> HITS YOU FOR n."
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_hits
+        jsr     LogPut
+        lda     dmg
+        jsr     PutNum
+        ldx     #m_dot
+        jsr     LogPut
+        bra     Hurt
+ma_miss lda     #10
+        jsr     LogStart
+        ldx     #m_the
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_miss
+        jmp     LogPut
+
+Hurt    lda     hp
+        suba    dmg
+        bhi     hu_ok
+        clra
+hu_ok   sta     hp
+        rts
+
+* PutMName: print the name of monster type "mtype"
+PutMName
+        ldx     #mnames
+        lda     mtype
+        lsla
+        ldx     a,x
+        jmp     LogPut
+
+********************************************************************
+* Random numbers: 16-bit Galois LFSR, 8 steps per byte.
+* Rand:  B = random byte          RandN: A = n -> A = 0 .. n-1
+********************************************************************
+Rand    lda     #8
+        sta     rcnt
+ra_lp   ldd     seed
+        lsra
+        rorb
+        bcc     ra_1
+        eora    #$B4
+ra_1    std     seed
+        dec     rcnt
+        bne     ra_lp
+        rts
+
+RandN   sta     rmod
+        bsr     Rand
+        tfr     b,a
+rn_lp   cmpa    rmod
+        blo     rn_ok
+        suba    rmod
+        bra     rn_lp
+rn_ok   rts
+
+********************************************************************
+* NewLevel: generate a level and put the player at the start
+********************************************************************
+NewLevel
+        clr     keys            keys only work on their own level
+        jsr     Generate
+        lda     #1
+        sta     posx
+        sta     posy
+        lda     #1              face south if open, else east
+        ldb     #2
+        jsr     GetCell
+        tsta
+        bne     nl_e
+        lda     #2
+        bra     nl_f
+nl_e    lda     #1
+nl_f    sta     facing
+        rts
+
+********************************************************************
+* Generate: random maze on the odd cells (1,3,...,13) by depth-
+* first search, a few extra openings so there are loops, then
+* stairs, monsters and traps.
+********************************************************************
+Generate
+        ldx     #MAP            all walls, no objects
+gn_clr  lda     #1
+        sta     ,x
+        clr     OBJ-MAP,x
+        clr     UNDER-MAP,x
+        clr     SEEN-MAP,x      nothing seen yet
+        leax    1,x
+        cmpx    #MAP+256
+        bne     gn_clr
+
+        ldx     #mcd            monster pace counters
+        ldu     #mper
+        ldb     #7
+gn_mc   lda     ,u+
+        sta     ,x+
+        decb
+        bne     gn_mc
+        lda     #1              start at 1,1
+        ldb     #1
+        jsr     SetFloor
+        ldu     #DSTK
+        ldd     #$0101
+        std     ,u++
+gn_loop cmpu    #DSTK           stack empty: maze done
+        lbeq    gn_done
+        ldd     -2,u            current cell = top of stack
+        sta     cx
+        stb     cy
+        clr     ncount          list the unvisited cells 2 away
+        clra
+gn_dir  sta     gdir
+        ldx     #dirx
+        ldb     a,x
+        lslb
+        addb    cx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        lslb
+        addb    cy
+        stb     ty
+        lda     tx              inside 1..13?
+        deca
+        cmpa    #13
+        bhs     gn_nx
+        lda     ty
+        deca
+        cmpa    #13
+        bhs     gn_nx
+        lda     tx
+        ldb     ty
+        jsr     GetCell
+        tsta
+        beq     gn_nx           already carved
+        ldx     #nbrs
+        ldb     ncount
+        lda     gdir
+        sta     b,x
+        inc     ncount
+gn_nx   lda     gdir
+        inca
+        cmpa    #4
+        blo     gn_dir
+        lda     ncount
+        bne     gn_go
+        leau    -2,u            dead end: back up
+        bra     gn_loop
+gn_go   jsr     RandN           pick one at random
+        ldx     #nbrs
+        lda     a,x
+        sta     gdir
+        ldx     #dirx           carve the wall between...
+        ldb     a,x
+        addb    cx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    cy
+        stb     ty
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+        lda     gdir            ...and the cell beyond
+        ldx     #dirx
+        ldb     a,x
+        addb    tx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    ty
+        stb     ty
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+        lda     tx
+        ldb     ty
+        std     ,u++
+        jmp     gn_loop
+
+gn_done lda     #12             knock out some walls between cells
+        sta     gcnt
+gn_lp   lda     #13
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #13
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx              x+y odd = a wall between two cells
+        bita    #1
+        beq     gn_lnx
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+gn_lnx  dec     gcnt
+        bne     gn_lp
+
+        lda     #4              stairs: a cell in the far quarter
+        jsr     RandN
+        lsla
+        adda    #7
+        sta     tx
+        lda     #4
+        jsr     RandN
+        lsla
+        adda    #7
+        tfr     a,b
+        lda     #O_STAIR
+        sta     oval
+        lda     tx
+        jsr     SetObj
+
+        lda     level           doors: 4 + level/2, up to 8; the
+        lsra                    first 1 (2 from level 3) are locked
+        adda    #4
+        cmpa    #8
+        bls     gd_0
+        lda     #8
+gd_0    sta     gcnt
+        lda     #1
+        ldb     level
+        cmpb    #3
+        blo     gd_1
+        inca
+gd_1    sta     nlock
+        sta     ltmp
+gd_lp   jsr     RandFree        a free square between two cells
+        lda     tx              (x+y odd)
+        adda    ty
+        bita    #1
+        beq     gd_lp
+        lda     #O_DOOR
+        tst     ltmp
+        beq     gd_2
+        dec     ltmp
+        lda     #O_LOCK
+gd_2    sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        dec     gcnt
+        bne     gd_lp
+
+        jsr     Flood           where can you get without keys?
+        jsr     CountFree
+        cmpa    nlock
+        bhs     gk_lp0
+        ldx     #OBJ            not enough room: unlock them all
+gk_un   lda     ,x
+        cmpa    #O_LOCK
+        bne     gk_un1
+        lda     #O_DOOR
+        sta     ,x
+gk_un1  leax    1,x
+        cmpx    #OBJ+256
+        bne     gk_un
+        bra     gk_done
+gk_lp0  lda     nlock           one key per locked door, all in
+        sta     gcnt            the part you can reach without keys
+gk_lp   lda     #13             any reachable empty square but 1,1
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #13
+        jsr     RandN
+        inca
+        ldb     tx
+        exg     a,b
+        jsr     CellAddr
+        cmpx    #MAP+$11
+        beq     gk_lp
+        tst     ,x
+        bne     gk_lp
+        tst     OBJ-MAP,x
+        bne     gk_lp
+        tst     MHP-MAP,x
+        beq     gk_lp
+        lda     #O_KEY
+        sta     OBJ-MAP,x
+        dec     gcnt
+        bne     gk_lp
+gk_done
+        jsr     RandFree        a spare torch on every level
+        lda     #O_TORCH
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        lda     level           a weapon from level 2: a sword,
+        cmpa    #2              an axe from level 4
+        blo     gw_done
+        jsr     RandFree
+        lda     #O_WPN
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        lda     #1
+        ldb     level
+        cmpb    #4
+        blo     gw_1
+        inca
+gw_1    sta     MHP-MAP,x
+gw_done
+
+        bsr     gn_cnt          monsters: 3 + level, up to 10
+gm_lp   jsr     RandFree
+        lda     level           type 0 .. min(2*level, 6): rats, snakes
+        lsla                    and slimes first; goblins and
+        inca                    skeletons from level 2; orcs and
+        cmpa    #7              trolls from level 3
+        bls     gm_1
+        lda     #7
+gm_1    jsr     RandN
+        sta     mtype
+        adda    #O_MON
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        ldx     #mhpini
+        ldb     mtype
+        lda     b,x
+        pshs    a
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        puls    a
+        sta     MHP-MAP,x
+        dec     gcnt
+        bne     gm_lp
+
+        bsr     gn_cnt          traps: 3 + level, up to 10
+gt_lp   jsr     RandFree
+        lda     #O_TRAP
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        dec     gcnt
+        bne     gt_lp
+        rts
+
+gn_cnt  lda     level
+        adda    #3
+        cmpa    #10
+        bls     gc_1
+        lda     #10
+gc_1    sta     gcnt
+        rts
+
+********************************************************************
+* Flood: mark (in the MHP array, used as scratch before monsters
+* are placed) every square reachable from 1,1 without going through
+* a locked door. Breadth-first, with a queue at DSTK.
+* CountFree: A = number of marked squares with nothing on them,
+* not counting the start square.
+********************************************************************
+Flood   ldx     #MHP
+fl_clr  clr     ,x+
+        cmpx    #MHP+256
+        bne     fl_clr
+        ldu     #DSTK           read pointer
+        ldy     #DSTK           write pointer
+        lda     #$11            1,1
+        sta     ,y+
+        inc     MHP+$11
+fl_lp   pshs    y
+        cmpu    ,s++
+        beq     fl_x
+        lda     ,u+
+        sta     fcell
+        clr     fdir
+fl_d    ldx     #nboff
+        ldb     fdir
+        lda     fcell
+        adda    b,x
+        sta     fnb
+        tfr     a,b
+        ldx     #MAP
+        abx
+        tst     ,x
+        bne     fl_n            wall
+        tst     MHP-MAP,x
+        bne     fl_n            seen already
+        lda     OBJ-MAP,x
+        cmpa    #O_LOCK
+        beq     fl_n            locked door
+        inc     MHP-MAP,x
+        lda     fnb
+        sta     ,y+
+fl_n    inc     fdir
+        lda     fdir
+        cmpa    #4
+        blo     fl_d
+        bra     fl_lp
+fl_x    rts
+
+CountFree
+        clra
+        ldx     #MAP+1
+cf_lp   tst     MHP-MAP,x
+        beq     cf_n
+        tst     OBJ-MAP,x
+        bne     cf_n
+        cmpx    #MAP+$11
+        beq     cf_n
+        inca
+cf_n    leax    1,x
+        cmpx    #MAP+256
+        bne     cf_lp
+        rts
+
+nboff   fcb     -16,1,16,-1         N E S W as map index steps
+
+* RandFree: tx,ty = random empty floor cell away from the start
+RandFree
+rf_lp   lda     #13
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #13
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx
+        cmpa    #5
+        blo     rf_lp
+        lda     tx
+        ldb     ty
+        jsr     GetCell
+        tsta
+        bne     rf_lp
+        lda     tx
+        ldb     ty
+        jsr     GetObj
+        tsta
+        bne     rf_lp
+        rts
+
+********************************************************************
+* GetKey: wait for all keys up, then for a key we use.
+* Returns A = 1 UP, 2 DOWN, 3 LEFT, 4 RIGHT, 5 M, 6 S.
+* keytab holds the column to drive low ($FF02) and the row bit to
+* test ($FF00) for each key: the arrows are row 3, columns 3-6;
+* M is row 1, column 5.
+********************************************************************
+GetKey  tst     gkidle          back after an idle event: no key to
+        beq     gk_rel          wait for
+        clr     gkidle
+        bra     gk_scan
+gk_rel  clr     $FF02           drive every column low
+        lda     $FF00
+        ora     #$80            ignore the joystick comparator
+        inca                    $FF (no key) -> 0
+        bne     gk_rel
+        ldx     #2000           debounce delay
+gk_dly  leax    -1,x
+        bne     gk_dly
+gk_scan ldd     tick            count scan passes (seeds the dice)
+        addd    #1
+        std     tick
+        lda     $FF03           a vertical blank since the last look:
+        bpl     gk_s1           1/60 s of the world goes by
+        lda     $FF02           (reading it clears the flag)
+        jsr     Idle
+        tst     ievent
+        beq     gk_s1
+        clr     ievent          something to show: return 0
+        lda     #1
+        sta     gkidle
+        clra
+        rts
+gk_s1   ldx     #keytab
+        ldb     #1
+gk_nxt  lda     ,x+
+        beq     gk_scan         end of table: scan again
+        sta     $FF02           select one column
+        lda     $FF00
+        bita    ,x+             row bit low = key down
+        beq     gk_hit
+        incb
+        bra     gk_nxt
+gk_hit  tfr     b,a
+        rts
+
+keytab  fcb     $F7,$08         UP
+        fcb     $EF,$08         DOWN
+        fcb     $DF,$08         LEFT
+        fcb     $BF,$08         RIGHT
+        fcb     $DF,$02         M
+        fcb     $F7,$04         S (row 2, column 3)
+        fcb     0
+
+********************************************************************
+* Idle: called every 1/60 s while waiting for a key (once the game
+* is under way). The torch flickers, monsters in view stir, and
+* monsters near you hunt you down, each type at its own pace.
+* Sets ievent when the view needs drawing again.
+********************************************************************
+Idle    tst     idleon
+        beq     id_x
+        tst     hp
+        beq     id_x
+        inc     itick
+        lda     itick           torch: every 4th tick
+        anda    #3
+        bne     id_2
+        jsr     Flicker
+id_2    lda     itick           monsters in view: every 32 ticks
+        anda    #31
+        bne     id_3
+        tst     monvis
+        beq     id_3
+        tst     mapmode
+        bne     id_3
+        lda     aframe
+        eora    #1
+        sta     aframe
+        inc     ievent
+id_3    clr     actm            monsters: count down each type's
+        ldx     #mcd            pace; those due act
+        ldu     #mper
+        clrb
+id_4    dec     ,x
+        bne     id_5
+        lda     ,u
+        sta     ,x
+        ldy     #bitv
+        lda     b,y
+        ora     actm
+        sta     actm
+id_5    leax    1,x
+        leau    1,u
+        incb
+        cmpb    #7
+        blo     id_4
+        tst     actm
+        beq     id_x
+        jsr     MonAct
+id_x    rts
+
+* Flicker: the flame of the torch icon dances (drawn straight onto
+* the screen being shown); when the torch is low (25 or less) the
+* walls dim to dark grey now and then
+Flicker jsr     Rand            B = random
+        lda     #$38            walls: light grey
+        tst     fuel
+        beq     fk_w
+        pshs    b
+        ldb     fuel
+        cmpb    #25
+        puls    b
+        bhi     fk_w
+        bitb    #$30            1 in 4: dark grey
+        bne     fk_w
+        lda     #$07
+fk_w    sta     $FFB4
+        tst     fuel
+        beq     fk_x
+        andb    #3              one of 3 flames
+        cmpb    #3
+        bne     fk_1
+        clrb
+fk_1    lslb
+        ldx     #flames
+        ldu     b,x
+        jsr     MapFront
+        clr     cdark
+        ldd     #72*256+195
+        std     gx
+        ldd     #4*256+12
+        std     gw
+        jsr     DrawShape
+        jsr     MapBack
+fk_x    rts
+
+flames  fdb     fl0,fl1,fl2
+fl0     fcb     64,0,192,96,$00
+        fcb     80,16,176,96,$BB
+        fcb     112,32,144,80,$DD
+        fcb     $FF
+fl1     fcb     64,0,192,96,$00
+        fcb     96,0,176,96,$BB
+        fcb     128,32,160,80,$DD
+        fcb     $FF
+fl2     fcb     64,0,192,96,$00
+        fcb     80,32,160,96,$BB
+        fcb     96,48,144,80,$DD
+        fcb     $FF
+
+********************************************************************
+* Monsters on the move. Each type has its own pace (mper, in 1/60 s:
+* rats are quick, slimes slow). When a type's turn comes round:
+* PFlood measures the walking distance from you to every square
+* (through floor and open doorways, not doors or rock), then each
+* monster of that type: asleep, it wakes when you are 4 steps away
+* or less; awake, it steps to a neighbouring square nearer to you,
+* or attacks when next to you, and loses you beyond 8 steps.
+* Awake = bit 7 of its object byte. A monster can stand on an item
+* or in a doorway: what it covers waits in UNDER until it moves on.
+********************************************************************
+MonAct  jsr     PFlood
+        clr     nmon            1) list the monsters whose turn it is
+        ldx     #OBJ            (up to 16)
+mm_sc   lda     ,x
+        cmpa    #O_MON
+        blo     mm_n
+        anda    #7
+        ldy     #bitv
+        lda     a,y
+        anda    actm
+        beq     mm_n
+        lda     nmon
+        cmpa    #16
+        bhs     mm_n
+        ldy     #mlist
+        leay    a,y
+        tfr     x,d
+        subd    #OBJ
+        stb     ,y              its square (index into the map)
+        inc     nmon
+mm_n    leax    1,x
+        cmpx    #OBJ+256
+        blo     mm_sc
+        clr     mmi             2) each one acts
+mm_lp   lda     mmi
+        cmpa    nmon
+        lbhs    mm_x
+        ldy     #mlist
+        lda     a,y
+        sta     mcel
+        tfr     a,b
+        ldx     #MAP
+        abx
+        lda     DIST-MAP,x      walking distance to you
+        sta     mdst
+        lda     OBJ-MAP,x
+        bmi     mm_awk
+        lda     mdst            asleep: wake at 4 steps or less
+        cmpa    #4
+        lbhi    mm_nx
+        lda     OBJ-MAP,x
+        ora     #$80
+        sta     OBJ-MAP,x
+        bra     mm_go
+mm_awk  lda     mdst            awake: lost beyond 8 steps
+        cmpa    #8
+        bls     mm_go
+        lda     OBJ-MAP,x
+        anda    #$7F
+        sta     OBJ-MAP,x
+        lbra    mm_nx
+mm_go   lda     mdst
+        cmpa    #1
+        bne     mm_step
+        lda     OBJ-MAP,x       next to you: it attacks
+        anda    #7
+        sta     mtype
+        jsr     MonAttack
+        inc     ievent
+        bra     mm_nx
+mm_step clr     mdir            the first neighbour nearer to you
+mm_d    ldy     #nboff          that has no monster on it
+        ldb     mdir
+        lda     mcel
+        adda    b,y
+        sta     mnb
+        tfr     a,b
+        ldx     #MAP
+        abx
+        lda     DIST-MAP,x
+        cmpa    mdst
+        bhs     mm_dn
+        lda     OBJ-MAP,x
+        cmpa    #O_MON
+        blo     mm_mv
+mm_dn   inc     mdir
+        lda     mdir
+        cmpa    #4
+        blo     mm_d
+        bra     mm_nx           boxed in: wait
+mm_mv   sta     UNDER-MAP,x     the new square: keep what is there
+        pshs    x
+        ldb     mcel            the old square: put back what was
+        ldx     #MAP            under it
+        abx
+        lda     OBJ-MAP,x
+        sta     tmp1
+        lda     MHP-MAP,x
+        sta     tmp2
+        lda     UNDER-MAP,x
+        sta     OBJ-MAP,x
+        clr     UNDER-MAP,x
+        puls    x
+        lda     tmp1
+        sta     OBJ-MAP,x
+        lda     tmp2
+        sta     MHP-MAP,x
+        inc     ievent
+mm_nx   inc     mmi
+        lbra    mm_lp
+mm_x    rts
+
+* PFlood: DIST = walking distance from you (0) out to 9 steps, $FF
+* beyond or out of reach. Breadth-first, queue at DSTK.
+PFlood  ldx     #DIST
+        lda     #$FF
+pf_clr  sta     ,x+
+        cmpx    #DIST+256
+        bne     pf_clr
+        lda     posy
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    posx
+        tfr     a,b
+        ldx     #DIST
+        abx
+        clr     ,x
+        ldu     #DSTK           read pointer
+        ldy     #DSTK           write pointer
+        stb     ,y+
+pf_lp   pshs    y
+        cmpu    ,s++
+        beq     pf_x
+        lda     ,u+
+        sta     fcell
+        tfr     a,b
+        ldx     #DIST
+        abx
+        lda     ,x
+        cmpa    #9
+        bhs     pf_lp           far enough
+        inca
+        sta     fdist
+        clr     fdir
+pf_d    ldx     #nboff
+        ldb     fdir
+        lda     fcell
+        adda    b,x
+        sta     fnb
+        tfr     a,b
+        ldx     #MAP
+        abx
+        tst     ,x
+        bne     pf_n            rock
+        lda     DIST-MAP,x
+        cmpa    #$FF
+        bne     pf_n            measured already
+        lda     OBJ-MAP,x
+        cmpa    #O_DOOR
+        beq     pf_n            closed doors stop them
+        cmpa    #O_LOCK
+        beq     pf_n
+        lda     fdist
+        sta     DIST-MAP,x
+        lda     fnb
+        sta     ,y+
+pf_n    inc     fdir
+        lda     fdir
+        cmpa    #4
+        blo     pf_d
+        bra     pf_lp
+pf_x    rts
+
+bitv    fcb     1,2,4,8,16,32,64
+* pace of each monster type: a step every n/60 s
+*               rat snake slime goblin skeleton orc troll
+mper    fcb     30,40,100,50,70,60,90
+
+* MDist: A = x, B = y -> mdx = posx - x, mdy = posy - y (signed),
+* A = |mdx| + |mdy|
+MDist   pshs    b
+        nega
+        adda    posx
+        sta     mdx
+        puls    b
+        negb
+        addb    posy
+        stb     mdy
+        lda     mdx
+        bsr     AbsA
+        sta     tmp1
+        lda     mdy
+        bsr     AbsA
+        adda    tmp1
+        rts
+AbsA    tsta
+        bpl     ab_x
+        nega
+ab_x    rts
+SignA   tsta                    A = -1, 0 or 1
+        beq     sg_x
+        bmi     sg_m
+        lda     #1
+sg_x    rts
+sg_m    lda     #$FF
+        rts
+
+********************************************************************
+* GetCell: A = x, B = y  ->  A = map cell (0 floor, 1 wall)
+********************************************************************
+GetCell pshs    x
+        bsr     CellAddr
+        lda     ,x
+        puls    x,pc
+
+* GetObj: A = x, B = y -> A = object in that cell
+GetObj  pshs    x
+        bsr     CellAddr
+        lda     OBJ-MAP,x
+        puls    x,pc
+
+* SetObj: A = x, B = y; object = oval
+SetObj  bsr     CellAddr
+        lda     oval
+        sta     OBJ-MAP,x
+        rts
+
+* SetFloor: A = x, B = y; make it floor
+SetFloor
+        bsr     CellAddr
+        clr     ,x
+        rts
+
+* CellAddr: A = x, B = y -> X = MAP + y*16 + x
+CellAddr
+        lslb                    B = y * 16
+        lslb
+        lslb
+        lslb
+        pshs    b
+        adda    ,s+             A = y * 16 + x
+        tfr     a,b
+        ldx     #MAP
+        abx
+        rts
+
+********************************************************************
+* Neighbour: A = direction -> A = 1 if the cell next to (cx,cy)
+*            that way is a wall or a closed door (nobj = the door)
+* Step:      A = direction -> move (cx,cy) one cell that way
+********************************************************************
+Neighbour
+        ldx     #dirx
+        ldb     a,x
+        addb    cx
+        stb     nx
+        ldx     #diry
+        ldb     a,x
+        addb    cy
+        stb     ny
+        clr     nobj
+        lda     nx
+        jsr     GetCell         (B = ny)
+        tsta
+        bne     nb_x
+        lda     nx
+        ldb     ny
+        jsr     GetObj
+        cmpa    #O_OPEN         an open door is drawn as a wall
+        bne     nb_c            with a doorway in it
+        sta     nobj
+        lda     #1
+        rts
+nb_c    cmpa    #O_DOOR         a closed door counts as wall;
+        blo     nb_0            nobj says which kind
+        cmpa    #O_LOCK
+        bhi     nb_0
+        sta     nobj
+        lda     #1
+        rts
+nb_0    clra
+nb_x    rts
+
+Step    ldx     #dirx
+        ldb     a,x
+        addb    cx
+        stb     cx
+        ldx     #diry
+        ldb     a,x
+        addb    cy
+        stb     cy
+        rts
+
+********************************************************************
+* The 3D view. The player stands in the middle of a square. Views
+* come from tables made by tools/gen3d.py (at the end of the program):
+* for each of three viewpoints -- standing (vstand), half way through
+* a step (vhalf) and half way through a turn, at 45 degrees (vdiag) --
+* the cells around the eye, far to near, with the screen columns of
+* the faces of each cell that the eye can see.
+*
+* Cell record: u, v (cells forward and to the right of the origin),
+*   number of faces, then what stands in the middle of it: centre
+*   column (signed, $80 = out of sight), bottom row, width of a cell
+*   there, floor strip top row and height, shade band; then faces.
+* Face record (12 bytes): flags (bits 0-1 direction of the neighbour
+*   0 ahead 1 right 2 back 3 left, bit 2/3 left/right end is a real
+*   corner, bit 4/5 left/right door edge is in view), corner dirs
+*   (bits 0-1 towards the left end, 2-3 towards the right end) and
+*   shade band (bits 4-6: from the depth of the face's middle),
+*   first column, end column, half height h (8.8) at the first
+*   column, h step per column (8.8), door columns (first, end),
+*   keyhole column, knob column ($FF = none).
+*
+* A face is drawn when the neighbour is rock or a closed door, or an
+* open doorway seen from outside it: each column in the grey of its
+* depth band (from h), black where it meets the ceiling and floor,
+* a door or doorway in its middle half, and a corner line at an end
+* where the walls change direction. Then what stands in the cell.
+* Nearer cells are drawn over farther ones.
+********************************************************************
+DrawView
+        jsr     SetShade
+        lda     posx
+        sta     vx
+        lda     posy
+        sta     vy
+        lda     facing
+        sta     vf
+        ldd     #vstand
+        std     vtbl
+        ldd     #gstand
+        std     gptr
+        ldd     #thstand
+        std     thptr
+        jmp     R3D
+
+********************************************************************
+* DrawMid: the in-between frame of a step. A,B = the rear cell of
+* the two; the eye is on the edge between it and the cell ahead.
+* Shaded as seen from the front cell, so only the geometry changes
+* on the last frame.
+********************************************************************
+DrawMid sta     vx
+        stb     vy
+        jsr     SetShade
+        lda     facing
+        sta     vf
+        ldd     bgmid
+        std     bgptr
+        ldd     #vhalf
+        std     vtbl
+        ldd     #ghalf
+        std     gptr
+        ldd     #thhalf
+        std     thptr
+        jsr     R3D
+        jmp     Present
+
+* SetShade: wall and band colours for the torch: lit, or (burnt out)
+* one shade darker, so you see a step less far
+SetShade
+        clrb                    B = light: squares the torch reaches
+        lda     fuel
+        beq     ss_1
+        incb
+        cmpa    #25
+        bls     ss_1
+        incb
+        cmpa    #50
+        bls     ss_1
+        incb
+ss_1    lslb
+        ldx     #wltab
+        ldx     b,x
+        ldy     #bgstab
+        ldy     b,y
+        ldu     #bghtab
+        ldu     b,u
+        stx     wcptr
+        sty     bgptr
+        stu     bgmid
+        rts
+
+********************************************************************
+* TurnAnim: A = 0 turning left, 1 turning right (facing already
+* changed). The in-between frame is the view from the same square
+* turned 45 degrees: half way between the old and the new facing.
+********************************************************************
+TurnAnim
+        tst     mapmode
+        bne     ta_x
+        pshs    a
+        jsr     SetShade
+        lda     facing          the diagonal view looks between vf
+        tst     ,s+             and the direction to its right:
+        beq     ta_1            left turn: vf = the new facing
+        deca                    right turn: vf = the old facing
+        anda    #3
+ta_1    sta     vf
+        lda     posx
+        sta     vx
+        lda     posy
+        sta     vy
+        ldd     #vdiag
+        std     vtbl
+        ldd     #gdiag
+        std     gptr
+        ldd     #thstand
+        std     thptr
+        jsr     R3D
+        jsr     Present
+ta_x    rts
+
+********************************************************************
+* R3D: draw the view from origin cell vx,vy, base direction vf, with
+* table vtbl, band heights thptr, bands bgptr, wall colours wcptr.
+********************************************************************
+R3D     clr     monvis          (set when a monster is drawn)
+        inc     vframe          a new view: its own stamp (never 0)
+        bne     r3_v
+        inc     vframe
+r3_v    lda     posx            you see your own square
+        ldb     posy
+        jsr     Seen
+        tst     mapscan         looking only (map up): nothing drawn
+        bne     r3_ns
+        jsr     ToBuffer
+        ldu     bgptr           ceiling and floor bands
+        jsr     DrawRects
+r3_ns
+        clrb                    the world step for each camera
+r3_d    tfr     b,a             direction (ahead, right, back, left)
+        adda    vf
+        anda    #3
+        ldx     #dirx
+        lda     a,x
+        ldx     #wdx
+        sta     b,x
+        tfr     b,a
+        adda    vf
+        anda    #3
+        ldx     #diry
+        lda     a,x
+        ldx     #wdy
+        sta     b,x
+        incb
+        cmpb    #4
+        blo     r3_d
+        tst     mapscan
+        bne     r3_ng
+        jsr     DrawGrid        dotted square edges on the floor
+r3_ng
+        ldu     vtbl
+r3_cell lda     ,u
+        cmpa    #$7F
+        bne     r3_c1
+        rts
+r3_c1   stu     cptr
+        lda     ,u              world x = vx + u*ahead + v*right
+        ldb     wdx
+        jsr     SMul
+        sta     tmp1
+        lda     1,u
+        ldb     wdx+1
+        jsr     SMul
+        adda    tmp1
+        adda    vx
+        sta     bwx
+        lda     ,u              world y likewise
+        ldb     wdy
+        jsr     SMul
+        sta     tmp1
+        lda     1,u
+        ldb     wdy+1
+        jsr     SMul
+        adda    tmp1
+        adda    vy
+        sta     bwy
+        lda     bwx
+        ldb     bwy
+        jsr     CStat
+        sta     bstat
+        ldu     cptr
+        lda     2,u
+        sta     nface
+        leax    9,u
+        stx     fptr
+        lda     bstat           inside rock or a closed door: nothing
+        beq     r3_f            to see
+        cmpa    #4
+        bne     r3_nx
+r3_f    tst     nface
+        beq     r3_sp
+        jsr     DoFace
+        ldx     fptr
+        leax    12,x
+        stx     fptr
+        dec     nface
+        bra     r3_f
+r3_sp   jsr     DoSprite
+r3_nx   ldu     cptr            next record
+        lda     2,u
+        ldb     #12
+        mul
+        addd    #9
+        leau    d,u
+        lbra    r3_cell
+
+* CellW: A = u, B = v (cells ahead, to the right) -> A = x, B = y
+CellW   sta     cwu
+        stb     cwv
+        ldb     wdx
+        jsr     SMul
+        sta     tmp1
+        lda     cwv
+        ldb     wdx+1
+        jsr     SMul
+        adda    tmp1
+        adda    vx
+        pshs    a
+        lda     cwu
+        ldb     wdy
+        jsr     SMul
+        sta     tmp1
+        lda     cwv
+        ldb     wdy+1
+        jsr     SMul
+        adda    tmp1
+        adda    vy
+        tfr     a,b
+        puls    a,pc
+
+* SMul: A = n (signed), B = -1, 0 or 1 -> A = n*B
+SMul    tstb
+        beq     sm_0
+        bpl     sm_x
+        nega
+sm_x    rts
+sm_0    clra
+        rts
+
+* CStat: A = x, B = y -> A = 0 open, 1 rock (or off the map),
+* 2 closed door, 3 locked door, 4 open doorway
+CStat   cmpa    #MAPW
+        bhs     cs_1
+        cmpb    #MAPW
+        bhs     cs_1
+        jsr     CellAddr        (X = its map cell)
+        lda     ,x
+        bne     cs_1
+        lda     OBJ-MAP,x
+        cmpa    #O_MON          a monster: what it stands on
+        blo     cs_0
+        lda     UNDER-MAP,x
+cs_0    cmpa    #O_DOOR
+        beq     cs_2
+        cmpa    #O_LOCK
+        beq     cs_3
+        cmpa    #O_OPEN
+        beq     cs_4
+        clra
+        rts
+cs_1    lda     #1
+        rts
+cs_2    lda     #2
+        rts
+cs_3    lda     #3
+        rts
+cs_4    lda     #4
+        rts
+
+* StatDir: A = camera direction -> the cell that way from sx,sy:
+* tx2,ty2 = where, A = its CStat
+StatDir ldx     #wdx
+        ldb     a,x
+        addb    sx
+        stb     tx2
+        ldx     #wdy
+        ldb     a,x
+        addb    sy
+        stb     ty2
+        lda     tx2
+        jmp     CStat
+
+********************************************************************
+* DoFace: face record fptr of cell bwx,bwy
+********************************************************************
+DoFace  ldx     fptr
+        lda     bwx
+        sta     sx
+        lda     bwy
+        sta     sy
+        lda     ,x
+        anda    #3
+        jsr     StatDir
+        sta     fkind
+        lda     tx2             remember the neighbour
+        sta     nwx
+        lda     ty2
+        sta     nwy
+        lda     fkind
+        beq     df_no           open: no face
+        cmpa    #4
+        bne     df_go
+        lda     bstat           a doorway is framed only seen from
+        cmpa    #4              outside it
+        bne     df_go
+df_no   rts
+df_go   ldx     fptr
+        lda     1,x             the face's shade band (bits 4-6)
+        lsra
+        lsra
+        lsra
+        lsra
+        anda    #7
+        cmpa    #5
+        bhs     df_no           beyond sight: leave it dark
+        ldy     wcptr
+        lda     a,y
+        sta     wcol
+        beq     df_dk           a lit face: both squares are seen
+        lda     bwx
+        ldb     bwy
+        jsr     Seen
+        lda     nwx
+        ldb     nwy
+        jsr     Seen
+        ldx     fptr
+df_dk   tst     mapscan         looking only: done
+        beq     df_dw
+        rts
+df_dw   ldd     4,x
+        std     hcur
+        lda     2,x
+        sta     ccol
+        clr     rlen
+* 1) the wall, column by column; columns alike are filled together
+fc_lp   jsr     ColH            colh = this column's half height
+        ldx     #colhs          kept for the door and corner passes
+        ldb     ccol
+        lda     colh
+        sta     b,x
+        lda     wcol
+        sta     qcol
+        lda     #64             top row
+        suba    colh
+        sta     qtop
+        lda     colh            full height: 2h rows
+        lsla
+        sta     qhgt
+        lda     #1              black lines at ceiling and floor,
+        tst     wcol            or dots in the dark
+        bne     fc_1
+        lda     #2
+fc_1    sta     qmode
+        lda     fkind           a doorway column: only the wall above
+        cmpa    #4              it (h - h/2 rows)
+        bne     fc_2
+        jsr     InDoor
+        beq     fc_2
+        lda     colh
+        lsra
+        nega
+        adda    colh
+        sta     qhgt
+        inc     qmode           top line only
+        inc     qmode
+fc_2    jsr     RunCol
+fc_nx   inc     ccol
+        lda     ccol
+        ldx     fptr
+        cmpa    3,x
+        blo     fc_lp
+        jsr     Flush
+
+* 2) a door or a doorway's wood, over its columns
+        lda     fkind
+        cmpa    #2
+        lblo    fc_cor
+        ldx     fptr
+        lda     8,x
+        sta     ccol
+fd_lp   ldx     fptr
+        lda     ccol
+        cmpa    9,x
+        lbhs    fd_end
+        ldx     #colhs
+        lda     a,x
+        sta     colh
+        tst     wcol
+        lbeq    fd_nx           not in the dark
+        lda     colh
+        lsra
+        sta     tmp1
+        nega
+        adda    #64
+        sta     qtop            the door's top: h/2 above the middle
+        clr     qmode
+        lda     fkind           a closed door: a black line on top
+        cmpa    #4
+        beq     fd_q
+        lda     #3
+        sta     qmode
+fd_q
+        lda     #$EE
+        sta     qcol
+        jsr     DEdge
+        sta     tmp2
+        lda     fkind
+        cmpa    #4
+        beq     fd_dw
+        lda     colh            door: down to the floor line, black at
+        adda    tmp1            its edges, else wood
+        deca
+        jsr     min1
+        sta     qhgt
+        lda     tmp2            edges: a one-pixel black line on the
+        beq     fd_run          outer side of the byte
+        ldb     #$0E
+        cmpa    #1
+        beq     fd_e
+        ldb     #$E0
+fd_e    stb     qcol
+        bra     fd_run
+fd_dw   lda     colh            doorway: a post at its edges, else
+        adda    tmp1            just the lintel
+        sta     qhgt
+        tst     tmp2
+        bne     fd_run
+        lda     colh
+        lsra
+        lsra
+        lsra
+        jsr     min1
+        sta     qhgt
+fd_run  jsr     RunCol
+fd_nx   inc     ccol
+        lbra    fd_lp
+fd_end  jsr     Flush
+        lda     fkind           black: keyhole (locked) or knob (closed)
+        cmpa    #4
+        lbeq    fc_cor
+        ldx     fptr
+        ldb     10,x
+        cmpa    #3
+        beq     fd_kh
+        ldb     11,x
+fd_kh   cmpb    #$FF
+        beq     fc_cor
+        stb     rx
+        stb     ccol
+        ldx     #colhs
+        lda     b,x
+        sta     colh
+        tst     wcol
+        beq     fc_cor
+        lda     #1
+        sta     rw
+        lda     #$00
+        sta     rc
+        lda     colh            door height d = h + h/2 - 1 from row
+        lsra                    64 - h/2
+        sta     tmp1
+        nega
+        adda    #64
+        sta     dtop
+        lda     colh
+        adda    tmp1
+        deca
+        sta     dhgt
+        lda     fkind
+        cmpa    #3
+        bne     fd_kn
+        lda     dhgt            keyhole: 3/8 down, 1/6 of the height
+        lsra
+        lsra
+        pshs    a
+        lsra
+        adda    ,s+
+        adda    dtop
+        sta     ry
+        lda     dhgt
+        ldb     #43
+        mul
+        bra     fd_g
+fd_kn   lda     dhgt            knob: half way down, 1/8 of it
+        lsra
+        adda    dtop
+        sta     ry
+        lda     dhgt
+        lsra
+        lsra
+        lsra
+fd_g    jsr     min1
+        sta     rh
+        jsr     FillRect
+
+* 3) corner lines. Left end: unless the wall carries on flat.
+fc_cor  ldx     fptr
+        lda     ,x
+        bita    #4
+        beq     cn_r
+        lda     1,x
+        anda    #3
+        jsr     Corner
+        clr     cside
+        tst     asol
+        beq     cn_l1
+        tst     bsol
+        bne     cn_l1
+        tst     wcol            the wall carries on flat: a dotted
+        beq     cn_r            seam where the squares meet (lit only)
+        ldx     fptr
+        lda     2,x
+        jsr     Seam
+        bra     cn_r
+cn_l1   clr     cside
+        ldx     fptr
+        lda     2,x
+        jsr     CLine
+cn_r    ldx     fptr            right end: only an outside corner
+        lda     ,x              (an inside corner gets its line from
+        bita    #8              the other wall's left end)
+        beq     cn_x
+        lda     1,x
+        lsra
+        lsra
+        anda    #3
+        jsr     Corner
+        lda     asol
+        ora     bsol
+        bne     cn_x
+        lda     #1
+        sta     cside
+        ldx     fptr
+        lda     3,x
+        deca
+        jmp     CLine
+cn_x    rts
+
+* InDoor: Z clear if column ccol is in the door's columns
+InDoor  ldx     fptr
+        lda     ccol
+        cmpa    8,x
+        blo     id_n
+        cmpa    9,x
+        bhs     id_n
+        lda     #1
+        rts
+id_n    clra
+        rts
+
+* RunCol: column ccol, rows qtop.. (qhgt), colour qcol, lines qmode
+* (0 none, 1 black top and bottom, 2 dotted top and bottom, 3 black
+* top, 4 dotted top). Joins the run of columns before it when they
+* match, else draws that run first.
+RunCol  lda     rlen
+        beq     rc_new
+        adda    rs
+        cmpa    ccol
+        bne     rc_fl
+        ldd     qtop
+        cmpd    rtop
+        bne     rc_fl
+        ldd     qcol
+        cmpd    rcolr
+        bne     rc_fl
+        inc     rlen
+        rts
+rc_fl   jsr     Flush
+rc_new  lda     ccol
+        sta     rs
+        ldd     qtop
+        std     rtop
+        ldd     qcol
+        std     rcolr
+        lda     #1
+        sta     rlen
+        rts
+
+* Flush: draw the run of columns waiting, if any
+Flush   lda     rlen
+        lbeq    fl3_x
+        lda     rs
+        sta     rx
+        lda     rlen
+        sta     rw
+        ldd     rtop
+        sta     ry
+        stb     rh
+        lda     rcolr
+        sta     rc
+        jsr     FillRect
+        lda     rmode
+        beq     fl3_d
+        ldb     #1
+        stb     rh
+        clr     rc
+        cmpa    #2
+        beq     fl3_dt
+        cmpa    #4
+        beq     fl3_dt
+        jsr     FillRect        black lines
+        lda     rmode
+        cmpa    #1
+        bne     fl3_d
+        lda     rtop
+        adda    rhgt
+        deca
+        sta     ry
+        jsr     FillRect
+        bra     fl3_d
+fl3_dt  lda     #DASHC          dotted lines
+        sta     rc
+        jsr     HDash
+        lda     rmode
+        cmpa    #2
+        bne     fl3_d
+        lda     rtop
+        adda    rhgt
+        deca
+        sta     ry
+        lda     rlen
+        sta     rw
+        jsr     HDash
+fl3_d   clr     rlen
+fl3_x   rts
+
+* ColH: colh = half height of this column (1-64), and step hcur on to the next column
+ColH    ldd     hcur
+        addd    #$80
+        cmpa    #64
+        bls     ch_1
+        lda     #64
+ch_1    tsta
+        bne     ch_2
+        inca
+ch_2    sta     colh
+        ldx     fptr
+        ldd     hcur
+        addd    6,x
+        std     hcur
+        lda     colh
+        rts
+
+* DEdge: A = 1 if column ccol is the door's left edge, 2 its right
+* edge (when in view), else 0
+DEdge   ldx     fptr
+        ldb     ccol
+        cmpb    8,x
+        bne     de_1
+        lda     ,x
+        bita    #$10
+        bne     de_y
+de_1    incb
+        cmpb    9,x
+        bne     de_n
+        lda     ,x
+        bita    #$20
+        bne     de_r
+de_n    clra
+        rts
+de_y    lda     #1
+        rts
+de_r    lda     #2
+        rts
+
+* Corner: A = camera direction along the face towards one end.
+* bsol = 1 if the cell that way from this cell is rock or a closed
+* door; asol = 1 if the cell that way from the neighbour is (or is
+* an open doorway, whose frame lies flat with the wall).
+Corner  pshs    a
+        lda     bwx
+        sta     sx
+        lda     bwy
+        sta     sy
+        lda     ,s
+        jsr     StatDir
+        clrb
+        tsta
+        beq     co_1
+        cmpa    #4
+        beq     co_1
+        incb
+co_1    stb     bsol
+        lda     nwx
+        sta     sx
+        lda     nwy
+        sta     sy
+        puls    a
+        jsr     StatDir
+        clrb
+        tsta
+        beq     co_2
+        incb
+co_2    stb     asol
+        rts
+
+* CLine: corner line in column A, one pixel wide: the left pixel of
+* the byte at a face's left end, the right one at its right end
+* (cside 0/1). Black, or dashed dark grey in the dark.
+CLine   sta     rx
+        ldx     #colhs
+        lda     a,x
+        sta     colh
+        ldd     #64*STRIDE      the pixel beside it, half way down: if
+        addd    fbase           black, another wall's line is already
+        tfr     d,x             there (or it is dark): no second line
+        ldb     rx
+        abx
+        tst     cside
+        bne     cl_ck1
+        tstb
+        beq     cl_go
+        lda     -1,x
+        bita    #$0F
+        beq     cl_x
+        bra     cl_go
+cl_x    rts
+cl_ck1  cmpb    #VIEWW-1
+        bhs     cl_go
+        lda     1,x
+        bita    #$F0
+        beq     cl_x
+cl_go
+        ldb     #64
+        subb    colh
+        stb     ry
+        ldb     colh
+        lslb
+        stb     rh
+        lda     ry              X = the top of the line
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+        lda     #$0F            keep the right pixel, draw the left
+        ldb     #$50
+        tst     cside
+        beq     cl_1
+        lda     #$F0            keep the left, draw the right
+        ldb     #$05
+cl_1    sta     cmask
+        stb     cval
+        tst     wcol
+        beq     cl_dk0
+cl_lit  lda     ,x
+        anda    cmask
+        sta     ,x
+        leax    STRIDE,x
+        dec     rh
+        bne     cl_lit
+        rts
+cl_dk0  clrb                    dots: 1 row on, 3 off
+cl_dk   cmpb    #1
+        bhs     cl_d2
+        lda     ,x
+        anda    cmask
+        ora     cval
+        sta     ,x
+cl_d2   incb
+        andb    #3
+        leax    STRIDE,x
+        dec     rh
+        bne     cl_dk
+        rts
+
+* Seam: dotted one-pixel line down the left pixel of column A of
+* this face (where two squares of a flat wall meet): every other row
+Seam    sta     rx
+        ldx     #colhs
+        lda     a,x
+        sta     colh
+        deca                    (h-1)/2 dots, every 4th row from 65-h
+        lsra                    (not over the ceiling and floor lines)
+        sta     rh
+        beq     se_x
+        lda     #65
+        suba    colh
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+se_lp   lda     ,x
+        anda    #$0F
+        sta     ,x
+        leax    STRIDE*4,x
+        dec     rh
+        bne     se_lp
+se_x    rts
+
+********************************************************************
+* DrawGrid: the edges of the squares on the floor, and mirrored on
+* the ceiling, as dotted black lines: list gptr of x0,y0,x1,y1 (in
+* pixels, x0 <= x1) and the band it lies in; only the lit parts.
+********************************************************************
+DrawGrid
+        ldu     gptr
+dg_lp   lda     ,u
+        cmpa    #$FF
+        beq     dg_x
+        ldb     4,u             lit?
+        ldx     wcptr
+        tst     b,x
+        beq     dg_nx
+        lda     5,u             and on open floor (either square)?
+        ldb     6,u
+        jsr     CellW
+        jsr     CStat
+        tsta
+        beq     dg_go
+        cmpa    #4
+        beq     dg_go
+        lda     7,u
+        ldb     8,u
+        jsr     CellW
+        jsr     CStat
+        tsta
+        beq     dg_go
+        cmpa    #4
+        bne     dg_nx
+dg_go
+        ldd     ,u              floor
+        std     lx0
+        ldd     2,u
+        std     lx1
+        jsr     DLine
+        ldd     ,u              ceiling: rows mirrored
+        std     lx0
+        ldd     2,u
+        std     lx1
+        lda     #127
+        suba    ly0
+        sta     ly0
+        lda     #127
+        suba    ly1
+        sta     ly1
+        jsr     DLine
+dg_nx   leau    9,u
+        bra     dg_lp
+dg_x    rts
+
+* DLine: dotted line lx0,ly0 - lx1,ly1 (pixels, lx0 <= lx1): every
+* 4th pixel black. Walks a screen pointer (Bresenham).
+DLine   lda     lx1
+        suba    lx0
+        sta     lddx
+        ldd     #STRIDE
+        std     lrow
+        lda     ly1
+        suba    ly0
+        bcc     dl_1
+        nega
+        ldx     #-STRIDE
+        stx     lrow
+dl_1    sta     lddy
+        lda     ly0             X = the first pixel's byte, lmask
+        ldb     #STRIDE         clears that pixel
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     lx0
+        lsrb
+        abx
+        lda     #$0F
+        bcc     dl_2
+        lda     #$F0
+dl_2    sta     lmask
+        clr     lmaj            lmaj = the long side, lmin4 = 4 times
+        clr     lmin4           the short one (16 bits)
+        lda     lddy
+        cmpa    lddx
+        bhi     dl_y
+        ldb     lddx            x-major: a dot every 4 pixels, which
+        stb     lmaj+1          is 2 bytes on
+        lda     lddy
+        ldb     #4
+        mul
+        std     lmin4
+        lda     lddx
+        lsra
+        lsra
+        inca
+        sta     dlcnt            dots
+        ldb     lddx
+        lsrb
+        clra
+        std     lerr
+dlx_lp  lda     ,x
+        anda    lmask
+        sta     ,x
+        dec     dlcnt
+        beq     dl_x
+        ldd     lerr            4 pixels on: a row up or down each time
+        subd    lmin4           the error runs out
+dlx_r   tsta
+        bpl     dlx_1
+        addd    lmaj
+        pshs    d
+        ldd     lrow
+        leax    d,x
+        puls    d
+        bra     dlx_r
+dlx_1   std     lerr
+        leax    2,x
+        bra     dlx_lp
+dl_x    rts
+
+dl_y    ldb     lddy            y-major: a dot every 4 rows
+        stb     lmaj+1
+        lda     lddx
+        ldb     #4
+        mul
+        std     lmin4
+        lda     lddy
+        lsra
+        lsra
+        inca
+        sta     dlcnt
+        ldd     lrow            4 rows a step
+        lslb
+        rola
+        lslb
+        rola
+        std     lrow
+        ldb     lddy
+        lsrb
+        clra
+        std     lerr
+dly_lp  lda     ,x
+        anda    lmask
+        sta     ,x
+        dec     dlcnt
+        beq     dl_x
+        ldd     lrow
+        leax    d,x
+        ldd     lerr
+        subd    lmin4
+dly_r   tsta
+        bpl     dly_1
+        addd    lmaj            one pixel right: the other half of
+        pshs    d               the byte, or the next byte
+        ldb     lmask
+        eorb    #$FF
+        stb     lmask
+        cmpb    #$0F
+        bne     dly_2
+        leax    1,x
+dly_2   puls    d
+        bra     dly_r
+dly_1   std     lerr
+        bra     dly_lp
+
+********************************************************************
+* DoSprite: what stands in cell bwx,bwy (record cptr): stairs, key,
+* known trap, torch, weapon or a monster. In the dark only the
+* gleam of eyes (gold parts) shows.
+********************************************************************
+DoSprite
+        ldu     cptr
+        lda     3,u
+        cmpa    #$80
+        lbeq    qsp_x
+        sta     ccx
+        ldb     8,u
+        cmpb    #5
+        lbhs    qsp_x
+        ldx     wcptr
+        clr     cdark
+        tst     b,x
+        bne     qsp_1
+        inc     cdark
+qsp_1    tst     cdark           seen (lit): mark it for the map
+        bne     qsp_sn
+        lda     bwx
+        ldb     bwy
+        jsr     Seen
+qsp_sn  tst     mapscan         looking only: done
+        lbne    qsp_x
+        ldd     4,u             bottom row, cell width
+        std     cbot
+        ldd     6,u             floor strip
+        std     cft
+        lda     bwx
+        ldb     bwy
+        jsr     GetObj
+        sta     oitem
+        tst     cdark
+        bne     qsp_mon
+        cmpa    #O_STAIR
+        bne     qsp_1b
+        ldu     #shstair
+        ldb     #8
+        jmp     FloorItem
+qsp_1b   cmpa    #O_KEY
+        bne     qsp_2
+        ldu     #shkey
+        ldb     #4
+        jmp     FloorItem
+qsp_2    cmpa    #O_KTRAP
+        bne     qsp_3
+        ldu     #shtrap
+        ldb     #6
+        jmp     FloorItem
+qsp_3    cmpa    #O_TORCH
+        bne     qsp_4
+        ldu     #shtorch
+        ldb     #3
+        jmp     FloorItem
+qsp_4    cmpa    #O_WPN
+        bne     qsp_mon
+        ldu     #shsword
+        ldb     #4
+        jmp     FloorItem
+qsp_mon lda     oitem
+        cmpa    #O_MON
+        blo     qsp_x
+        inc     monvis
+        anda    #7
+        jmp     DrawMon
+qsp_x    rts
+
+********************************************************************
+* DrawMon: monster type A standing in the middle of the cell (cbot,
+* cwid, ccx from DoSprite). Its box is kw/16 of a cell wide and kh/4
+* of that tall; the shape is drawn in it.
+********************************************************************
+DrawMon sta     mtyp
+        ldx     #mcolor
+        lda     a,x
+        sta     sprc
+        ldx     #montab         kw, kh, shape
+        ldb     mtyp
+        lslb
+        lslb
+        abx
+        lda     cwid
+        ldb     ,x
+        mul
+        lsra                    D/16
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        tfr     b,a
+        jsr     min1
+        sta     gw
+        ldb     1,x             height = width * kh / 4
+        mul
+        lsra
+        rorb
+        lsra
+        rorb
+        tstb
+        bne     dmo_1
+        incb
+dmo_1   stb     gh
+        ldu     2,x
+        ldb     gw
+        lsrb
+        jsr     SetGX
+        tst     aframe          idle animation: every other half
+        beq     dmo_3           second it crouches a little (feet
+        lda     gh              stay on the floor)
+        lsra
+        lsra
+        lsra
+        inca
+        nega
+        adda    gh
+        jsr     min1
+        sta     gh
+dmo_3   lda     cbot            standing on the floor line
+        inca
+        suba    gh
+        bcc     dmo_2
+        clra
+dmo_2   sta     gy
+        bra     DrawShapeV
+
+* FloorItem: shape U, B = width in 16ths of a cell, lying in the
+* middle of the cell's floor strip
+FloorItem
+        lda     cwid
+        mul
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        tfr     b,a
+        jsr     min1
+        sta     gw
+        lda     cfh             3/4 of the strip deep
+        lsra
+        pshs    a
+        lsra
+        adda    ,s+
+        jsr     min1
+        sta     gh
+        ldb     gw
+        lsrb
+        jsr     SetGX
+        lda     cfh
+        lsra
+        lsra
+        lsra
+        adda    cft
+        sta     gy
+        bra     DrawShapeV
+
+* SetGX: gxw = ccx (signed) - B
+SetGX   clr     tmpw
+        stb     tmpw+1
+        ldb     ccx
+        sex
+        subd    tmpw
+        std     gxw
+        rts
+
+********************************************************************
+* DrawShape: draw shape U scaled into the box gx,gy,gw,gh. A shape
+* is a list of rectangles x0,y0,x1,y1 (16ths of the box, stored
+* times 16) and a colour; $01 = the monster's colour, $FF ends it.
+* In the dark (cdark) only the gold/yellow ($BB) parts are drawn.
+* DrawShapeV: the same in the 3D view, with gxw a signed column;
+* parts are clipped to the view.
+********************************************************************
+DrawShape
+        clra
+        ldb     gx
+        std     gxw
+        ldd     #160
+        std     xlimw
+        lda     #255
+        sta     ylim
+        bra     sh_lp
+DrawShapeV
+        ldd     #VIEWW
+        std     xlimw
+        lda     #VIEWH
+        sta     ylim
+sh_lp   lda     ,u
+        cmpa    #$FF
+        lbeq    sh_x
+        lda     4,u
+        cmpa    #$01
+        bne     sh_1
+        lda     sprc
+sh_1    tst     cdark
+        beq     sh_2
+        cmpa    #$BB
+        lbne    sh_nx
+sh_2    sta     rc
+        lda     gw              x0
+        ldb     ,u
+        mul
+        tfr     a,b
+        clra
+        addd    gxw
+        std     sx0
+        lda     gw              width x1 - x0, at least 1
+        ldb     2,u
+        mul
+        tfr     a,b
+        clra
+        addd    gxw
+        subd    sx0
+        tstb
+        bne     sh_3
+        incb
+sh_3    std     rwd
+        ldd     sx0             clip on the left...
+        bpl     sh_4
+        addd    rwd
+        lble    sh_nx
+        std     rwd
+        ldd     #0
+        std     sx0
+sh_4    ldd     sx0             ...and on the right
+        cmpd    xlimw
+        lbge    sh_nx
+        addd    rwd
+        subd    xlimw
+        ble     sh_5
+        std     tmpw
+        ldd     rwd
+        subd    tmpw
+        std     rwd
+sh_5    lda     sx0+1
+        sta     rx
+        lda     rwd+1
+        sta     rw
+        lda     gh              y0
+        ldb     1,u
+        mul
+        adda    gy
+        sta     ry
+        cmpa    ylim
+        bhs     sh_nx
+        lda     gh              y1 - y0
+        ldb     3,u
+        mul
+        adda    gy
+        suba    ry
+        jsr     min1
+        sta     rh
+        adda    ry              clip at the bottom
+        bcs     sh_6
+        cmpa    ylim
+        bls     sh_7
+sh_6    lda     ylim
+        suba    ry
+        sta     rh
+sh_7    pshs    u
+        jsr     FillRect
+        puls    u
+sh_nx   leau    5,u
+        lbra    sh_lp
+sh_x    rts
+
+min1    tsta                    A = max(A, 1)
+        bne     mn_x
+        inca
+mn_x    rts
+********************************************************************
+* Redraw: the 3D view, or the map when map mode is on
+********************************************************************
+Redraw  tst     mapmode
+        bne     rd_map
+        jmp     DrawView
+rd_map  inc     mapscan         the map: first look around (without
+        jsr     DrawView        drawing) so what you pass is seen
+        clr     mapscan
+        jmp     DrawMap
+
+********************************************************************
+* DrawMap: the whole 16x16 map, top down, in the 3D view area.
+* Each cell is 6 bytes x 8 rows (12x8 pixels), so the map fills
+* the 96x128-byte view exactly. The player is a yellow cell with a
+* black notch on the side they are facing.
+* Seen: A = x, B = y: mark that square seen in this view (SEEN =
+* the stamp of the last view it was seen in; 0 = never)
+Seen    cmpa    #MAPW
+        bhs     se2_x
+        cmpb    #MAPW
+        bhs     se2_x
+        pshs    x
+        jsr     CellAddr
+        lda     vframe
+        sta     SEEN-MAP,x
+        puls    x
+se2_x   rts
+
+* MapVis: A = object at cx,cy -> what the map may show there: nothing
+* on a square never seen; a monster only if it was in your last
+* view (else whatever it stands on, if seen)
+MapVis  pshs    a
+        lda     cx
+        ldb     cy
+        jsr     CellAddr
+        puls    a
+        tst     SEEN-MAP,x
+        beq     mv_0
+        cmpa    #O_MON
+        blo     mv_x
+        ldb     SEEN-MAP,x
+        cmpb    vframe
+        beq     mv_x
+        lda     UNDER-MAP,x
+mv_x    rts
+mv_0    clra
+        rts
+
+********************************************************************
+DrawMap jsr     ToBuffer
+        ldd     #6*256+8        every cell is 6 bytes x 8 rows
+        std     rw
+        clr     cy
+dm_row  clr     cx
+dm_col  lda     cx              never seen: fog (black)
+        ldb     cy
+        jsr     CellAddr
+        clr     mt
+        ldb     #$00
+        tst     SEEN-MAP,x
+        beq     dm_w0
+        lda     cx
+        ldb     cy
+        jsr     GetCell
+        ldb     #$44            wall
+        tsta
+        bne     dm_w0
+        lda     cx              floor: show stairs, known traps and
+        ldb     cy              monsters (hidden traps stay hidden)
+        jsr     GetObj
+        jsr     MapVis
+        ldb     #$11
+        cmpa    #O_STAIR
+        bne     dm_1
+        ldb     #$CC
+dm_1    cmpa    #O_KTRAP
+        bne     dm_2
+        ldb     #$77
+dm_2    cmpa    #O_DOOR
+        bne     dm_3
+        ldb     #$EE            door: wood
+dm_3    cmpa    #O_LOCK
+        bne     dm_3b
+        ldb     #$EE            locked door: wood, keyhole dot below
+dm_3b   cmpa    #O_OPEN
+        bne     dm_w
+        ldb     #$EE            open door: wood frame (inside below)
+dm_w    sta     mt
+dm_w0   stb     rc
+        jsr     CellXY
+        jsr     FillRect
+        lda     mt              open door: floor inside the frame
+        cmpa    #O_OPEN
+        bne     dm_k
+        lda     #$11
+        sta     rc
+        inc     rx
+        inc     ry
+        inc     ry
+        ldd     #4*256+4
+        std     rw
+        jsr     FillRect
+        ldd     #6*256+8
+        std     rw
+        bra     dm_5
+dm_k    lda     mt              monsters, keys and keyholes: a dot
+        cmpa    #O_LOCK
+        beq     dm_kh
+        cmpa    #O_KEY
+        bne     dm_4
+dm_kh   lda     #$BB
+        bra     dm_dot
+dm_4    cmpa    #O_TORCH
+        bne     dm_4b
+        lda     #$DD
+        bra     dm_dot
+dm_4b   cmpa    #O_WPN
+        bne     dm_4c
+        lda     #$AA
+        bra     dm_dot
+dm_4c   cmpa    #O_MON
+        blo     dm_5
+        anda    #7
+        ldx     #mcolor
+        lda     a,x
+dm_dot  sta     rc
+        inc     rx
+        inc     rx
+        ldd     #2*256+4
+        std     rw
+        inc     ry
+        inc     ry
+        jsr     FillRect
+        ldd     #6*256+8
+        std     rw
+dm_5
+        inc     cx
+        lda     cx
+        cmpa    #MAPW
+        lblo    dm_col
+        inc     cy
+        lda     cy
+        cmpa    #MAPW
+        lblo    dm_row
+
+        lda     posx            the player
+        sta     cx
+        lda     posy
+        sta     cy
+        jsr     CellXY
+        lda     #$BB
+        sta     rc
+        jsr     FillRect
+        ldx     #notch          facing marker, 2 bytes x 2 rows
+        lda     facing
+        lsla
+        leax    a,x
+        lda     rx
+        adda    ,x
+        sta     rx
+        lda     ry
+        adda    1,x
+        sta     ry
+        ldd     #2*256+2
+        std     rw
+        clr     rc
+        jmp     FillRect
+
+* CellXY: rx,ry = top-left of map cell (cx,cy)
+CellXY  lda     cx
+        ldb     #6
+        mul
+        stb     rx
+        lda     cy
+        lsla
+        lsla
+        lsla
+        sta     ry
+        rts
+
+notch   fcb     2,0             N: top middle  (x bytes, y rows)
+        fcb     4,3             E: right
+        fcb     2,6             S: bottom
+        fcb     0,3             W: left
+
+********************************************************************
+* Page flipping. Two screens: A (pages $30-$33, shown at $60000)
+* and B ($34-$37, $68000). "back" is the hidden one; MapBack puts it
+* in the screen window at $6000, where everything is drawn.
+* Present: at vertical blank show the back screen, then make the
+* other one the back and replay the text journal onto it, so the
+* panel and log stay the same on both screens.
+* The journal records every character printed (char, column, row,
+* fg, bg), every log scroll ($FF + the 7 line lengths before it)
+* and every status bar rectangle ($FE + x,y,w,h,colour).
+********************************************************************
+Present jsr     WaitVBL
+        lda     #$C0            show the back screen: A at $60000,
+        tst     back            B at $50000
+        beq     pr_1
+        lda     #$A0
+pr_1    sta     $FF9D
+        lda     back            swap
+        eora    #1
+        sta     back
+        jsr     MapBack
+        ldx     jptr            replay the journal on the new back
+        cmpx    #JBUF
+        lbeq    pr_x
+        ldx     #loglen         (keep the line lengths as they are)
+        ldu     #lsave
+        ldb     #7
+pr_sv   lda     ,x+
+        sta     ,u+
+        decb
+        bne     pr_sv
+        inc     jrep
+        ldu     #JBUF
+pr_lp   cmpu    jptr
+        beq     pr_end
+        lda     ,u+
+        cmpa    #$FE
+        bne     pr_ls
+        ldd     ,u++            a status bar rectangle
+        std     rx
+        ldd     ,u++
+        std     rw
+        lda     ,u+
+        sta     rc
+        pshs    u
+        jsr     FillRect
+        puls    u
+        bra     pr_lp
+pr_ls   cmpa    #$FF
+        bne     pr_ch
+        ldx     #loglen         a log scroll
+        ldb     #7
+pr_ll   lda     ,u+
+        sta     ,x+
+        decb
+        bne     pr_ll
+        pshs    u
+        jsr     LogScroll
+        puls    u
+        bra     pr_lp
+pr_ch   pshs    a               a character
+        ldd     ,u++
+        sta     tcol
+        stb     trow
+        ldd     ,u++
+        cmpa    fg
+        bne     pr_sc
+        cmpb    bg
+        beq     pr_pc
+pr_sc   pshs    u
+        jsr     SetColors
+        puls    u
+pr_pc   puls    a
+        pshs    u
+        jsr     PutChar
+        puls    u
+        bra     pr_lp
+pr_end  clr     jrep
+        ldx     #lsave
+        ldu     #loglen
+        ldb     #7
+pr_rs   lda     ,x+
+        sta     ,u+
+        decb
+        bne     pr_rs
+        ldx     #JBUF
+        stx     jptr
+pr_x    rts
+
+MapBack lda     back            map the hidden screen at $6000
+        bra     mp_0
+MapFront
+        lda     back            map the shown one
+        eora    #1
+mp_0    ldx     #scrpg          5 pages per screen (36000 bytes):
+        lda     a,x             $6000-$FDFF; $FE00 up stays the
+        sta     $FFA3           constant page and I/O
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
+        inca
+        sta     $FFA6
+        inca
+        sta     $FFA7
+        rts
+scrpg   fcb     $30,$28         first page of screen A, screen B
+
+* WaitVBL: wait for the start of vertical blank
+WaitVBL lda     $FF02           clear the VSYNC flag (PIA0 CB1)...
+bl_vbl  lda     $FF03           ...and wait for it to set again
+        bpl     bl_vbl
+        rts
+
+* FillRect target: the (hidden) screen; the view is drawn straight
+* into it now that the screens are flipped
+ToScreen
+ToBuffer
+        ldd     #SCREEN
+        std     fbase
+        lda     #STRIDE
+        sta     fstride
+        rts
+
+* Skirt: after a FillRect, blacken the top and bottom rows of that
+* rectangle (where a wall meets the ceiling and the floor).
+* Ends: the same in colour rc.
+Skirt   clr     rc
+Ends    lda     ry
+        adda    rh
+        deca
+        pshs    a               bottom row
+        lda     #1
+        sta     rh
+        jsr     FillRect        top row
+        puls    a
+        sta     ry
+        jmp     FillRect        bottom row
+
+* VDash: dashed vertical line at rx from ry, rh rows long, colour rc
+* (2 rows on, 2 rows off). Leaves rh = 2.
+VDash   lda     ry
+        adda    rh
+        sta     vend            first row past the end
+        lda     #2
+        sta     rh
+vd_lp   lda     ry
+        adda    #2
+        cmpa    vend
+        bhi     vd_done         no room for another dash
+        jsr     FillRect
+        lda     ry
+        adda    #4
+        sta     ry
+        cmpa    vend
+        blo     vd_lp
+vd_done rts
+
+* HDash: dotted horizontal line at row ry, columns rx..rx+rw-1: a
+* dark grey pixel (left half of the byte) in every even byte column,
+* so one pixel in 4. Keeps rx, rw.
+HDash   lda     ry
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+        lda     rx
+        sta     hx
+        adda    rw
+        sta     hend
+hd_lp   lda     hx
+        bita    #1
+        bne     hd_nx
+        lda     ,x
+        anda    #$0F
+        ora     #$50
+        sta     ,x
+hd_nx   leax    1,x
+        inc     hx
+        lda     hx
+        cmpa    hend
+        blo     hd_lp
+        rts
+
+* HEdges: dotted top and bottom edges of rectangle rx,ry,rw,rh
+HEdges  lda     ry
+        adda    rh
+        deca
+        sta     sbot
+        lda     rw
+        sta     swid
+        jsr     HDash           top edge
+        lda     sbot
+        sta     ry
+        lda     swid
+        sta     rw
+        jmp     HDash           bottom edge
+
+********************************************************************
+* FillRect: fill rx,ry (byte column, row), rw bytes x rh rows with
+* the colour byte rc (colour n is n*$11), on the current target
+* (fbase/fstride, see ToScreen/ToBuffer). rw and rh must be >= 1.
+* Stores two bytes at a time.
+********************************************************************
+FillRect
+        tst     jfill           status bar graphics are journaled
+        beq     fr_go           so both screens get them
+        tst     jrep
+        bne     fr_go
+        ldx     jptr
+        cmpx    #JEND
+        bhs     fr_go
+        lda     #$FE
+        sta     ,x+
+        ldd     rx
+        std     ,x++
+        ldd     rw
+        std     ,x++
+        lda     rc
+        sta     ,x+
+        stx     jptr
+fr_go   lda     ry
+        ldb     fstride
+        mul                     D = row * stride
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+        lda     rh
+        sta     rcount
+        lda     rw              one byte wide (wall columns)
+        cmpa    #1
+        bne     fr_wide
+        lda     rc
+        ldb     fstride
+        cmpb    #STRIDE
+        beq     fr_v96          on the screen: unrolled
+fr_v    sta     ,x
+        abx
+        dec     rcount
+        bne     fr_v
+        rts
+fr_wide cmpa    #12             12 or more: stack-blast
+        lbhs    fr_fast
+        cmpa    #6              narrow (2-5) on the screen: column by
+        bhs     fr_row          column, unrolled
+        ldb     fstride
+        cmpb    #STRIDE
+        bne     fr_row
+        sta     wcount
+fr_nc   pshs    x
+        lda     rh
+        sta     rcount
+        lda     rc
+        jsr     fr_v96
+        puls    x
+        leax    1,x
+        dec     wcount
+        bne     fr_nc
+        rts
+fr_row  pshs    x
+        lda     rw
+        lsra                    A = words, carry = odd byte
+        sta     wcount
+        lda     rc              (loads leave carry alone)
+        ldb     rc
+        bcc     fr_w
+        stb     ,x+             odd byte first
+fr_w    tst     wcount
+        beq     fr_next
+fr_wl   std     ,x++
+        dec     wcount
+        bne     fr_wl
+fr_next puls    x
+        ldb     fstride
+        abx                     on to the next row
+        dec     rcount
+        bne     fr_row
+        rts
+
+* --- column in the view buffer: 16 rows per pass, unrolled ---------
+* vtab[r] enters the store sequence so exactly r rows are written.
+fr_v96  pshs    u
+vb_lp   ldb     rcount
+        cmpb    #16
+        blo     vb_rem
+        jsr     v16             16 rows (A = colour)
+        leax    16*STRIDE,x
+        ldb     rcount
+        subb    #16
+        stb     rcount
+        bne     vb_lp
+        puls    u,pc
+vb_rem  lslb
+        ldu     #vtab
+        ldu     b,u
+        jsr     ,u
+        puls    u,pc
+v16     sta     15*STRIDE,x
+v15     sta     14*STRIDE,x
+v14     sta     13*STRIDE,x
+v13     sta     12*STRIDE,x
+v12     sta     11*STRIDE,x
+v11     sta     10*STRIDE,x
+v10     sta     9*STRIDE,x
+v9      sta     8*STRIDE,x
+v8      sta     7*STRIDE,x
+v7      sta     6*STRIDE,x
+v6      sta     5*STRIDE,x
+v5      sta     4*STRIDE,x
+v4      sta     3*STRIDE,x
+v3      sta     2*STRIDE,x
+v2      sta     STRIDE,x
+v1      sta     ,x
+v0      rts
+vtab    fdb     v0,v1,v2,v3,v4,v5,v6,v7
+        fdb     v8,v9,v10,v11,v12,v13,v14,v15
+
+* --- wide rows: PSHU 6 bytes at a time ------------------------------
+* Per row: the rw mod 6 odd bytes at the start, then U = row end and
+* a jump into an unrolled run of PSHU D,X,Y for the rest.
+fr_fast pshs    u
+        lda     rc
+        sta     fpat
+        sta     fpat+1
+        lda     rw              B = rw / 6, A = rw mod 6
+        clrb
+ff_div  cmpa    #6
+        blo     ff_d1
+        suba    #6
+        incb
+        bra     ff_div
+ff_d1   sta     frem
+        lslb                    entry = pu_end - 2*(rw/6)
+        negb
+        ldu     #pu_end
+        leau    b,u
+        stu     fentry
+ff_row  stx     frow
+        lda     frem            odd bytes, left to right
+        beq     ff_blk
+        ldb     fpat
+ff_rm   stb     ,x+
+        deca
+        bne     ff_rm
+ff_blk  ldx     frow            U = end of the row
+        ldb     rw
+        abx
+        tfr     x,u
+        ldx     fentry          "jump" by pushing the entry and RTS
+        pshs    x
+        ldd     fpat
+        tfr     d,x
+        tfr     d,y
+        rts
+pu_seq  pshu    d,x,y           27 x 6 = 162 bytes, enough for 160
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+        pshu    d,x,y
+pu_end  ldx     frow            next row
+        ldb     fstride
+        abx
+        dec     rcount
+        bne     ff_row
+        puls    u,pc
+
+********************************************************************
+* DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
+********************************************************************
+DrawRects
+dr_lp   lda     ,u
+        cmpa    #$FF
+        beq     dr_done
+        ldx     #rx
+        ldb     #5
+dr_cp   lda     ,u+
+        sta     ,x+
+        decb
+        bne     dr_cp
+        lda     rc              colour $01 means "sprc"
+        cmpa    #$01
+        bne     dr_d
+        lda     sprc
+        sta     rc
+dr_d    cmpa    #$02            colour $02: dithered, black and dark
+        bne     dr_f            grey in a checkerboard
+        pshs    u
+        jsr     Dither
+        puls    u
+        bra     dr_lp
+dr_f    pshs    u
+        jsr     FillRect
+        puls    u
+        bra     dr_lp
+dr_done rts
+
+* Dither: fill rx,ry,rw,rh with a black / dark grey checkerboard (a
+* grey darker than any in the palette), a row at a time
+Dither  lda     rh
+        sta     dcnt
+        lda     #1
+        sta     rh
+di3_lp  lda     #$05            pixels black, grey on even rows,
+        ldb     ry              grey, black on odd ones
+        bitb    #1
+        beq     di3_1
+        lda     #$50
+di3_1   sta     rc
+        jsr     FillRect
+        inc     ry
+        dec     dcnt
+        bne     di3_lp
+        rts
+
+********************************************************************
+* Text. Characters are 8x8 cells on a 40x24 grid of 4-byte columns.
+*   tcol = character column (0-39), trow = pixel row (any)
+* SetColors: A = foreground, B = background (0-15)
+* PutChar:   A = ASCII character, drawn at tcol/trow
+* PutStr:    U -> zero-terminated string; advances tcol
+* PrintAt:   jsr PrintAt / fcb col,row,fg,bg / fcc "text" / fcb 0
+* PutNum2:   A = 0-99, printed as two digits
+********************************************************************
+SetColors
+        sta     fg
+        stb     bg
+        lda     bg              00: bg bg
+        bsr     sc_hi
+        ora     bg
+        sta     ctab
+        lda     bg              01: bg fg
+        bsr     sc_hi
+        ora     fg
+        sta     ctab+1
+        lda     fg              10: fg bg
+        bsr     sc_hi
+        ora     bg
+        sta     ctab+2
+        lda     fg              11: fg fg
+        bsr     sc_hi
+        ora     fg
+        sta     ctab+3
+        ldx     #ctab           ntab[n] = 2 screen bytes for the
+        ldy     #ntab           4 pixels of font nibble n
+        clra
+sc_lp   pshs    a
+        lsra
+        lsra
+        ldb     a,x
+        stb     ,y+
+        lda     ,s
+        anda    #3
+        ldb     a,x
+        stb     ,y+
+        puls    a
+        inca
+        cmpa    #16
+        bne     sc_lp
+        rts
+sc_hi   lsla
+        lsla
+        lsla
+        lsla
+        rts
+
+PutChar tst     jrep            journal it (not while replaying)
+        bne     pc_0
+        ldx     jptr
+        cmpx    #JEND
+        bhs     pc_0
+        sta     ,x+
+        ldb     tcol
+        stb     ,x+
+        ldb     trow
+        stb     ,x+
+        ldb     fg
+        stb     ,x+
+        ldb     bg
+        stb     ,x+
+        stx     jptr
+pc_0    cmpa    #$61            fold lower case to upper case
+        blo     pc_1
+        cmpa    #$7A
+        bhi     pc_1
+        suba    #$20
+pc_1    suba    #$20            font starts at space
+        cmpa    #$40
+        blo     pc_2
+        clra                    anything else prints as a space
+pc_2    ldb     #8
+        mul                     D = glyph * 8
+        addd    #font
+        tfr     d,u
+        lda     trow            X = screen address of the cell
+        ldb     #STRIDE
+        mul
+        addd    #SCREEN
+        tfr     d,x
+        ldb     tcol
+        lslb
+        lslb
+        abx
+        ldy     #ntab
+        lda     #8
+        sta     rowcnt
+pc_row  ldb     ,u+             one font row = 8 pixels = 4 bytes
+        pshs    b
+        lsrb                    left nibble * 2
+        lsrb
+        lsrb
+        andb    #$1E
+        ldd     b,y
+        std     ,x
+        puls    b
+        andb    #$0F            right nibble * 2
+        lslb
+        ldd     b,y
+        std     2,x
+        leax    STRIDE,x
+        dec     rowcnt
+        bne     pc_row
+        rts
+
+PutStr  lda     ,u+
+        beq     ps_done
+        pshs    u
+        jsr     PutChar
+        puls    u
+        inc     tcol
+        bra     PutStr
+ps_done rts
+
+PrintAt puls    u               U -> inline data after the jsr
+        lda     ,u+
+        sta     tcol
+        lda     ,u+
+        sta     trow
+        ldd     ,u++
+        jsr     SetColors
+        jsr     PutStr
+        jmp     ,u              continue after the string
+
+PutNum  cmpa    #10             A = 0-99, no leading zero
+        bhs     PutNum2
+        adda    #$30
+        jsr     PutChar
+        inc     tcol
+        rts
+
+PutNum2 clrb                    B = tens
+pn_lp   cmpa    #10
+        blo     pn_1
+        suba    #10
+        incb
+        bra     pn_lp
+pn_1    pshs    a
+        tfr     b,a
+        adda    #$30
+        jsr     PutChar
+        inc     tcol
+        puls    a
+        adda    #$30
+        jsr     PutChar
+        inc     tcol
+        rts
+
+********************************************************************
+* LogLine: A = colour, X -> zero-terminated message.
+* Scrolls the 7-line log up one line and prints at the bottom.
+* LogStart + LogPut (+ PutNum) build a line from pieces.
+********************************************************************
+LogLine pshs    x
+        bsr     LogStart
+        puls    x
+LogPut  tfr     x,u             X -> more text for the same line
+        jsr     PutStr
+        lda     tcol            remember how long the line is
+        sta     loglen+6
+        rts
+
+* LogStart: A = colour; scroll the log and start a new bottom line
+LogStart
+        pshs    a
+        tst     jrep            journal the scroll with the line
+        bne     ls_j            lengths it starts from
+        ldx     jptr
+        cmpx    #JEND
+        bhs     ls_j
+        lda     #$FF
+        sta     ,x+
+        ldu     #loglen
+        ldb     #7
+ls_jl   lda     ,u+
+        sta     ,x+
+        decb
+        bne     ls_jl
+        stx     jptr
+ls_j    bsr     LogScroll
+        lda     #1
+        sta     tcol
+        lda     #LOGBOT
+        sta     trow
+        puls    a
+        clrb
+        jmp     SetColors
+
+* LogScroll: move the log up a line and clear the bottom line
+LogScroll
+        clr     li              line i (top = 0) takes line i+1;
+ls_lp   ldx     #loglen         copy only as wide as the longer of
+        ldb     li              the two texts, and only the 7 rows
+        abx                     a glyph uses
+        lda     ,x
+        ldb     1,x
+        stb     ,x
+        pshs    b
+        cmpa    ,s+
+        bhs     ls_1
+        tfr     b,a
+ls_1    tsta
+        beq     ls_nx           both empty: nothing to move
+        inca                    characters -> pairs (8 bytes each)
+        lsra
+        sta     lpairs
+        lda     li              destination row address
+        lsla
+        lsla
+        lsla
+        adda    #LOGTOP
+        ldb     #STRIDE
+        mul
+        addd    #SCREEN
+        std     ldst
+        lda     #7
+        sta     lrows
+ls_row  ldx     ldst
+        leau    8*STRIDE,x      source: one text line lower
+        lda     lpairs
+        sta     lcnt
+ls_cp   pulu    d,y
+        std     ,x
+        sty     2,x
+        pulu    d,y
+        std     4,x
+        sty     6,x
+        leax    8,x
+        dec     lcnt
+        bne     ls_cp
+        ldd     ldst
+        addd    #STRIDE
+        std     ldst
+        dec     lrows
+        bne     ls_row
+ls_nx   inc     li
+        lda     li
+        cmpa    #6
+        blo     ls_lp
+        lda     loglen+6        clear what the bottom line held
+        beq     ls_c
+        lsla
+        lsla
+        sta     rw
+        clr     rx
+        lda     #LOGBOT
+        sta     ry
+        lda     #8
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        clr     loglen+6
+ls_c    rts
+
+********************************************************************
+* Status bar (rows 193-224, the extra lines of the 225-line mode).
+* Top: heart, HP bar, HP; monsters left, locked doors left and
+* traps found, each with an icon. Bottom: an icon and words for the
+* first thing straight ahead and how far away it is.
+* Each half is redrawn only when its values change; its rectangles
+* and characters are journaled so both screens get them.
+********************************************************************
+DrawStatus
+        inc     jfill
+        lda     hp              --- top half: health, direction,
+        sta     sg1             torch (left hand), weapon (right)
+        lda     facing
+        sta     sg1+1
+        lda     fuel
+        sta     sg1+2
+        lda     wpn
+        sta     sg1+3
+        ldx     #sg1
+        ldu     #osg1
+        jsr     SigChg
+        lbeq    st_bot
+        ldu     #stclr1         clear, frames
+        jsr     DrawRects
+        ldd     #1*256+196      heart
+        std     gx
+        ldd     #4*256+10
+        std     gw
+        ldu     #shheart
+        jsr     DrawShape
+        lda     #7              HP bar: one byte per hit point
+        sta     rx
+        lda     #197
+        sta     ry
+        lda     hp
+        jsr     min1
+        sta     rw
+        lda     #8
+        sta     rh
+        ldb     #$CC            green over half, yellow over a
+        lda     hp              quarter, red below
+        lsla
+        cmpa    #MAXHP
+        bhi     st_b1
+        ldb     #$BB
+        lsla
+        cmpa    #MAXHP
+        bhi     st_b1
+        ldb     #$DD
+st_b1   stb     rc
+        tst     hp
+        beq     st_b2
+        jsr     FillRect
+st_b2   lda     #10             "nn/30"
+        ldb     #198
+        std     tcol
+        lda     #10
+        clrb
+        jsr     SetColors
+        lda     hp
+        jsr     PutNum2
+        ldu     #s_max
+        jsr     PutStr
+        lda     #16             compass letter in its frame
+        ldb     #197
+        std     tcol
+        lda     #11
+        clrb
+        jsr     SetColors
+        ldx     #dirnames
+        lda     facing
+        ldb     #6
+        mul
+        lda     d,x
+        jsr     PutChar
+        ldd     #72*256+195     torch: lit or burnt out
+        std     gx
+        ldd     #4*256+12
+        std     gw
+        ldu     #shtorch
+        tst     fuel
+        bne     st_t1
+        ldu     #shtorch0
+st_t1   jsr     DrawShape
+        lda     #78             fuel bar: 1 byte per 5 units
+        sta     rx
+        lda     #199
+        sta     ry
+        lda     #4
+        sta     rh
+        lda     fuel
+        ldb     #51             /5
+        mul
+        sta     rw
+        beq     st_t2
+        lda     #$BB
+        ldb     fuel
+        cmpb    #20
+        bhi     st_t3
+        lda     #$DD
+st_t3   sta     rc
+        jsr     FillRect
+st_t2   ldd     #102*256+195    weapon icon and name
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldx     #wshape
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     DrawShape
+        lda     #27
+        ldb     #198
+        std     tcol
+        lda     #10
+        clrb
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     PutStr
+
+st_bot  jsr     Look            --- bottom half: what is ahead
+        ldd     akind
+        std     sg2
+        ldd     amon
+        std     sg2+2
+        ldx     #sg2
+        ldu     #osg2
+        jsr     SigChg
+        lbeq    st_x
+        ldu     #stclr2
+        jsr     DrawRects
+        ldd     #1*256+211      the icon
+        std     gx
+        ldd     #6*256+12
+        std     gw
+        lda     akind
+        cmpa    #2
+        bne     st_i1
+        ldx     #mcolor         a monster: its own shape and colour
+        ldb     amon
+        lda     b,x
+        sta     sprc
+        ldx     #montab
+        lslb
+        lslb
+        abx
+        ldu     2,x
+        bra     st_i2
+st_i1   cmpa    #10             a weapon: its own icon
+        bne     st_i1b
+        ldx     #wshape
+        lda     amon
+        lsla
+        ldu     a,x
+        bra     st_i2
+st_i1b  ldx     #iconptr
+        lsla
+        ldu     a,x
+        beq     st_i3
+st_i2   jsr     DrawShape
+st_i3   lda     #3              the words
+        ldb     #213
+        std     tcol
+        lda     #15
+        clrb
+        jsr     SetColors
+        ldu     #s_ahead
+        jsr     PutStr
+        lda     #10
+        clrb
+        jsr     SetColors
+        lda     akind
+        cmpa    #2
+        bne     st_w1
+        ldx     #mnames         monster: name and hit points
+        lda     amon
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        inc     tcol
+        lda     ahp
+        jsr     PutNum
+        ldu     #s_hp
+        jsr     PutStr
+        bra     st_w2
+st_w1   cmpa    #10             a weapon: "A " and its name
+        bne     st_w1b
+        ldu     #s_a
+        jsr     PutStr
+        ldx     #wnames
+        lda     amon
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        bra     st_w2
+st_w1b  ldx     #aheadw
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        tst     akind
+        beq     st_x
+st_w2   lda     #11             ", n AWAY"
+        clrb
+        jsr     SetColors
+        ldu     #s_comma
+        jsr     PutStr
+        lda     adist
+        jsr     PutNum
+        ldu     #s_away
+        jsr     PutStr
+st_x    clr     jfill
+        rts
+
+* SigChg: compare the 4 bytes at X with the copy at U; copy them
+* over and return Z clear if any changed
+SigChg  clr     mt
+        ldb     #4
+sc_lp   lda     ,x+
+        cmpa    ,u
+        beq     sc_1
+        inc     mt
+sc_1    sta     ,u+
+        decb
+        bne     sc_lp
+        tst     mt
+        rts
+
+* Look: the first thing straight ahead (up to 6 squares): akind =
+* 0 passage, 1 wall, 2 monster (amon = type, ahp = its HP), 3 door,
+* 4 locked door, 5 open door, 6 stairs, 7 key, 8 trap; adist
+Look    lda     posx
+        sta     cx
+        lda     posy
+        sta     cy
+        clr     adist
+        clr     akind
+        clr     amon
+        clr     ahp
+lk_lp   lda     facing
+        jsr     Step
+        inc     adist
+        lda     cx
+        ldb     cy
+        jsr     GetCell
+        tsta
+        beq     lk_1
+        lda     #1
+        sta     akind
+        rts
+lk_1    lda     cx
+        ldb     cy
+        jsr     GetObj
+        cmpa    #O_MON
+        blo     lk_2
+        anda    #7
+        sta     amon
+        lda     #2
+        sta     akind
+        lda     cx
+        ldb     cy
+        jsr     CellAddr
+        lda     MHP-MAP,x
+        sta     ahp
+        rts
+lk_2    cmpa    #O_WPN          a weapon: its type in amon
+        bne     lk_3
+        lda     cx
+        ldb     cy
+        jsr     CellAddr
+        lda     MHP-MAP,x
+        sta     amon
+        lda     #10
+        sta     akind
+        rts
+lk_3    ldx     #lkmap
+        ldb     a,x
+        beq     lk_nx
+        stb     akind
+        rts
+lk_nx   lda     adist
+        cmpa    #6
+        blo     lk_lp
+        rts
+
+lkmap   fcb     0,6,0,8,3,4,7,5,9   object code -> akind
+iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
+        fdb     shtorch
+aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
+        fdb     s_torch
+stclr1  fcb     0,193,160,15,$00    top half of the bar
+        fcb     6,196,32,10,$55     HP bar frame
+        fcb     7,197,30,8,$00
+        fcb     62,195,8,12,$55     compass frame
+        fcb     63,196,6,10,$00
+        fcb     77,198,22,6,$55     torch fuel frame
+        fcb     78,199,20,4,$00
+        fcb     $FF
+stclr2  fcb     0,208,160,17,$00    bottom half
+        fcb     $FF
+
+********************************************************************
+* Info panel
+********************************************************************
+DrawStatic
+        jsr     PrintAt
+        fcb     26,6,11,8
+        fcc     "ADVENTURER"
+        fcb     0
+        jsr     PrintAt
+        fcb     25,96,12,8
+        fcc     "UP/DN  WALK"
+        fcb     0
+        jsr     PrintAt
+        fcb     25,106,12,8
+        fcc     "LT/RT  TURN"
+        fcb     0
+        jsr     PrintAt
+        fcb     25,116,12,8
+        fcc     "M MAP S SEARCH"
+        fcb     0
+        ldu     #labels         labels for the values DrawInfo shows
+ds_lp   lda     ,u+
+        beq     ds_x
+        sta     tcol
+        ldd     ,u++            row, colour
+        sta     trow
+        tfr     b,a
+        ldb     #8
+        pshs    u
+        jsr     SetColors
+        puls    u
+        jsr     PutStr
+        bra     ds_lp
+ds_x    rts
+
+********************************************************************
+* DrawInfo: print the panel values that changed since last time
+* (each has a shadow copy), so a move usually prints a few digits.
+* infotab: value, shadow, column, row, colour, kind
+*   kind 0 = two digits, 1 = one digit, 2 = facing name
+********************************************************************
+DrawInfo
+        ldu     #infotab
+di_lp   ldx     ,u
+        beq     di_x
+        lda     ,x
+        ldx     2,u
+        cmpa    ,x
+        beq     di_nx
+        sta     ,x
+        pshs    a,u
+        ldd     4,u
+        sta     tcol
+        stb     trow
+        lda     6,u
+        ldb     #8
+        jsr     SetColors
+        puls    a,u
+        pshs    u
+        ldb     7,u
+        cmpb    #1
+        beq     di_1
+        bhi     di_f
+        jsr     PutNum2
+        bra     di_d
+di_1    jsr     PutNum
+        bra     di_d
+di_f    ldb     #6              facing: names are 6 bytes each
+        mul
+        addd    #dirnames
+        tfr     d,u
+        jsr     PutStr
+di_d    puls    u
+di_nx   leau    8,u
+        bra     di_lp
+di_x    rts
+
+infotab fdb     hp,shp
+        fcb     31,22,10,0
+        fdb     level,slev
+        fcb     34,32,10,0
+        fdb     kills,skil
+        fcb     34,42,10,0
+        fdb     keys,skey
+        fcb     35,51,11,1
+        fdb     facing,sfac
+        fcb     32,60,15,2
+        fdb     posx,spx
+        fcb     31,70,15,0
+        fdb     posy,spy
+        fcb     35,70,15,0
+        fdb     steps,sstp
+        fcb     34,80,15,0
+        fdb     0
+
+labels  fcb     25,22,10
+        fcc     "HP"
+        fcb     0
+        fcb     33,22,10
+        fcc     "/30"
+        fcb     0
+        fcb     25,32,10
+        fcc     "LEVEL"
+        fcb     0
+        fcb     25,42,10
+        fcc     "KILLS"
+        fcb     0
+        fcb     25,51,11
+        fcc     "KEYS"
+        fcb     0
+        fcb     25,60,15
+        fcc     "FACING"
+        fcb     0
+        fcb     25,70,15
+        fcc     "POS  X"
+        fcb     0
+        fcb     33,70,15
+        fcc     " Y"
+        fcb     0
+        fcb     25,80,15
+        fcc     "STEPS"
+        fcb     0
+        fcb     0
+
+********************************************************************
+* Data
+********************************************************************
+* Palette, GIME RGB format (bits: R1 G1 B1 R0 G0 B0)
+*  0 black  1 map floor  2 goblin  3 rat (dark olive $06)  4 walls
+*  (light grey)  5 ceiling and floor (dark grey)  6 troll  7 known trap
+*  8 panel  9 border  10 white  11 yellow  12 green  13 red/orc
+*  14 wood (tan $31: doors, frames, torch)  15 cyan
+palette
+        fcb     $00,$01,$10,$06,$38,$07,$15,$2D
+        fcb     $08,$1D,$3F,$36,$12,$27,$31,$1B
+
+rects   fcb     0,0,160,225,$00     clear the screen
+        fcb     0,192,160,1,$99     rule above the status bar
+        fcb     96,0,64,128,$88     info panel background
+        fcb     96,0,64,1,$99       panel border: top
+        fcb     96,127,64,1,$99     bottom
+        fcb     96,0,1,128,$99      left
+        fcb     159,0,1,128,$99     right
+        fcb     0,128,160,1,$99     rule above the message log
+        fcb     $FF
+
+* Ceiling and floor bands, band heights and the view tables are made
+* by tools/gen3d.py: see the end of the program.
+
+* --- view3d begin (generated by tools/gen3d.py) ---
+* generated by tools/gen3d.py -- do not edit
+vstand
+        fcb     4,253,0,246,76,19,76,2,4
+        fcb     4,3,0,106,76,19,76,2,4
+        fcb     4,254,1,10,76,19,76,2,4,43,66,0,4,12,171,255,188,0,2,0,255
+        fcb     4,2,1,86,76,19,76,2,4,21,72,92,96,11,222,0,68,94,96,255,255
+        fcb     3,254,1,0,79,24,78,4,3,56,55,0,16,14,57,0,0,0,11,5,1
+        fcb     3,2,1,96,79,24,78,4,3,52,55,80,96,14,57,0,0,85,96,91,86
+        fcb     4,255,1,29,76,19,76,2,4,63,66,16,22,14,0,255,142,18,21,19,18
+        fcb     4,1,1,67,76,19,76,2,4,61,72,74,80,11,199,0,114,75,78,255,255
+        fcb     2,254,1,240,84,32,82,8,2,8,39,0,7,18,73,0,0,7,7,255,255
+        fcb     2,2,1,112,84,32,82,8,2,4,39,89,96,18,73,0,0,96,96,255,255
+        fcb     3,255,2,24,79,24,78,4,3,60,55,16,37,14,57,0,0,21,32,27,22,63,50,7,16,18,0,255,142,10,14,12,10
+        fcb     3,1,2,72,79,24,78,4,3,60,55,59,80,14,57,0,0,64,75,69,65,61,56,80,89,14,114,0,114,82,86,84,255
+        fcb     4,0,2,48,76,19,76,2,4,61,72,57,59,12,171,1,85,57,58,255,255,63,66,37,39,14,0,254,171,38,39,38,38
+        fcb     2,255,2,16,84,32,82,8,2,60,39,7,34,18,73,0,0,14,27,21,15,43,34,0,7,21,28,255,142,0,4,255,255
+        fcb     2,1,2,80,84,32,82,8,2,60,39,62,89,18,73,0,0,69,82,75,70,21,40,89,96,18,114,0,114,92,96,255,255
+        fcb     3,0,3,48,79,24,78,4,3,60,55,37,59,14,57,0,0,43,53,48,44,61,56,59,62,15,85,1,85,59,61,60,255,63,50,34,37,18,0,254,171,35,37,36,35
+        fcb     1,255,1,0,95,48,90,17,1,56,23,0,29,25,154,0,0,0,19,10,2
+        fcb     1,1,1,96,95,48,90,17,1,52,23,67,96,25,154,0,0,77,96,86,79
+        fcb     2,0,3,48,84,32,82,8,2,60,39,34,62,18,73,0,0,41,55,48,43,61,40,62,67,19,85,1,85,63,65,64,255,63,34,29,34,24,171,254,171,31,33,32,31
+        fcb     0,255,1,128,0,0,0,0,0,8,7,0,16,42,171,0,0,16,16,255,255
+        fcb     0,1,1,128,0,0,0,0,0,4,7,80,96,42,171,0,0,96,96,255,255
+        fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
+        fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
+        fcb     $7F
+vhalf
+        fcb     5,253,0,252,75,17,75,2,4
+        fcb     5,3,0,100,75,17,75,2,4
+        fcb     4,253,0,240,77,21,77,3,3
+        fcb     4,3,0,112,77,21,77,3,3
+        fcb     5,254,1,13,75,17,75,2,4,63,66,0,8,12,171,255,188,2,6,4,3
+        fcb     5,2,1,83,75,17,75,2,4,61,72,88,96,10,205,0,68,90,94,92,93
+        fcb     4,254,1,5,77,21,77,3,3,60,55,0,19,12,205,0,0,5,14,10,6
+        fcb     4,2,1,91,77,21,77,3,3,60,55,77,96,12,205,0,0,82,91,86,83
+        fcb     5,255,1,31,75,17,75,2,4,63,66,19,24,12,171,255,142,21,23,22,21
+        fcb     5,1,1,65,75,17,75,2,4,61,72,72,77,10,228,0,114,73,75,74,255
+        fcb     3,254,1,249,81,27,80,5,2,40,39,0,12,16,0,0,0,0,6,255,255
+        fcb     3,2,1,103,81,27,80,5,2,20,39,84,96,16,0,0,0,90,96,255,91
+        fcb     4,255,2,27,77,21,77,3,3,60,55,19,38,12,205,0,0,24,34,29,25,63,50,12,19,15,199,255,142,14,18,16,15
+        fcb     4,1,2,69,77,21,77,3,3,60,55,58,77,12,205,0,0,62,72,67,63,61,56,77,84,13,28,0,114,78,82,80,81
+        fcb     5,0,2,48,75,17,75,2,4,61,72,56,58,11,85,1,85,56,57,255,255,63,66,38,40,12,171,254,171,39,40,39,39
+        fcb     2,254,0,227,89,38,85,11,1
+        fcb     2,2,0,125,89,38,85,11,1
+        fcb     3,255,2,21,81,27,80,5,2,60,39,12,36,16,0,0,0,18,30,24,19,63,34,0,12,21,28,255,142,4,10,7,4
+        fcb     3,1,2,75,81,27,80,5,2,60,39,60,84,16,0,0,0,66,78,72,67,61,40,84,96,16,57,0,114,86,92,89,255
+        fcb     4,0,3,48,77,21,77,3,3,60,55,38,58,12,205,0,0,43,53,48,44,61,56,58,60,14,0,1,85,58,59,255,255,63,50,36,38,15,85,254,171,37,38,37,37
+        fcb     2,255,1,10,89,38,85,11,1,60,23,0,32,21,85,0,0,8,24,16,10
+        fcb     2,1,1,86,89,38,85,11,1,60,23,64,96,21,85,0,0,72,88,80,74
+        fcb     3,0,3,48,81,27,80,5,2,60,39,36,60,16,0,0,0,42,54,48,43,61,40,60,64,16,171,1,85,61,63,62,255,63,34,32,36,20,171,254,171,33,35,34,33
+        fcb     1,255,1,240,106,64,96,32,0,40,7,0,24,32,0,0,0,0,12,255,255
+        fcb     1,1,1,112,106,64,96,32,0,20,7,72,96,32,0,0,0,84,96,255,86
+        fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
+        fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
+        fcb     $7F
+vdiag
+        fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
+        fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
+        fcb     3,3,2,48,75,18,75,2,5,60,87,35,48,12,40,255,227,39,45,42,39,61,88,48,61,10,208,0,29,51,57,54,255
+        fcb     4,2,2,22,75,18,75,2,5,60,87,9,25,12,45,255,233,14,22,18,14,61,88,25,35,10,206,0,38,27,32,30,255
+        fcb     5,1,2,252,75,18,75,2,5,8,87,0,2,10,230,255,237,2,2,255,255,61,88,2,9,10,201,0,55,4,7,255,255
+        fcb     1,4,2,93,77,21,77,3,4,60,71,78,87,13,253,255,201,80,85,83,81,21,72,87,96,12,68,0,23,92,96,255,255
+        fcb     2,3,2,63,77,21,77,3,4,60,71,48,61,14,10,255,218,52,58,55,52,61,72,61,78,12,69,0,29,65,73,69,72
+        fcb     3,2,2,33,77,21,77,3,4,60,71,18,35,14,16,255,227,23,31,27,24,61,72,35,48,12,70,0,38,38,44,41,255
+        fcb     4,1,2,3,77,21,77,3,4,40,71,0,9,12,254,255,233,0,4,255,255,61,72,9,18,12,72,0,55,11,16,13,15
+        fcb     0,4,0,119,80,25,79,4,3
+        fcb     1,3,2,83,80,25,79,4,3,60,55,66,78,16,142,255,201,69,75,72,70,53,56,78,96,14,45,0,29,83,95,89,93
+        fcb     2,2,2,48,80,25,79,4,3,60,55,30,48,16,175,255,218,35,44,40,36,61,56,48,66,14,47,0,38,52,61,56,60
+        fcb     3,1,2,13,80,25,79,4,3,56,55,0,18,16,20,255,227,1,13,7,3,61,56,18,30,14,52,0,55,21,27,24,26
+        fcb     4,0,0,233,80,25,79,4,3
+        fcb     0,3,1,113,84,31,82,6,2,20,39,91,96,20,129,255,156,94,96,255,95
+        fcb     1,2,2,70,84,31,82,6,2,60,39,48,66,20,102,255,201,53,62,58,54,61,40,66,91,16,212,0,38,71,84,77,83
+        fcb     2,1,2,26,84,31,82,6,2,60,39,5,30,20,92,255,218,12,25,19,13,61,40,30,48,16,196,0,55,34,43,38,42
+        fcb     3,0,1,239,84,31,82,6,2,41,40,0,5,18,241,0,100,0,2,255,1
+        fcb     0,2,2,104,90,40,86,11,1,60,39,76,91,26,92,255,156,81,88,85,82,5,40,91,96,20,129,0,38,96,96,255,255
+        fcb     1,1,2,48,90,40,86,11,1,60,39,20,48,26,97,255,201,28,42,36,30,61,40,48,76,20,156,0,55,54,68,60,66
+        fcb     2,0,2,248,90,40,86,11,1,8,39,0,5,21,24,255,218,5,5,255,255,61,40,5,20,20,229,0,100,8,15,11,14
+        fcb     0,1,2,88,100,56,93,24,1,60,23,48,76,37,76,255,156,57,71,64,59,21,24,76,96,26,151,0,55,86,96,255,255
+        fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
+        fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
+        fcb     $7F
+thstand fcb     43,26,18,14,12
+thhalf  fcb     32,21,16,13,11
+* Light: the torch lights r squares (bands 0..r-1) in one flat
+* shade; beyond that only dotted outlines. Wall colour per band,
+* and ceiling/floor rects, for r = 0-3 (standing and mid-step).
+wl0     fcb     $00,$00,$00,$00,$00
+wl1     fcb     $44,$00,$00,$00,$00
+wl2     fcb     $44,$44,$00,$00,$00
+wl3     fcb     $44,$44,$44,$00,$00
+bgs0
+        fcb     0,0,96,128,$00
+        fcb     $FF
+bgs1
+        fcb     0,0,96,21,$55
+        fcb     0,21,96,86,$00
+        fcb     0,107,96,21,$55
+        fcb     $FF
+bgs2
+        fcb     0,0,96,38,$55
+        fcb     0,38,96,52,$00
+        fcb     0,90,96,38,$55
+        fcb     $FF
+bgs3
+        fcb     0,0,96,46,$55
+        fcb     0,46,96,36,$00
+        fcb     0,82,96,46,$55
+        fcb     $FF
+bgh0
+        fcb     0,0,96,128,$00
+        fcb     $FF
+bgh1
+        fcb     0,0,96,32,$55
+        fcb     0,32,96,64,$00
+        fcb     0,96,96,32,$55
+        fcb     $FF
+bgh2
+        fcb     0,0,96,43,$55
+        fcb     0,43,96,42,$00
+        fcb     0,85,96,43,$55
+        fcb     $FF
+bgh3
+        fcb     0,0,96,48,$55
+        fcb     0,48,96,32,$00
+        fcb     0,80,96,48,$55
+        fcb     $FF
+gstand
+        fcb     0,84,14,81,2,2,254,2,255
+        fcb     0,127,32,106,0,0,255,0,0
+        fcb     32,106,58,89,1,1,255,1,0
+        fcb     58,89,69,81,2,2,255,2,0
+        fcb     0,106,32,106,0,0,255,1,255
+        fcb     32,106,160,106,0,0,0,1,0
+        fcb     160,106,191,126,0,0,0,0,1
+        fcb     160,106,191,106,0,0,1,1,1
+        fcb     134,89,160,106,1,1,0,1,1
+        fcb     123,81,134,89,2,2,0,2,1
+        fcb     0,89,58,89,1,1,255,2,255
+        fcb     58,89,134,89,1,1,0,2,0
+        fcb     134,89,191,89,1,1,1,2,1
+        fcb     178,81,191,84,2,2,1,2,2
+        fcb     $FF
+ghalf
+        fcb     0,84,24,79,2,3,254,3,255
+        fcb     0,127,48,95,0,1,255,1,0
+        fcb     48,95,64,84,1,2,255,2,0
+        fcb     64,84,72,79,2,3,255,3,0
+        fcb     144,95,191,126,0,1,0,1,1
+        fcb     128,84,144,95,1,2,0,2,1
+        fcb     120,79,128,84,2,3,0,3,1
+        fcb     0,95,48,95,0,1,255,2,255
+        fcb     48,95,144,95,0,1,0,2,0
+        fcb     144,95,191,95,0,1,1,2,1
+        fcb     168,79,191,84,2,3,1,3,2
+        fcb     0,84,64,84,1,2,255,3,255
+        fcb     64,84,128,84,1,2,0,3,0
+        fcb     128,84,191,84,1,2,1,3,1
+        fcb     $FF
+gdiag
+        fcb     0,119,69,106,0,0,0,1,0
+        fcb     69,106,96,100,1,0,0,1,0
+        fcb     123,106,191,119,0,0,0,0,1
+        fcb     96,100,123,106,1,0,0,0,1
+        fcb     96,100,152,90,1,0,1,1,1
+        fcb     40,90,96,100,1,1,0,1,1
+        fcb     152,90,157,89,1,0,2,1,2
+        fcb     157,89,183,84,2,0,2,1,2
+        fcb     35,89,40,90,1,2,0,2,1
+        fcb     9,84,35,89,2,2,0,2,1
+        fcb     183,84,191,82,2,0,3,1,3
+        fcb     0,82,9,84,2,3,0,3,1
+        fcb     0,94,40,90,1,1,0,2,0
+        fcb     152,90,191,94,1,0,1,0,2
+        fcb     40,90,48,89,1,1,1,2,1
+        fcb     48,89,96,84,2,1,1,2,1
+        fcb     144,89,152,90,1,1,1,1,2
+        fcb     96,84,144,89,2,1,1,1,2
+        fcb     96,84,117,81,2,1,2,2,2
+        fcb     75,81,96,84,2,2,1,2,2
+        fcb     0,84,9,84,2,2,0,3,0
+        fcb     183,84,191,84,2,0,2,0,3
+        fcb     9,84,39,81,2,2,1,3,1
+        fcb     153,81,183,84,2,1,2,1,3
+        fcb     $FF
+wltab   fdb     wl0,wl1,wl2,wl3
+bgstab  fdb     bgs0,bgs1,bgs2,bgs3
+bghtab  fdb     bgh0,bgh1,bgh2,bgh3
+* --- view3d end ---
+
+dirx    fcb     0,1,0,-1            N E S W
+diry    fcb     -1,0,1,0
+dirnames
+        fcc     "NORTH"
+        fcb     0
+        fcc     "EAST "
+        fcb     0
+        fcc     "SOUTH"
+        fcb     0
+        fcc     "WEST "
+        fcb     0
+
+* Monsters: RAT, GOBLIN, ORC, TROLL
+* Monsters, weakest first: RAT, SNAKE, SLIME, GOBLIN, SKELETON, ORC,
+* TROLL
+mnames  fdb     mn_rat,mn_snk,mn_slm,mn_gob,mn_skl,mn_orc,mn_trl
+mn_rat  fcc     "RAT"
+        fcb     0
+mn_snk  fcc     "SNAKE"
+        fcb     0
+mn_slm  fcc     "SLIME"
+        fcb     0
+mn_skl  fcc     "SKELETON"
+        fcb     0
+mn_gob  fcc     "GOBLIN"
+        fcb     0
+mn_orc  fcc     "ORC"
+        fcb     0
+mn_trl  fcc     "TROLL"
+        fcb     0
+mhpini  fcb     4,5,6,7,9,11,16     hit points
+mdmg    fcb     2,3,2,3,4,5,7       most damage per hit
+mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66 colour (olive, tan, bright
+*                                   green, green, bone white, red, sage)
+* Shapes: x0,y0,x1,y1 in 16ths of the box (times 16), colour.
+* $01 = monster colour; $BB parts still show in the dark.
+* Status bar icons (same format as the shapes above)
+shtorch fcb     112,96,144,255,$EE
+        fcb     80,16,176,96,$BB
+        fcb     112,32,144,80,$DD
+        fcb     $FF
+shtorch0 fcb    112,96,144,255,$EE
+        fcb     96,64,160,96,$55
+        fcb     $FF
+shdagger fcb    112,64,144,160,$AA
+        fcb     64,160,192,176,$BB
+        fcb     112,176,144,255,$EE
+        fcb     $FF
+shsword fcb     112,0,144,176,$AA
+        fcb     48,176,208,192,$BB
+        fcb     112,192,144,255,$EE
+        fcb     $FF
+shaxe   fcb     112,32,144,255,$EE
+        fcb     32,16,128,112,$AA
+        fcb     16,32,32,96,$AA
+        fcb     $FF
+shheart fcb     32,32,112,96,$DD
+        fcb     144,32,224,96,$DD
+        fcb     16,64,240,144,$DD
+        fcb     48,144,208,192,$DD
+        fcb     80,192,176,224,$DD
+        fcb     112,224,144,255,$DD
+        fcb     $FF
+shface  fcb     48,32,208,224,$22
+        fcb     0,64,48,128,$22
+        fcb     208,64,255,128,$22
+        fcb     80,96,112,128,$BB
+        fcb     144,96,176,128,$BB
+        fcb     96,160,160,192,$00
+        fcb     $FF
+shdoor  fcb     32,0,224,255,$EE
+        fcb     32,0,48,255,$00
+        fcb     208,0,224,255,$00
+        fcb     160,128,192,144,$BB
+        fcb     $FF
+shlockd fcb     32,0,224,255,$EE
+        fcb     32,0,48,255,$00
+        fcb     208,0,224,255,$00
+        fcb     112,96,144,176,$BB
+        fcb     $FF
+shopen  fcb     32,0,64,255,$EE
+        fcb     192,0,224,255,$EE
+        fcb     32,0,224,32,$EE
+        fcb     $FF
+shwall  fcb     0,0,255,255,$44
+        fcb     0,80,255,96,$00
+        fcb     0,160,255,176,$00
+        fcb     80,0,96,80,$00
+        fcb     176,80,192,160,$00
+        fcb     64,176,80,255,$00
+        fcb     $FF
+* Monsters: width (16ths of the corridor), height (quarters of the
+* width), shape -- RAT, GOBLIN, ORC, TROLL
+montab  fcb     7,4
+        fdb     shrat
+        fcb     9,4
+        fdb     shsnk
+        fcb     10,2
+        fdb     shslm
+        fcb     5,11
+        fdb     shgob
+        fcb     5,12
+        fdb     shskl
+        fcb     6,12
+        fdb     shorc
+        fcb     8,11
+        fdb     shtrl
+shsnk   fcb     0,192,255,255,$01   coils, raised neck and head
+        fcb     32,144,224,192,$01
+        fcb     64,96,192,144,$01
+        fcb     144,32,208,96,$01
+        fcb     112,0,240,48,$01
+        fcb     144,16,176,32,$BB
+        fcb     240,32,255,48,$DD
+        fcb     32,208,224,224,$00
+        fcb     64,160,192,176,$00
+        fcb     $FF
+shslm   fcb     64,0,192,64,$01     a low blob, gleaming eyes
+        fcb     16,64,240,192,$01
+        fcb     0,160,255,255,$01
+        fcb     64,96,96,144,$BB
+        fcb     160,96,192,144,$BB
+        fcb     80,16,112,48,$AA
+        fcb     $FF
+shskl   fcb     80,0,176,48,$01     skull, glowing eyes, ribs, bones
+        fcb     96,16,112,32,$BB
+        fcb     144,16,160,32,$BB
+        fcb     96,48,160,64,$01
+        fcb     120,64,136,176,$01
+        fcb     64,80,192,96,$01
+        fcb     64,112,192,128,$01
+        fcb     80,144,176,160,$01
+        fcb     32,80,48,176,$01
+        fcb     208,80,224,176,$01
+        fcb     80,176,176,192,$01
+        fcb     80,192,104,255,$01
+        fcb     152,192,176,255,$01
+        fcb     224,16,240,176,$55
+        fcb     $FF
+shrat   fcb     0,192,64,208,$55
+        fcb     48,112,208,240,$01
+        fcb     160,128,255,208,$01
+        fcb     176,80,208,128,$01
+        fcb     176,96,192,128,$77
+        fcb     208,144,224,160,$BB
+        fcb     240,176,255,192,$77
+        fcb     64,240,96,255,$00
+        fcb     160,240,192,255,$00
+        fcb     $FF
+shgob   fcb     0,16,64,48,$01
+        fcb     192,16,255,48,$01
+        fcb     64,0,192,80,$01
+        fcb     80,32,112,48,$BB
+        fcb     144,32,176,48,$BB
+        fcb     96,64,160,80,$00
+        fcb     16,80,64,176,$01
+        fcb     192,80,240,176,$01
+        fcb     64,80,192,176,$EE
+        fcb     64,128,192,144,$00
+        fcb     80,176,112,255,$01
+        fcb     144,176,176,255,$01
+        fcb     224,48,240,160,$AA
+        fcb     $FF
+shorc   fcb     64,16,192,80,$01
+        fcb     48,0,208,32,$44
+        fcb     80,32,112,48,$BB
+        fcb     144,32,176,48,$BB
+        fcb     80,64,96,80,$AA
+        fcb     160,64,176,80,$AA
+        fcb     32,80,224,160,$55
+        fcb     0,80,32,176,$01
+        fcb     224,80,255,176,$01
+        fcb     32,144,224,160,$EE
+        fcb     48,160,112,255,$01
+        fcb     144,160,208,255,$01
+        fcb     240,0,255,192,$EE
+        fcb     208,16,240,64,$AA
+        fcb     $FF
+shtrl   fcb     80,0,176,64,$01
+        fcb     96,16,112,32,$BB
+        fcb     144,16,160,32,$BB
+        fcb     96,48,160,64,$00
+        fcb     32,64,224,176,$01
+        fcb     0,64,32,208,$01
+        fcb     224,64,255,208,$01
+        fcb     64,144,192,192,$EE
+        fcb     48,176,112,255,$01
+        fcb     144,176,208,255,$01
+        fcb     208,144,255,255,$EE
+        fcb     $FF
+shstair fcb     0,0,255,255,$00
+        fcb     16,32,240,80,$44
+        fcb     48,112,208,160,$55
+        fcb     80,192,176,240,$55
+        fcb     $FF
+shkey   fcb     0,48,96,208,$BB
+        fcb     32,96,64,160,$00
+        fcb     96,112,255,144,$BB
+        fcb     176,144,208,208,$BB
+        fcb     224,144,255,192,$BB
+        fcb     $FF
+shtrap  fcb     0,160,255,255,$55
+        fcb     0,224,255,255,$77
+        fcb     16,32,48,160,$AA
+        fcb     80,64,112,160,$AA
+        fcb     144,32,176,160,$AA
+        fcb     208,64,240,160,$AA
+        fcb     $FF
+
+
+m_hello1 fcc    "WELCOME TO THE DUNGEON."
+        fcb     0
+m_hello2 fcc    "PRESS AN ARROW KEY TO BEGIN."
+        fcb     0
+m_enter fcc     "ARROWS MOVE, M MAP. FIND THE STAIRS."
+        fcb     0
+m_avoid fcc     "YOU STEP AROUND THE TRAP."
+        fcb     0
+m_youhit fcc    "YOU HIT THE "
+        fcb     0
+m_the   fcc     "THE "
+        fcb     0
+m_dies  fcc     " DIES."
+        fcb     0
+m_hits  fcc     " HITS YOU FOR "
+        fcb     0
+m_miss  fcc     " MISSES."
+        fcb     0
+m_dot   fcc     "."
+        fcb     0
+m_trap  fcc     "A DART TRAP HITS YOU FOR "
+        fcb     0
+m_desc  fcc     "YOU DESCEND TO LEVEL "
+        fcb     0
+s_max   fcc     "/30"
+        fcb     0
+s_ahead fcc     "AHEAD: "
+        fcb     0
+s_hp    fcc     " HP"
+        fcb     0
+s_comma fcc     ", "
+        fcb     0
+s_away  fcc     " AWAY"
+        fcb     0
+s_pass  fcc     "AN OPEN PASSAGE"
+        fcb     0
+s_wall  fcc     "A WALL"
+        fcb     0
+s_door  fcc     "A DOOR"
+        fcb     0
+s_lock  fcc     "A LOCKED DOOR"
+        fcb     0
+s_open  fcc     "AN OPEN DOOR"
+        fcb     0
+s_stair fcc     "STAIRS DOWN"
+        fcb     0
+s_key   fcc     "A KEY"
+        fcb     0
+s_trap  fcc     "A TRAP"
+        fcb     0
+s_torch fcc     "A TORCH"
+        fcb     0
+s_a     fcc     "A "
+        fcb     0
+m_lower fcc     "YOUR TORCH BURNS LOWER."
+        fcb     0
+m_flick fcc     "YOUR TORCH IS FLICKERING."
+        fcb     0
+m_out   fcc     "YOUR TORCH BURNS OUT. IT IS DARK!"
+        fcb     0
+m_torch fcc     "YOU LIGHT A FRESH TORCH."
+        fcb     0
+m_take  fcc     "YOU TAKE THE "
+        fcb     0
+m_leave fcc     "YOU LEAVE THE "
+        fcb     0
+* Weapons: DAGGER, SWORD, AXE
+wnames  fdb     wn_dag,wn_swd,wn_axe
+wn_dag  fcc     "DAGGER"
+        fcb     0
+wn_swd  fcc     "SWORD"
+        fcb     0
+wn_axe  fcc     "AXE"
+        fcb     0
+wdmg    fcb     5,2,6,3,7,4         damage: range, least
+wshape  fdb     shdagger,shsword,shaxe
+m_open  fcc     "YOU OPEN THE DOOR."
+        fcb     0
+m_locked fcc    "THE DOOR IS LOCKED. FIND A KEY."
+        fcb     0
+m_unlock fcc    "YOU UNLOCK THE DOOR WITH A KEY."
+        fcb     0
+m_key   fcc     "YOU PICK UP A KEY."
+        fcb     0
+m_spot  fcc     "YOU SPOT A TRAP AHEAD!"
+        fcb     0
+m_found fcc     "YOUR SEARCH REVEALS A TRAP!"
+        fcb     0
+m_nothing fcc   "YOU SEARCH BUT FIND NOTHING."
+        fcb     0
+m_dead  fcc     "YOU HAVE DIED."
+        fcb     0
+m_again fcc     "PRESS AN ARROW KEY TO TRY AGAIN."
+        fcb     0
+m_fwd   fcc     "YOU WALK FORWARD."
+        fcb     0
+m_back  fcc     "YOU STEP BACK."
+        fcb     0
+m_left  fcc     "YOU TURN LEFT."
+        fcb     0
+m_right fcc     "YOU TURN RIGHT."
+        fcb     0
+m_mapon fcc     "YOU UNFOLD YOUR MAP."
+        fcb     0
+m_mapoff fcc    "YOU PUT THE MAP AWAY."
+        fcb     0
+m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
+        fcb     0
+
+* Player state
+posx    fcb     1
+posy    fcb     1
+facing  fcb     2                   0 N, 1 E, 2 S, 3 W
+steps   fcb     0
+mapmode fcb     0                   1 = map shown instead of 3D view
+bgptr   fdb     bgs3
+back    fcb     1                   hidden screen: 0 = A, 1 = B
+shp     fcb     $FF,$FF,$FF,$FF     shadows of the panel values
+slev    equ     shp+1               ($FF: not shown yet)
+skil    equ     shp+2
+skey    equ     shp+3
+sfac    fcb     $FF,$FF,$FF,$FF
+spx     equ     sfac+1
+spy     equ     sfac+2
+sstp    equ     sfac+3
+jrep    fcb     0                   1 = replaying the journal
+jfill   fcb     0                   1 = journal FillRect (status bar)
+osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
+fuel    fcb     100                 torch: steps left
+wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe
+wcptr   fdb     wl3                 shading tables in use
+bgmid   fdb     bgh3
+osg2    fcb     $FF,$FF,$FF,$FF
+jptr    fdb     JBUF
+hp      fcb     MAXHP
+keys    fcb     0
+loglen  fcb     0,0,0,0,0,0,0       text length of each log line
+level   fcb     1
+kills   fcb     0
+regen   fcb     0
+tick    fdb     0
+seed    fdb     1
+
+* Work variables (rx..rc must stay in this order)
+rx      rmb     1
+ry      rmb     1
+rw      rmb     1
+rh      rmb     1
+rc      rmb     1
+rcount  rmb     1
+tcol    rmb     1
+trow    rmb     1
+fg      rmb     1
+bg      rmb     1
+ctab    rmb     4
+rowcnt  rmb     1
+wcount  rmb     1
+fpat    rmb     2
+li      rmb     1
+lsave   rmb     7
+hskip   rmb     1
+hdst    rmb     2
+ssave   rmb     2
+lpairs  rmb     1
+lrows   rmb     1
+lcnt    rmb     1
+ldst    rmb     2
+frem    rmb     1
+frow    rmb     2
+fentry  rmb     2
+fbase   rmb     2
+fstride rmb     1
+ntab    rmb     32
+cx      rmb     1
+cy      rmb     1
+tx      rmb     1
+ty      rmb     1
+dep     rmb     1
+iswall  rmb     1
+isright rmb     1
+c0      rmb     1
+c1      rmb     1
+wcol    rmb     1
+msg     rmb     2
+sedge   rmb     1
+ecur    rmb     1
+front   rmb     1
+sidel   rmb     4
+sider   rmb     4
+sbot    rmb     1
+swid    rmb     1
+vend    rmb     1
+hx      rmb     1
+hend    rmb     1
+rcnt    rmb     1
+rmod    rmb     1
+ncount  rmb     1
+gdir    rmb     1
+nbrs    rmb     4
+gcnt    rmb     1
+oval    rmb     1
+mtype   rmb     1
+dmg     rmb     1
+mcell   rmb     2
+ahead   rmb     5
+sprc    rmb     1
+vx      rmb     1
+vy      rmb     1
+isback  rmb     1
+tdir    rmb     1
+mdep    rmb     1
+oitem   rmb     1
+mtyp    rmb     1
+gx      rmb     1
+gy      rmb     1
+gw      rmb     1
+gh      rmb     1
+sfirst  rmb     1
+dq      rmb     1
+sg1     rmb     4                   hp, facing, fuel, weapon
+sg2     rmb     0                   akind, adist, amon, ahp
+akind   rmb     1
+adist   rmb     1
+amon    rmb     1
+ahp     rmb     1
+dh4     rmb     1
+found   rmb     1
+nlock   rmb     1
+ltmp    rmb     1
+fcell   rmb     1
+fdir    rmb     1
+fnb     rmb     1
+nx      rmb     1
+ny      rmb     1
+nobj    rmb     1
+sidelo  rmb     4
+sidero  rmb     4
+sdoor   rmb     1
+dlo     rmb     1
+dhi     rmb     1
+frontobj rmb    1
+fsave   rmb     4
+fcol    rmb     1
+cbot    rmb     1
+cwid    rmb     1
+cft     rmb     1
+cfh     rmb     1
+cdark   rmb     1
+mx      rmb     1               mx,my and mw,mh must stay in order
+my      rmb     1
+mw      rmb     1
+mh      rmb     1
+mt      rmb     1
+
+* 3D view (R3D)
+vf      rmb     1               base direction of the view
+vtbl    rmb     2               view table in use
+thptr   rmb     2               band heights in use
+wdx     rmb     4               world step per camera direction
+wdy     rmb     4
+cptr    rmb     2               cell record, face record
+fptr    rmb     2
+bwx     rmb     1               the cell being drawn, its status
+bwy     rmb     1
+bstat   rmb     1
+nface   rmb     1
+fkind   rmb     1               neighbour's status (the face kind)
+nwx     rmb     1
+nwy     rmb     1
+sx      rmb     1
+sy      rmb     1
+tx2     rmb     1
+ty2     rmb     1
+hcur    rmb     2               half height, 8.8
+ccol    rmb     1
+colh    rmb     1
+tmp1    rmb     1
+dtop    rmb     1
+dhgt    rmb     1
+asol    rmb     1
+bsol    rmb     1
+ccx     rmb     1
+gxw     rmb     2
+sx0     rmb     2
+rwd     rmb     2
+xlimw   rmb     2
+ylim    rmb     1
+tmpw    rmb     2
+tmp2    rmb     1
+mapscan rmb     1               1: the view only looks, for the map
+vframe  rmb     1               stamp of the latest view
+SEEN    rmb     256             map squares seen (the view's stamp)
+idleon  rmb     1               1 once a game is under way
+ievent  rmb     1               the world changed while waiting
+gkidle  rmb     1               GetKey last returned an idle event
+itick   rmb     1               ticks (1/60 s) while waiting
+actm    rmb     1               monster types acting this tick
+mcd     rmb     7               ticks to each type's next step
+mcel    rmb     1               the monster acting: its square,
+mdst    rmb     1               its distance from you, a neighbour
+mdir    rmb     1
+mnb     rmb     1
+fdist   rmb     1
+DIST    rmb     256             walking distance from you
+UNDER   rmb     256             what a monster is standing on
+aframe  rmb     1               idle animation frame of monsters
+monvis  rmb     1               a monster is in the view
+nmon    rmb     1               monsters near enough to act
+mmi     rmb     1
+mlist   rmb     16              their squares
+mx0     rmb     1
+my0     rmb     1
+mx1     rmb     1
+my1     rmb     1
+mdx     rmb     1
+mdy     rmb     1
+cside   rmb     1               corner line: 0 left pixel, 1 right
+cmask   rmb     1
+cval    rmb     1
+gptr    rmb     2               floor grid list in use
+lx0     rmb     1               dotted line: from (in this order)
+ly0     rmb     1
+lx1     rmb     1               to
+ly1     rmb     1
+lddx    rmb     1
+lddy    rmb     1
+lsy     rmb     1
+lerr    rmb     2
+dcnt    rmb     1
+lmaj    rmb     2
+lmin4   rmb     2
+cwu     rmb     1
+cwv     rmb     1
+lrow    rmb     2
+lmask   rmb     1
+dlcnt   rmb     1
+lpar    rmb     1
+rlen    rmb     1               run of columns waiting to be drawn:
+rs      rmb     1               first column, length,
+rtop    rmb     1               top row, height (in this order)
+rhgt    rmb     1
+rcolr   rmb     1               colour, lines (in this order)
+rmode   rmb     1
+qtop    rmb     1               the column to add, the same layout
+qhgt    rmb     1
+qcol    rmb     1
+qmode   rmb     1
+colhs   rmb     VIEWW           half height of each column of a face
+* (varend: first address after the program and its variables)
+varend
+* 8x8 font, ASCII $20-$5F, bit 7 = leftmost pixel. It loads as a
+* second block at $5C00 (free RAM between the map and the stack),
+* which leaves more room for code below the view buffer at $2800.
+        org     $5C00
+font
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   space
+        fcb     $10,$10,$10,$10,$10,$00,$10,$00   '!'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '"'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '#'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '%'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
+        fcb     $10,$10,$20,$00,$00,$00,$00,$00   '''
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '('
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ')'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '*'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '+'
+        fcb     $00,$00,$00,$00,$30,$10,$20,$00   ','
+        fcb     $00,$00,$00,$7C,$00,$00,$00,$00   '-'
+        fcb     $00,$00,$00,$00,$00,$30,$30,$00   '.'
+        fcb     $00,$04,$08,$10,$20,$40,$00,$00   '/'
+        fcb     $38,$44,$4C,$54,$64,$44,$38,$00   '0'
+        fcb     $10,$30,$10,$10,$10,$10,$38,$00   '1'
+        fcb     $38,$44,$04,$08,$10,$20,$7C,$00   '2'
+        fcb     $7C,$08,$10,$08,$04,$44,$38,$00   '3'
+        fcb     $08,$18,$28,$48,$7C,$08,$08,$00   '4'
+        fcb     $7C,$40,$78,$04,$04,$44,$38,$00   '5'
+        fcb     $18,$20,$40,$78,$44,$44,$38,$00   '6'
+        fcb     $7C,$04,$08,$10,$20,$20,$20,$00   '7'
+        fcb     $38,$44,$44,$38,$44,$44,$38,$00   '8'
+        fcb     $38,$44,$44,$3C,$04,$08,$30,$00   '9'
+        fcb     $00,$30,$30,$00,$30,$30,$00,$00   ':'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ';'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '<'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '='
+        fcb     $20,$10,$08,$04,$08,$10,$20,$00   '>'
+        fcb     $38,$44,$04,$08,$10,$00,$10,$00   '?'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '@'
+        fcb     $38,$44,$44,$7C,$44,$44,$44,$00   'A'
+        fcb     $78,$44,$44,$78,$44,$44,$78,$00   'B'
+        fcb     $38,$44,$40,$40,$40,$44,$38,$00   'C'
+        fcb     $78,$44,$44,$44,$44,$44,$78,$00   'D'
+        fcb     $7C,$40,$40,$78,$40,$40,$7C,$00   'E'
+        fcb     $7C,$40,$40,$78,$40,$40,$40,$00   'F'
+        fcb     $38,$44,$40,$5C,$44,$44,$3C,$00   'G'
+        fcb     $44,$44,$44,$7C,$44,$44,$44,$00   'H'
+        fcb     $38,$10,$10,$10,$10,$10,$38,$00   'I'
+        fcb     $1C,$08,$08,$08,$08,$48,$30,$00   'J'
+        fcb     $44,$48,$50,$60,$50,$48,$44,$00   'K'
+        fcb     $40,$40,$40,$40,$40,$40,$7C,$00   'L'
+        fcb     $44,$6C,$54,$54,$44,$44,$44,$00   'M'
+        fcb     $44,$44,$64,$54,$4C,$44,$44,$00   'N'
+        fcb     $38,$44,$44,$44,$44,$44,$38,$00   'O'
+        fcb     $78,$44,$44,$78,$40,$40,$40,$00   'P'
+        fcb     $38,$44,$44,$44,$54,$48,$34,$00   'Q'
+        fcb     $78,$44,$44,$78,$50,$48,$44,$00   'R'
+        fcb     $3C,$40,$40,$38,$04,$04,$78,$00   'S'
+        fcb     $7C,$10,$10,$10,$10,$10,$10,$00   'T'
+        fcb     $44,$44,$44,$44,$44,$44,$38,$00   'U'
+        fcb     $44,$44,$44,$44,$44,$28,$10,$00   'V'
+        fcb     $44,$44,$44,$54,$54,$54,$28,$00   'W'
+        fcb     $44,$44,$28,$10,$28,$44,$44,$00   'X'
+        fcb     $44,$44,$28,$10,$10,$10,$10,$00   'Y'
+        fcb     $7C,$04,$08,$10,$20,$40,$7C,$00   'Z'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '['
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
+        fcb     $00,$00,$00,$00,$00,$00,$7C,$00   '_'
+
+        end     start

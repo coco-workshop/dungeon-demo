@@ -1,0 +1,80 @@
+# DUNGEON — a first-person dungeon crawler demo for the Tandy Color Computer 3
+
+A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two hours of conversation with Claude AI.
+
+![Walking and turning](docs/images/turn45_preview.png)
+
+## What it is
+
+- **Graphics:** 320×225, 16 colours. The 3D view is at top left, the info panel at top right, the message log below them, and a graphical status bar along the bottom.
+- **Movement:** step by step through a procedurally generated maze. You stand in the middle of each square. Each step animates through a half-step frame, and each turn through a true 45° in-between frame.
+- **Light:** the torch lights 3 squares. As it burns down the light shrinks to 2, then 1, then none. Past the light everything is black, with dark-grey dotted outlines so you can still make out the walls.
+- **Monsters:** seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
+  - A monster wakes when you come within 4 walking steps.
+  - Once awake it follows you along the corridors and attacks when it is next to you.
+  - You lose it beyond 8 steps.
+- **Doors and keys:** some doors are locked, and their keys are always on the same level.
+- **Traps:** you may spot one as you go, or search for them with **S**.
+- **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
+- **Map:** a top-down map (**M**) with fog of war. Squares show only once you have seen them, and monsters only while they are in sight.
+- **Between key presses:** the world keeps going. The torch flickers, monsters in view stir, and nearby monsters close in.
+
+![Monsters](docs/images/monsters_preview.png)
+![Torch light](docs/images/light_preview.png)
+![Map with fog of war](docs/images/fog_preview.png)
+
+## Running it
+
+The game needs a **CoCo 3 with 512K**: the two 320×225 screens sit in the upper memory banks.
+
+| File | Use |
+|---|---|
+| [release/DUNGEON.ccc](release/DUNGEON.ccc) | ROM pack image (16K). In VCC, load it as a program pack; it starts by itself. |
+| [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON":EXEC`. |
+| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary. |
+
+In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -ram 512 -tv-input rgb`).
+
+### Keys
+
+| Key | Action |
+|---|---|
+| ↑ / ↓ | walk forward / step back (walking into a monster attacks it) |
+| ← / → | turn left / right |
+| M | map on/off |
+| S | search for traps |
+
+## How it works
+
+- **Memory:**
+  - The program sits at `$0E00`, and its font loads as a second block at `$5C00`.
+  - The two screens are 5 MMU pages each (`$30-$34` and `$28-$2C`). They are mapped at `$6000-$FDFF` and flipped at vertical blank.
+  - A small text journal replays log text and status-bar changes onto the other screen.
+- **3D view:**
+  - [tools/gen3d.py](tools/gen3d.py) precomputes, for each of three viewpoints (standing, mid-step and the 45° turn), the cells around the eye far to near. For each cell it stores the screen columns of every face the eye can see: wall heights in 8.8 fixed point, door columns and corner flags.
+  - At run time the 6809 only looks up the map, adds, compares and shifts. Walls are drawn column by column, with matching columns merged into rectangles.
+  - Painter's order on a grid comes from sorting cells by Manhattan distance from the eye.
+- **Monsters:** each type has its own pace. When a type's turn comes, a breadth-first flood fill measures the walking distance from you to every square within 9 steps, and each awake monster steps to a neighbouring square nearer to you.
+- **ROM pack:** [src/cart.asm](src/cart.asm) unpacks the program with LZSS ([tools/lzss.py](tools/lzss.py)), so the 13K program fits in about 11K of the 16K pack.
+
+## Building
+
+Python 3 (with Pillow for the preview tools) is all you need. The assembler is included.
+
+```
+python3 tools/build.py          # regenerate view tables, assemble, write release/
+python3 tools/autopilot.py 200  # play 200 key presses in the emulator, checking levels
+python3 tools/capturn.py        # render a walk-and-turn sequence to docs/images
+```
+
+| Tool | What it does |
+|---|---|
+| [tools/asm6809.py](tools/asm6809.py) | a small two-pass 6809 assembler (the subset this game uses) |
+| [tools/emu.py](tools/emu.py) | a minimal 6809 emulator with GIME MMU, used for testing |
+| [tools/gen3d.py](tools/gen3d.py) | view tables, spliced into [src/dungeon.asm](src/dungeon.asm) |
+| [tools/mkimages.py](tools/mkimages.py) | assembles and writes the `.BIN`, packed `.ccc` and `.dsk` |
+| [tools/cmpcycles.py](tools/cmpcycles.py) | rough cycle count per key press |
+
+## Licence
+
+GPL-3.0-or-later; see [LICENSE](LICENSE).
