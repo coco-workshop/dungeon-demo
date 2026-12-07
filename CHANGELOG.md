@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.3] - 2026-12-07
+
+### Changed
+- **Map fog from the map itself:** the fog no longer comes from the 3D drawing. [tools/gen3d.py](tools/gen3d.py) makes `vistab`: for each square in the view cone up to 3 ahead, the lines of sight to it (from the view's camera, a square behind you, through your square) and the squares each crosses. A square goes on the map when it is lit (floor nearer than the light's edge; walls up to it, at the edge only facing a lit square) and one of its lines crosses only open squares. The eight squares round you are always seen. On 60 test views it marks the same squares as 0.14.2's column check, except a few seen only through the touching corners of two walls.
+- Cheaper: about 5K cycles per key press instead of about 29K, and the map screen no longer runs the 3D view's look-only pass.
+
 ## [0.14.2] - 2026-12-07
 
 ### Fixed

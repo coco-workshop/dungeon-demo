@@ -358,6 +358,48 @@ if __name__ == '__main__':
     ft = int(round(CY + G / (zc + 0.5 + Z0))); fn = int(round(CY + G / (max(0.0, zc - 0.5) + Z0)))
     dat.append('sclose  fcb     %d,%d,%d,%d,%d   centre, bottom, width, floor top, height' %
                (48, min(127, int(round(CY + H)) - 1), int(round(wid)), ft, fn - ft))
+    # map fog: the squares that can be in view from a square, facing
+    # ahead (u ahead, v right), with the lines of sight to them: each
+    # line the squares it crosses, all of which must be open
+    src.append('* vistab: u, v, number of lines, then each line: its length and')
+    src.append('* the (u,v) squares it crosses; $80 ends')
+    src.append('vistab')
+    for u in range(0, 4):
+        for v in range(-2, 3):
+            if u == 0 and abs(v) != 1:
+                continue
+            if u == 0:                       # beside you: in view if lit
+                src.append('        fcb     0,%d,1,0' % (v & 255))
+                continue
+            pts = []
+            for du in (-0.45, 0.0, 0.45):
+                for dv in (-0.45, 0.0, 0.45):
+                    z, x = u + du, v + dv
+                    if z > 0 and abs(x) <= (z + 1) / 2:
+                        pts.append((z, x))
+            if not pts:
+                continue
+            paths = set()
+            for z, x in pts:
+                # the view's camera is a square behind you, its near
+                # plane at you: lines start there (z = 0) and aim from
+                # the camera
+                cells = []
+                for k in range(0, 400):
+                    t = k / 400
+                    zz = z * t
+                    xx = x * (zz + 1) / (z + 1)
+                    c = (int(math.floor(zz + 0.5)), int(math.floor(xx + 0.5)))
+                    if c != (0, 0) and c != (u, v) and c not in cells:
+                        cells.append(c)
+                paths.add(tuple(cells))
+            paths = sorted(paths, key=len)
+            # a line that contains another adds nothing
+            keep = [p for p in paths if not any(set(q) < set(p) for q in paths if q != p)]
+            src.append('        fcb     %d,%d,%d' % (u, v & 255, len(keep)))
+            for p in keep:
+                src.append('        fcb     %d%s' % (len(p), ''.join(',%d,%d' % (a, b & 255) for a, b in p)))
+    src.append('        fcb     $80')
     src.append('wltab   fdb     wl0,wl1,wl2,wl3')
     src.append('bgstab  fdb     bgs0,bgs1,bgs2,bgs3')
     src.append('bghtab  fdb     bgh0,bgh1,bgh2,bgh3')

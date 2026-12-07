@@ -2481,6 +2481,7 @@ DrawView
         ldd     #thstand
         std     thptr
         jsr     R3D
+        jsr     VisMark         what you see goes on the map
 * the attack indicator: a small rough arrow at the middle of the edge
 * of the view the last attack came from, pointing at it; red for a
 * hit, yellow for a miss. Strips 2, 6 and 10 pixels across (1, 3 and 5
@@ -2560,7 +2561,8 @@ SetShade
         cmpa    #50
         bls     ss_1
         incb
-ss_1    lslb
+ss_1    stb     light           (squares lit, for the map's fog)
+        lslb
         ldx     #wltab
         ldx     b,x
         ldy     #bgstab
@@ -2611,44 +2613,21 @@ R3D     lda     #DATAPG         the view data page at $E000
         bsr     R3Db
         jmp     MapBack         (and the screen back)
 R3Db    jsr     KeyPeek
-        ldx     #colmax         nothing in front in any column yet
-        ldd     #$00FF
-r3_cc   sta     ,x+             (colmax: tallest solid face so far;
-        stb     VIEWW-1,x       colown: its record, $FF none)
-        cmpx    #colmax+VIEWW
-        blo     r3_cc
-        clr     nrec
         clr     monvis          (set when a monster is drawn)
         inc     vframe          a new view: its own stamp (never 0)
         bne     r3_v
         inc     vframe
-r3_v    lda     posx            you see your own square
-        ldb     posy
-        jsr     Seen
-        ldb     #7              and the walls and doors all round you
-r3_nb   pshs    b               (diagonals too) go on the map, light
-        ldx     #nb8x           or not
-        lda     b,x
-        adda    posx
-        ldx     #nb8y
-        ldb     b,x
-        addb    posy
-        pshs    d
-        jsr     CStat
-        tsta
-        puls    d
-        beq     r3_nb1
-        jsr     Seen
-r3_nb1  puls    b
-        decb
-        bpl     r3_nb
+r3_v
         tst     mapscan         looking only (map up): nothing drawn
         bne     r3_ns
         jsr     ToBuffer
         ldu     bgptr           ceiling and floor bands
         jsr     DrawRects
 r3_ns
-        clrb                    the world step for each camera
+        bsr     SetWd
+        bra     r3_wd
+* SetWd: the world step for each camera direction (vf)
+SetWd   clrb
 r3_d    tfr     b,a             direction (ahead, right, back, left)
         adda    vf
         anda    #3
@@ -2666,7 +2645,8 @@ r3_d    tfr     b,a             direction (ahead, right, back, left)
         incb
         cmpb    #4
         blo     r3_d
-        tst     mapscan
+        rts
+r3_wd   tst     mapscan
         bne     r3_ng
         jsr     DrawGrid        dotted square edges on the floor
 r3_ng
@@ -2675,7 +2655,6 @@ r3_cell jsr     KeyPeek         (a tap during drawing)
         lda     ,u
         cmpa    #$7F
         bne     r3_c1
-        jsr     SeenPost        what is really in view goes on the map
         jmp     DrawFoe
 r3_c1   stu     cptr
         lda     ,u              world x = vx + u*ahead + v*right
@@ -2812,8 +2791,17 @@ StatDir ldx     #wdx
 * written straight to the screen.
 ********************************************************************
 FastFace
-        ldu     #colhs          (FaceCols has the column heights)
-        ldb     3,x
+        lda     2,x             the heights of all its columns
+        sta     ccol
+        ldu     #colhs
+ff_h    jsr     ColH
+        ldb     ccol
+        sta     b,u
+        incb
+        stb     ccol
+        ldx     fptr
+        cmpb    3,x
+        blo     ff_h
         lda     2,x             all of its columns
         sta     ffxs
         decb
@@ -2889,122 +2877,106 @@ ff_lp   ldx     #colhs          each column: its slivers
         jmp     fc_s2
 
 ********************************************************************
-* FaceCols: a solid face (not a doorway): its column heights into
-* colhs; where it is the tallest (nearest) face so far, it is in
-* front: colmax = its height, colown = its record (lit faces only:
-* the two squares on either side of it, for the map), else $FF.
+* VisMark: the map's fog. Your square and the eight round you are
+* always seen; ahead, each square of vistab (made by gen3d.py) within
+* the light that has a clear line of sight: every square on one of
+* its lines is open (floor or an open doorway). Walls block the view.
 ********************************************************************
-FaceCols
-        lda     fkind
+VisMark lda     posx            you see your own square
+        ldb     posy
+        jsr     Seen
+        ldb     #7              and the walls and doors all round you
+r3_nb   pshs    b               (diagonals too) go on the map, light
+        ldx     #nb8x           or not
+        lda     b,x
+        adda    posx
+        ldx     #nb8y
+        ldb     b,x
+        addb    posy
+        pshs    d
+        jsr     CStat
+        tsta
+        puls    d
+        beq     r3_nb1
+        jsr     Seen
+r3_nb1  puls    b
+        decb
+        bpl     r3_nb
+* then the squares ahead that are in line of sight and lit:
+        ldd     #vistab         line of sight and in the light
+        std     vmp
+vm_lp   ldu     vmp
+        lda     ,u
+        cmpa    #$80
+        lbeq    vm_x
+        cmpa    light           beyond the light: skip
+        bhi     vm_sk
+        ldb     1,u             the square itself
+        jsr     CellW
+        std     vmsq
+        jsr     CStat
         cmpa    #4
-        beq     fcs_x
-        ldb     #$FF            a record for a lit face
-        tst     wcol
-        beq     fcs_0
-        ldb     nrec
-        cmpb    #48
-        bhs     fcs_f
-        lda     #4
-        mul
-        ldx     #seenq
-        abx
-        lda     bwx
-        sta     ,x+
-        lda     bwy
-        sta     ,x+
-        lda     nwx
-        sta     ,x+
-        lda     nwy
-        sta     ,x
-        ldb     nrec
-        inc     nrec
-        bra     fcs_0
-fcs_f   ldb     #$FF
-fcs_0   stb     fcrec
-        ldx     fptr
-        ldd     4,x
-        std     hcur
-        lda     2,x
-        sta     ccol
-fcs_lp  jsr     ColH            (X = fptr after)
-        ldb     ccol
-        ldu     #colhs
-        sta     b,u
-        ldu     #colmax
-        cmpa    b,u
-        blo     fcs_n
-        sta     b,u
-        lda     fcrec
-        ldu     #colown
-        sta     b,u
-fcs_n   incb
-        stb     ccol
-        cmpb    3,x
-        blo     fcs_lp
-fcs_x   rts
-
-********************************************************************
-* SeenPost: after the view, mark for the map only what is really in
-* view: the faces in front in some column, and the bits of lit floor
-* (the grid's probe dots) below the walls in front of them.
-********************************************************************
-SeenPost
-        ldx     #colown
-        lda     #$FF
-        sta     fcrec
-sp2_lp  lda     ,x+             each column's front face (runs of the
-        cmpa    fcrec           same one once)
-        beq     sp2_n
-        sta     fcrec
-        cmpa    #$FF
-        beq     sp2_n
-        pshs    x
-        ldb     #4
-        mul
-        ldx     #seenq
-        abx
-        lda     ,x
-        ldb     1,x
-        jsr     Seen
-        lda     2,x
-        ldb     3,x
-        jsr     Seen
-        puls    x
-sp2_n   cmpx    #colown+VIEWW
-        blo     sp2_lp
-        ldu     gptr            the floor: each lit grid bit whose
-sp2_g   lda     ,u              probe dots are not behind a wall
-        cmpa    #$FF
-        beq     sp2_x
-        ldx     wcptr
-        tst     a,x
-        beq     sp2_gn
-        ldx     #colmax
-        ldb     6,u
-        lda     7,u
-        suba    #64
-        cmpa    b,x
-        bhs     sp2_vis
-        ldb     8,u
-        lda     9,u
-        suba    #64
-        cmpa    b,x
-        blo     sp2_gn
-sp2_vis lda     1,u             both its squares are in view
-        ldb     2,u
+        beq     vm_op
+        tsta
+        beq     vm_op
+        ldu     vmp             a wall or door: as far as the light;
+        lda     ,u              at its edge, only facing a lit square
+        cmpa    light           (one nearer, open)
+        blo     vm_ln
+        deca
+        ldb     1,u
         jsr     CellW
-        jsr     Seen
-        lda     3,u
-        ldb     4,u
+        jsr     CStat
+        cmpa    #4
+        beq     vm_ln
+        tsta
+        beq     vm_ln
+        bra     vm_sk
+vm_op   ldu     vmp             open floor: only nearer than the edge
+        lda     ,u              of the light
+        cmpa    light
+        bhs     vm_sk
+vm_ln   ldu     vmp             try each line of sight
+        lda     2,u
+        sta     vmn
+        leau    3,u
+vm_l1   lda     ,u+             its length
+        sta     vmc
+        beq     vm_see
+vm_l2   lda     ,u              each square it crosses must be open
+        ldb     1,u
+        pshs    u
         jsr     CellW
+        jsr     CStat
+        puls    u
+        leau    2,u
+        cmpa    #4
+        beq     vm_l3
+        tsta
+        bne     vm_bl
+vm_l3   dec     vmc
+        bne     vm_l2
+vm_see  ldd     vmsq            a clear line: it is seen
         jsr     Seen
-sp2_gn  lda     5,u             next
-        ldb     #4
-        mul
-        addd    #10
-        leau    d,u
-        bra     sp2_g
-sp2_x   rts
+        bra     vm_sk
+vm_bl   dec     vmc             blocked: skip the rest of this line
+        beq     vm_bn
+        leau    2,u
+        bra     vm_bl
+vm_bn   dec     vmn             and try the next
+        bne     vm_l1
+vm_sk   ldu     vmp             next square: skip its lines
+        lda     2,u
+        sta     vmn
+        leau    3,u
+vm_s1   lda     ,u+
+        lsla
+        leau    a,u
+        dec     vmn
+        bne     vm_s1
+        stu     vmp
+        lbra    vm_lp
+vm_x    rts
 
 ********************************************************************
 * DoFace: face record fptr of cell bwx,bwy
@@ -3042,8 +3014,6 @@ df_go   ldx     fptr
         ldy     wcptr
         lda     a,y
         sta     wcol
-        jsr     FaceCols        what it hides, and its column heights
-        ldx     fptr
 df_dk   tst     mapscan         looking only: done
         beq     df_dw
         rts
@@ -3876,9 +3846,18 @@ mn_x    rts
 Redraw  tst     mapmode
         bne     rd_map
         jmp     DrawView
-rd_map  inc     mapscan         the map: first look around (without
-        jsr     DrawView        drawing) so what you pass is seen
-        clr     mapscan
+rd_map  inc     vframe          the map: first look around, so what
+        bne     rd_m1           you pass is seen
+        inc     vframe
+rd_m1   jsr     SetShade
+        lda     posx
+        sta     vx
+        lda     posy
+        sta     vy
+        lda     facing
+        sta     vf
+        jsr     SetWd
+        jsr     VisMark
         jmp     DrawMap
 
 ********************************************************************
@@ -5501,6 +5480,51 @@ bgh3
         fcb     0,48,96,32,$00
         fcb     0,80,96,48,$55
         fcb     $FF
+* vistab: u, v, number of lines, then each line: its length and
+* the (u,v) squares it crosses; $80 ends
+vistab
+        fcb     0,255,1,0
+        fcb     0,1,1,0
+        fcb     1,255,2
+        fcb     1,0,255
+        fcb     1,1,0
+        fcb     1,0,1
+        fcb     0
+        fcb     1,1,2
+        fcb     1,0,1
+        fcb     1,1,0
+        fcb     2,254,1
+        fcb     3,0,255,1,255,2,255
+        fcb     2,255,3
+        fcb     2,0,255,1,255
+        fcb     2,1,0,1,255
+        fcb     2,1,0,2,0
+        fcb     2,0,1
+        fcb     1,1,0
+        fcb     2,1,2
+        fcb     1,1,1
+        fcb     2,1,0,2,0
+        fcb     2,2,1
+        fcb     3,0,1,1,1,2,1
+        fcb     3,254,2
+        fcb     4,0,255,1,255,2,255,2,254
+        fcb     4,0,255,1,255,2,255,3,255
+        fcb     3,255,4
+        fcb     3,1,0,2,0,2,255
+        fcb     3,1,0,2,0,3,0
+        fcb     3,1,0,1,255,2,255
+        fcb     3,0,255,1,255,2,255
+        fcb     3,0,1
+        fcb     2,1,0,2,0
+        fcb     3,1,4
+        fcb     3,0,1,1,1,2,1
+        fcb     3,1,0,1,1,2,1
+        fcb     3,1,0,2,0,3,0
+        fcb     3,1,0,2,0,2,1
+        fcb     3,2,2
+        fcb     4,0,1,1,1,2,1,3,1
+        fcb     4,0,1,1,1,2,1,2,2
+        fcb     $80
 wltab   fdb     wl0,wl1,wl2,wl3
 bgstab  fdb     bgs0,bgs1,bgs2,bgs3
 bghtab  fdb     bgh0,bgh1,bgh2,bgh3
@@ -5961,11 +5985,11 @@ rmy     rmb     1
 rmw     rmb     1
 rmh     rmb     1
 hidx    rmb     1               the hidden room's top left
-colmax  rmb     VIEWW           tallest solid face in each column
-colown  rmb     VIEWW           its record in seenq ($FF none)
-seenq   rmb     48*4            lit faces: the squares either side
-nrec    rmb     1
-fcrec   rmb     1
+light   rmb     1               squares the torch lights (0-3)
+vmp     rmb     2               VisMark: entry, lines left, squares
+vmn     rmb     1
+vmc     rmb     1
+vmsq    rmb     2               the square looked at (x,y)
 hidy    rmb     1
 nx      rmb     1
 ny      rmb     1
