@@ -21,11 +21,12 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
+- **Secret doors:** each level has 2 + level/3 of them, in walls between two corridors. They look like wall. Walking into one, "THIS WALL SOUNDS HOLLOW..."; searching (**S**) beside it finds it 3 times in 4, and it becomes an ordinary door.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
 - **Title screen:** DUNGEON in block letters, a doorway between two torches, and "PRESS ANY KEY".
 - **Between levels:** a screen shows the new level number, your kills and hit points, and waits for a key. It appears when you enter the dungeon and each time you go down the stairs.
 - **Goal:** the dungeon is 10 levels deep, and the stairs on level 10 lead out to daylight, which wins the game. You have one life: if your hit points reach 0, the game is over and starts again from level 1. Both endings have their own screen.
-- **Map:** a top-down map (**M**) with fog of war. Squares show only once you have seen them, and monsters only while they are in sight.
+- **Map:** a top-down map (**M**) with fog of war: dark grey walls, light grey open squares. Squares show only once you have seen them, and monsters only while they are in sight. The walls and doors right beside you always go on the map, even in the dark.
 - **Keys while drawing:** a key tapped while a move is still being drawn is remembered and acted on next, so quick taps aren't lost.
 - **Between key presses:** the world keeps going. The torch flickers, monsters in view stir, and nearby monsters close in.
 
@@ -57,7 +58,7 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 | ← / → | turn left / right |
 | Space | attack the monster you face: the one on that side of your square, or else one in the square ahead |
 | M | map on/off |
-| S | search for traps |
+| S | search for traps and secret doors |
 
 ## How it works
 

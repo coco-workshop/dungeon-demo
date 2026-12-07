@@ -58,6 +58,8 @@ O_KEY   equ     6               key lying on the floor
 O_OPEN  equ     7               open door (stays a doorway)
 O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
+O_SECRT equ     10              secret door: on a rock square, which
+*                               looks and acts as wall until found
 O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 
         org     $0E00
@@ -332,7 +334,15 @@ k_plain ldx     msg
 k_ok    lda     #10             white message
         bra     k_log
 
-k_bump  ldx     #m_bump
+k_bump  lda     tx              a secret door sounds hollow
+        ldb     ty
+        jsr     GetObj
+        cmpa    #O_SECRT
+        bne     k_bmp1
+        ldx     #m_hollow
+        lda     #11
+        bra     k_log
+k_bmp1  ldx     #m_bump
         lda     #13             red message
 
 k_log   jsr     LogLine
@@ -423,6 +433,7 @@ k_w1    lda     #11
 * --- S: search the four squares around you ------------------------
 k_search
         clr     found
+        clr     fsec
         clr     gdir
 ks_lp   lda     gdir
         ldx     #dirx
@@ -435,6 +446,8 @@ ks_lp   lda     gdir
         stb     ty
         lda     tx
         jsr     GetObj          (B = ty)
+        cmpa    #O_SECRT
+        beq     ks_sec
         cmpa    #O_TRAP
         bne     ks_nx
         lda     #4              3 in 4 chance to find each one
@@ -451,13 +464,29 @@ ks_nx   inc     gdir
         lda     gdir
         cmpa    #4
         blo     ks_lp
-        ldx     #m_nothing
+        tst     fsec            a secret door beats a trap to report
+        beq     ks_nos
+        ldx     #m_secret
+        lda     #11
+        jmp     k_log
+ks_nos  ldx     #m_nothing
         lda     #10
         tst     found
         lbeq    k_log
         ldx     #m_found
         lda     #11
         jmp     k_log
+ks_sec  lda     #4              3 in 4: a secret door! it becomes a
+        jsr     RandN           closed door in an open square
+        tsta
+        beq     ks_nx
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+        lda     #O_DOOR
+        sta     OBJ-MAP,x
+        inc     fsec
+        bra     ks_nx
 
 ********************************************************************
 * Spot: each hidden trap in the corridor ahead (up to 3 squares,
@@ -1187,6 +1216,34 @@ gn_lp   lda     #13
         jsr     SetFloor
 gn_lnx  dec     gcnt
         bne     gn_lp
+
+        lda     level           secret doors: 2 + level/3 walls
+        ldb     #85             between two cells ((A*85)>>8 = A/3)
+        mul
+        adda    #2
+        sta     gcnt
+gs_lp   lda     #13
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #13
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx              x+y odd: a wall between two cells
+        bita    #1
+        beq     gs_lp
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        tst     ,x              still rock, not already secret
+        beq     gs_lp
+        lda     OBJ-MAP,x
+        bne     gs_lp
+        lda     #O_SECRT
+        sta     OBJ-MAP,x
+        dec     gcnt
+        bne     gs_lp
 
         lda     #4              stairs: a cell in the far quarter
         jsr     RandN
@@ -2375,6 +2432,23 @@ R3Db    jsr     KeyPeek
 r3_v    lda     posx            you see your own square
         ldb     posy
         jsr     Seen
+        ldb     #3              and the walls and doors right beside
+r3_nb   pshs    b               you go on the map, light or not
+        ldx     #dirx
+        lda     b,x
+        adda    posx
+        ldx     #diry
+        ldb     b,x
+        addb    posy
+        pshs    d
+        jsr     CStat
+        tsta
+        puls    d
+        beq     r3_nb1
+        jsr     Seen
+r3_nb1  puls    b
+        decb
+        bpl     r3_nb
         tst     mapscan         looking only (map up): nothing drawn
         bne     r3_ns
         jsr     ToBuffer
@@ -3470,14 +3544,14 @@ dm_col  lda     cx              never seen: fog (black)
         lda     cx
         ldb     cy
         jsr     GetCell
-        ldb     #$44            wall
+        ldb     #$55            wall: dark grey
         tsta
         bne     dm_w0
         lda     cx              floor: show stairs, known traps and
         ldb     cy              monsters (hidden traps stay hidden)
         jsr     GetObj
         jsr     MapVis
-        ldb     #$11
+        ldb     #$44            open: light grey
         cmpa    #O_STAIR
         bne     dm_1
         ldb     #$CC
@@ -3500,7 +3574,7 @@ dm_w0   stb     rc
         lda     mt              open door: floor inside the frame
         cmpa    #O_OPEN
         bne     dm_k
-        lda     #$11
+        lda     #$44
         sta     rc
         inc     rx
         inc     ry
@@ -5101,6 +5175,10 @@ m_spot  fcc     "YOU SPOT A TRAP AHEAD!"
         fcb     0
 m_found fcc     "YOUR SEARCH REVEALS A TRAP!"
         fcb     0
+m_secret fcc    "YOU FIND A SECRET DOOR!"
+        fcb     0
+m_hollow fcc    "THIS WALL SOUNDS HOLLOW..."
+        fcb     0
 m_nothing fcc   "YOU SEARCH BUT FIND NOTHING."
         fcb     0
 m_dead  fcc     "YOU HAVE DIED."
@@ -5304,6 +5382,7 @@ tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
+fsec    rmb     1               search found a secret door
 kheld   rmb     1               the last key is still down
 tsoff   rmb     2               title: letter offset
 tscol   rmb     1               title: letter colour

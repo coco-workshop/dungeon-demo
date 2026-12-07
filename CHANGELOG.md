@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.11.0] - 2026-12-06
+
+### Added
+- **Secret doors:** 2 + level/3 per level, in walls between two corridors. They look and act like wall. Bumping one: "THIS WALL SOUNDS HOLLOW...". Searching with S beside it finds it 3 times in 4 ("YOU FIND A SECRET DOOR!"), and it becomes an ordinary door.
+
+### Changed
+- **Map colours:** walls dark grey, open squares light grey (were light grey and dark blue).
+- **Map in the dark:** the walls and doors right beside you always go on the map, even with no light.
+
 ## [0.10.0] - 2026-12-06
 
 ### Added

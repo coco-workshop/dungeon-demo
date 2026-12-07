@@ -13,7 +13,7 @@ def run(keys,setup):
     c.keyfn=keyfn
     # redraw once
     C.call(c,S['Redraw']); frames.append(('start',C.grab(c))); c.pc=S['main']; c.s=0x6000
-    lab={1:'fwd',2:'back',3:'left',4:'right',7:'attack'}
+    lab={1:'fwd',2:'back',3:'left',4:'right',5:'map',6:'search',7:'attack'}
     while True:
         if c.pc==S['Present'] and st['cur']: frames.append((st['cur'],C.grab(c)))
         c.step()
