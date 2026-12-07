@@ -2128,6 +2128,7 @@ fc_cor  ldx     fptr
 cn_l1   clr     cside
         ldx     fptr
         lda     2,x
+        tfr     a,b
         jsr     CLine
 cn_r    ldx     fptr            right end: only an outside corner
         lda     ,x              (an inside corner gets its line from
@@ -2141,11 +2142,13 @@ cn_r    ldx     fptr            right end: only an outside corner
         lda     asol
         ora     bsol
         bne     cn_x
-        lda     #1
-        sta     cside
-        ldx     fptr
-        lda     3,x
-        deca
+        clr     cside           (the line goes on the first pixel past
+        ldx     fptr            the face, the same pixel a wall starting
+        lda     3,x             there would use: never two side by
+        cmpa    #VIEWW          side)
+        bhs     cn_x
+        tfr     a,b
+        decb
         jmp     CLine
 cn_x    rts
 
@@ -2307,33 +2310,13 @@ co_1    stb     bsol
 co_2    stb     asol
         rts
 
-* CLine: corner line in column A, one pixel wide: the left pixel of
-* the byte at a face's left end, the right one at its right end
-* (cside 0/1). Black, or dashed dark grey in the dark.
-CLine   sta     rx
+* CLine: corner line in column A, one pixel wide, as tall as column
+* B of the face: the left pixel of the byte at a face's left end, and
+* of the byte just past its right end (cside 0). Black, or dashed dark grey in the dark.
+CLine   sta     rx              B = the column whose height it takes
         ldx     #colhs
-        lda     a,x
+        lda     b,x
         sta     colh
-        ldd     #64*STRIDE      the pixel beside it, half way down: if
-        addd    fbase           black, another wall's line is already
-        tfr     d,x             there (or it is dark): no second line
-        ldb     rx
-        abx
-        tst     cside
-        bne     cl_ck1
-        tstb
-        beq     cl_go
-        lda     -1,x
-        bita    #$0F
-        beq     cl_x
-        bra     cl_go
-cl_x    rts
-cl_ck1  cmpb    #VIEWW-1
-        bhs     cl_go
-        lda     1,x
-        bita    #$F0
-        beq     cl_x
-cl_go
         ldb     #64
         subb    colh
         stb     ry

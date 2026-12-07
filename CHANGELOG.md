@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.3.1] - 2026-12-06
+
+### Fixed
+- **Missing corner lines:** some inside corners had no line, such as the left corner of a dead end.
+  - A wall's line at its right end now goes on the first pixel past the wall: the same pixel the next wall's line would use.
+  - So where two walls meet there is always exactly one line, and the pixel check that had wrongly skipped lines against dark backgrounds is gone.
+
 ## [0.3.0] - 2026-12-06
 
 ### Changed
