@@ -1719,9 +1719,11 @@ DrawView
         ldd     #thstand
         std     thptr
         jsr     R3D
-* the attack indicator: a small rough arrow (strips 2, 4 and 8
-* pixels long) at the middle of the edge of the view the last attack
-* came from, pointing at it; red for a hit, yellow for a miss
+* the attack indicator: a small rough arrow at the middle of the edge
+* of the view the last attack came from, pointing at it; red for a
+* hit, yellow for a miss. Strips 2, 6 and 10 pixels across (1, 3 and 5
+* bytes: odd byte counts keep it symmetric), or 2, 4 and 8 rows tall
+* on the sides.
         tst     hittime
         beq     dv_x
         lda     hitcol
@@ -1746,9 +1748,9 @@ dv_lp   pshs    b,x
         bne     dv_lp
 dv_x    rts
 *                x,y,w,h: tip, middle, base
-hitarr  fcb     47,1,1,2,47,3,2,2,46,5,4,2                  front (top)
+hitarr  fcb     47,1,1,2,46,3,3,2,45,5,5,2                  front (top)
         fcb     VIEWW-2,63,1,2,VIEWW-3,62,1,4,VIEWW-4,60,1,8  right
-        fcb     47,VIEWH-3,1,2,47,VIEWH-5,2,2,46,VIEWH-7,4,2  behind
+        fcb     47,VIEWH-3,1,2,46,VIEWH-5,3,2,45,VIEWH-7,5,2  behind
         fcb     1,63,1,2,2,62,1,4,3,60,1,8                  left
 
 ********************************************************************

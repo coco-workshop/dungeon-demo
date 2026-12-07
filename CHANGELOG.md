@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.5.3] - 2026-12-06
+
+### Fixed
+- **Lopsided arrows:** the top and bottom arrows were off-centre. Their strips are now 1, 3 and 5 bytes wide (2, 6 and 10 pixels), so all four arrows are symmetric.
+
 ## [0.5.2] - 2026-12-06
 
 ### Changed
