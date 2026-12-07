@@ -2169,9 +2169,9 @@ hd2_x   rts
 *               rat snake slime goblin skeleton orc troll
 wchance fcb     4,2,1,4,0,2,1
 
-* Eject: you step away; each monster in your square goes back to
-* the square on its side (or, if that is taken, the square you are
-* leaving) and chases you from there
+* Eject: you step away; a monster in your square stays in the square
+* you are leaving (a second one goes to the square on its side) and
+* chases you from there
 Eject   jsr     PosIdx
         std     ejp
         clr     ejs
@@ -2179,13 +2179,14 @@ ej_lp   ldx     #foeo
         ldb     ejs
         lda     b,x
         beq     ej_nx
-        ldy     #nboff          its side's square
+        ldd     ejp             it stays in the square you leave
+        bsr     EjFree          (else, if another took it, the square
+        beq     ej_put          on its side)
+        ldy     #nboff
+        ldb     ejs
         lslb
         ldd     b,y
         addd    ejp
-        bsr     EjFree
-        beq     ej_put
-        ldd     ejp             else the one you leave
         bsr     EjFree
         bne     ej_nx           (nowhere: it stays, rare)
 ej_put  lda     OBJ-MAP,x       (X = the map cell) keep what is there

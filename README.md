@@ -16,7 +16,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - Once awake it follows you along the corridors. When it reaches you it comes into your square ("THE GOBLIN IS UPON YOU!") on the side it came from, and attacks from its next turn on.
   - Your square has room for one monster on each side. You see a monster in the middle of the part of your square in view, and can fight it with the space bar, only while facing its side.
   - Monsters only attack from inside your square.
-  - Each occupied side blocks that way, but you can back off through any free side. The monsters stay behind in the squares around, and chase you again.
+  - Each occupied side blocks that way, but you can back off through any free side. The monsters stay behind in the square you left (a second one in the square on its side), and chase you again.
   - Each attack flashes a small arrow at the middle of that edge of the view, pointing at the attacker: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss. Attacks from several sides show together.
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.

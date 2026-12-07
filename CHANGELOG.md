@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.6] - 2026-12-07
+
+### Fixed
+- **Stepping back from a monster looked like two steps.** When you left your square, a monster in it was put on the square beyond its side, a square further away. It now stays in the square you leave, one square from you; only if that is taken (two monsters in your square) does the next go to the square on its side.
+
 ## [0.14.5] - 2026-12-07
 
 ### Changed
