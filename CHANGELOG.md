@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.4.0] - 2026-12-06
+
+### Changed
+- **Monsters come into your square:** a monster that reaches you now moves into your square ("THE <MONSTER> IS UPON YOU!") before it fights. This replaces stopping at the edge of it.
+  - It is drawn right in front of you whichever way you face, even if it came from behind.
+  - It attacks from its next turn on.
+- **Blocking:** while a monster shares your square, stepping back is blocked ("... BLOCKS YOUR WAY!") and walking forward attacks it. You can turn, but you can only leave by killing it.
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed

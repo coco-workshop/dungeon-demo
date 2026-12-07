@@ -54,8 +54,7 @@ O_KEY   equ     6               key lying on the floor
 O_OPEN  equ     7               open door (stays a doorway)
 O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
-O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake,
-*                               +$40 closed in on you
+O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 
         org     $0E00
 
@@ -213,6 +212,30 @@ k_back  ldx     #m_back
         anda    #3
 
 k_move  stx     msg
+        pshs    a               a monster in your square: forward
+        lda     posx            fights it, back is blocked
+        ldb     posy
+        jsr     GetObj
+        cmpa    #O_MON
+        blo     km_ok
+        leas    1,s
+        ldb     posx
+        stb     tx
+        ldb     posy
+        stb     ty
+        tst     isback
+        lbeq    k_fight
+        anda    #7              "THE <MONSTER> BLOCKS YOUR WAY!"
+        sta     mtype
+        lda     #13
+        jsr     LogStart
+        ldx     #m_the
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_block
+        jsr     LogPut
+        jmp     k_fin
+km_ok   puls    a
         ldx     #dirx           target = pos + direction
         ldb     a,x
         addb    posx
@@ -1247,17 +1270,33 @@ mm_awk  lda     mdst            awake: lost beyond 8 steps
         sta     OBJ-MAP,x
         lbra    mm_nx
 mm_go   lda     mdst
+        beq     mm_att          in your square: it attacks
         cmpa    #1
-        beq     mm_cl
-        lda     OBJ-MAP,x       not next to you (any more)
-        anda    #$BF
-        sta     OBJ-MAP,x
-        bra     mm_step
-mm_cl   lda     OBJ-MAP,x       next to you: first it closes in to
-        bita    #$40            the edge of your square, then it
-        bne     mm_att          attacks
-        ora     #$40
-        sta     OBJ-MAP,x
+        bne     mm_step
+        lda     posy            next to you: it comes into your square
+        lsla                    (if no other monster is there yet)
+        lsla
+        lsla
+        lsla
+        adda    posx
+        sta     mnb
+        tfr     a,b
+        ldx     #MAP
+        abx
+        lda     OBJ-MAP,x
+        cmpa    #O_MON
+        lbhs    mm_nx
+        jsr     MoveMon
+        lda     OBJ-MAP,x       "THE <MONSTER> IS UPON YOU!"
+        anda    #7
+        sta     mtype
+        lda     #13
+        jsr     LogStart
+        ldx     #m_the
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_upon
+        jsr     LogPut
         inc     ievent
         lbra    mm_nx
 mm_att  lda     OBJ-MAP,x       it attacks
@@ -1765,7 +1804,7 @@ r3_ng
 r3_cell lda     ,u
         cmpa    #$7F
         bne     r3_c1
-        rts
+        jmp     DrawFoe
 r3_c1   stu     cptr
         lda     ,u              world x = vx + u*ahead + v*right
         ldb     wdx
@@ -2549,6 +2588,34 @@ dly_2   puls    d
 dly_1   std     lerr
         bra     dly_lp
 
+* DrawFoe: a monster sharing your square stands right in front of
+* you (half a square away), whichever way you face
+DrawFoe tst     mapscan
+        bne     dfo_x
+        lda     posx
+        ldb     posy
+        jsr     GetObj
+        cmpa    #O_MON
+        blo     dfo_x
+        sta     oitem
+        ldx     #sclose
+        lda     ,x
+        sta     ccx
+        ldd     1,x
+        std     cbot
+        ldd     3,x
+        std     cft
+        clr     cdark           (your own square is lit while the
+        ldx     wcptr           torch burns)
+        tst     ,x
+        bne     dfo_1
+        inc     cdark
+dfo_1   inc     monvis
+        lda     oitem
+        anda    #7
+        jmp     DrawMon
+dfo_x   rts
+
 ********************************************************************
 * DoSprite: what stands in cell bwx,bwy (record cptr): stairs, key,
 * known trap, torch, weapon or a monster. In the dark only the
@@ -2614,23 +2681,6 @@ qsp_mon lda     oitem
         cmpa    #O_MON
         blo     qsp_x
         inc     monvis
-        bita    #$40            closed in on you, straight ahead while
-        beq     qsp_m2          you stand: at the edge of your square
-        ldd     vtbl
-        cmpd    #vstand
-        bne     qsp_m2
-        ldu     cptr
-        ldd     ,u
-        cmpd    #$0100
-        bne     qsp_m2
-        ldx     #sclose
-        lda     ,x
-        sta     ccx
-        ldd     1,x
-        std     cbot
-        ldd     3,x
-        std     cft
-qsp_m2  lda     oitem
         anda    #7
         jmp     DrawMon
 qsp_x    rts
@@ -4593,6 +4643,10 @@ m_youhit fcc    "YOU HIT THE "
 m_the   fcc     "THE "
         fcb     0
 m_dies  fcc     " DIES."
+        fcb     0
+m_upon  fcc     " IS UPON YOU!"
+        fcb     0
+m_block fcc     " BLOCKS YOUR WAY!"
         fcb     0
 m_hits  fcc     " HITS YOU FOR "
         fcb     0
