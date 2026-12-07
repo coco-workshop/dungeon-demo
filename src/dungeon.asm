@@ -54,7 +54,8 @@ O_KEY   equ     6               key lying on the floor
 O_OPEN  equ     7               open door (stays a doorway)
 O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
-O_MON   equ     $10             monster, $10 + type (0-6)
+O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake,
+*                               +$40 closed in on you
 
         org     $0E00
 
@@ -1242,13 +1243,24 @@ mm_awk  lda     mdst            awake: lost beyond 8 steps
         cmpa    #8
         bls     mm_go
         lda     OBJ-MAP,x
-        anda    #$7F
+        anda    #$3F
         sta     OBJ-MAP,x
         lbra    mm_nx
 mm_go   lda     mdst
         cmpa    #1
-        bne     mm_step
-        lda     OBJ-MAP,x       next to you: it attacks
+        beq     mm_cl
+        lda     OBJ-MAP,x       not next to you (any more)
+        anda    #$BF
+        sta     OBJ-MAP,x
+        bra     mm_step
+mm_cl   lda     OBJ-MAP,x       next to you: first it closes in to
+        bita    #$40            the edge of your square, then it
+        bne     mm_att          attacks
+        ora     #$40
+        sta     OBJ-MAP,x
+        inc     ievent
+        lbra    mm_nx
+mm_att  lda     OBJ-MAP,x       it attacks
         anda    #7
         sta     mtype
         jsr     MonAttack
@@ -2619,6 +2631,23 @@ qsp_mon lda     oitem
         cmpa    #O_MON
         blo     qsp_x
         inc     monvis
+        bita    #$40            closed in on you, straight ahead while
+        beq     qsp_m2          you stand: at the edge of your square
+        ldd     vtbl
+        cmpd    #vstand
+        bne     qsp_m2
+        ldu     cptr
+        ldd     ,u
+        cmpd    #$0100
+        bne     qsp_m2
+        ldx     #sclose
+        lda     ,x
+        sta     ccx
+        ldd     1,x
+        std     cbot
+        ldd     3,x
+        std     cft
+qsp_m2  lda     oitem
         anda    #7
         jmp     DrawMon
 qsp_x    rts
@@ -4352,6 +4381,7 @@ gdiag
         fcb     9,84,39,81,2,2,1,3,1
         fcb     153,81,183,84,2,1,2,1,3
         fcb     $FF
+sclose  fcb     48,106,64,96,32   centre, bottom, width, floor top, height
 wltab   fdb     wl0,wl1,wl2,wl3
 bgstab  fdb     bgs0,bgs1,bgs2,bgs3
 bghtab  fdb     bgh0,bgh1,bgh2,bgh3

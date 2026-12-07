@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.3.0] - 2026-12-06
+
+### Changed
+- **Closing in:** a monster that reaches you no longer attacks from the next square.
+  - It first steps up to the edge of your square, so it stands half a square away and fills the view when it is straight ahead.
+  - From its next turn on, it attacks.
+  - If you step away, it has to close in again.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

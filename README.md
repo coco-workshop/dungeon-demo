@@ -12,7 +12,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Monsters:** seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
   - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
   - A monster wakes when you come within 4 walking steps, or when it comes into your view.
-  - Once awake it follows you along the corridors and attacks when it is next to you.
+  - Once awake it follows you along the corridors. When it reaches you it first steps up to the edge of your square, filling the view, and then attacks.
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
@@ -23,6 +23,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 ![Monsters](docs/images/monsters_preview.png)
 ![Torch light](docs/images/light_preview.png)
 ![Map with fog of war](docs/images/fog_preview.png)
+![A goblin closing in](docs/images/closing_in.png)
 
 ## Running it
 
