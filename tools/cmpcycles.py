@@ -19,6 +19,8 @@ def measure(asmfile,ccc,nkeys=120):
     while n<nkeys:
         if counting and not(S['GetKey']<=c.pc<S['gk_hit']+3): cyc+=cost(c.rd,c.pc)
         c.step()
+        if c.pc==S.get('ak_lp') and st['k'] is None: st['k']=1
+        if c.pc==S.get('ak_got'): st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
             if st['wait']>0: st['wait']-=1; continue
             W=c.peek(S['MAP'],256); O=c.peek(S['OBJ'],256)

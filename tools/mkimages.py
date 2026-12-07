@@ -9,25 +9,29 @@ for a in addrs[1:]:
     pv=a
 segs.append((st,pv))
 blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
-assert len(blocks)==2, segs
+assert len(blocks)==3, segs
+# the view data is assembled for $E000 (where it is mapped while the
+# view is drawn) but loads at $6000: physical page $3B on a CoCo 3
+assert blocks[2][0]==0xE000 and len(blocks[2][1])<=0x1E00, ('view data', hex(blocks[2][0]), len(blocks[2][1]))
+blocks[2]=(0x6000,blocks[2][1])
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)+bytes([0xFF,0,0,exe>>8,exe&255])
-(lo,game),(lo2,game2)=blocks
+(lo,game),(lo2,game2),(lo3,game3)=blocks
 assert S['varend']<=S['JBUF'], 'program + variables run into the journal: end $%04X'%S['varend']
 print('program + variables end $%04X (journal at $%04X)'%(S['varend'],S['JBUF']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
 open(OUT+'DUNGEON.BIN','wb').write(binf)
 import lzss
-z1=lzss.compress_opt(game); z2=lzss.compress_opt(game2)
-assert lzss.decompress(z1)[0]==game and lzss.decompress(z2)[0]==game2
-csrc="LOADADR equ $%04X\nLOADLEN equ %d\nLOADADR2 equ $%04X\nLOADLEN2 equ %d\nEXECADR equ $%04X\n"%(lo,len(game),lo2,len(game2),exe)+open(SRC+'cart.asm').read()
+z1=lzss.compress_opt(game); z2=lzss.compress_opt(game2); z3=lzss.compress_opt(game3)
+assert lzss.decompress(z1)[0]==game and lzss.decompress(z2)[0]==game2 and lzss.decompress(z3)[0]==game3
+csrc="LOADADR equ $%04X\nLOADADR2 equ $%04X\nLOADADR3 equ $%04X\nEXECADR equ $%04X\n"%(lo,lo2,lo3,exe)+open(SRC+'cart.asm').read()
 cm,CS,_=assemble(csrc)
 loader=bytes(cm[a] for a in range(0xC000,max(cm)+1)); assert 0xC000+len(loader)==CS['payload']
-rom=loader+z1+z2
-print('packed: program %d -> %d, font %d -> %d'%(len(game),len(z1),len(game2),len(z2)))
+rom=loader+z1+z2+z3
+print('packed: program %d -> %d, font %d -> %d, view data %d -> %d'%(len(game),len(z1),len(game2),len(z2),len(game3),len(z3)))
 size=8192 if len(rom)<=8192 else 16384      # 16K pack if it outgrows 8K
 assert len(rom)<=16128, len(rom)            # cart window $C000-$FEFF
 rom=rom+b'\xFF'*(size-len(rom))
-print('cart image',len(rom),'bytes; used',len(loader)+len(z1)+len(z2),'of 16128')
+print('cart image',len(rom),'bytes; used',len(loader)+len(z1)+len(z2)+len(z3),'of 16128')
 open(OUT+'DUNGEON.ccc','wb').write(rom)
 # RS-DOS disk: 35 tracks x 18 sectors x 256
 dsk=bytearray(b'\xFF'*35*18*256)

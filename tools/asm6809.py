@@ -47,6 +47,11 @@ def ev(e,S,strict):
     return int(eval(x.replace('/','//')))
 def assemble(src):
     L=parse(src); S={}
+    seen={}
+    for n,label,op,opd in L:              # a label defined twice is an error
+        if label:
+            if label in seen: raise SystemExit('line %s: label %s already defined at line %s'%(n,label,seen[label]))
+            seen[label]=n
     for pas in (0,1):
         strict=pas==1; pc=0; mem={}; start=None; exe=None
         for n,label,op,opd in L:

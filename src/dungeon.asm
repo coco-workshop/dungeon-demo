@@ -25,14 +25,17 @@
 * Plain 6809 code, so it also runs unchanged on a 6309.
 * Uses 512K: two 320x225 screens, A at physical $60000 (pages
 * $30-$34) and B at $50000 ($28-$2C), flipped at vertical blank; $38-$3A hold the
-* program, text journal at $3800, turn buffer at $4000, map at
-* $5800, font at $5C00 and the stack below $6000.
+* program and its variables up to $5300, text journal $5300-$56FF,
+* monster homes $5700, map $5800, objects $5900, hit points $5A00,
+* flood queue $5B00, font $5C00 and the stack below $6000.
 ********************************************************************
 
 SCREEN  equ     $6000           logical address of the screen
-JBUF    equ     $5000           text journal (see Present); the
+JBUF    equ     $5300           text journal (see Present); the
 *                               program and its variables end below
-JEND    equ     $5700           journal limit
+JEND    equ     $5700           journal limit (1K; a busy frame uses
+*                               about 650 bytes)
+HOME    equ     $5700           each monster's home square (256)
 DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
@@ -134,11 +137,7 @@ ini_lp  jsr     MapBack
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
-        lda     #12
-        ldx     #m_hello2
-        jsr     LogLine
-        jsr     Present
-        jsr     GetKey          how long this takes seeds the dice
+        jsr     TitleScreen     how long this takes seeds the dice
         ldd     tick
         orb     #1              (the generator needs a non-zero seed)
         std     seed
@@ -169,6 +168,8 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_fin2          (a monster moved or struck): redraw
         cmpa    #6              6 S
         lbeq    k_search
+        cmpa    #7              7 space: attack
+        lbeq    k_attack
         cmpa    #5
         beq     k_map
         cmpa    #1
@@ -223,15 +224,11 @@ k_move  stx     msg
         ldx     #foeo
         tst     b,x
         beq     km_ok0
-        stb     fside           facing it: forward fights it; else it
-        cmpb    facing          blocks the way
-        bne     km_blk
-        tst     isback
-        lbeq    k_fslot
+        stb     fside           it blocks the way (space bar fights)
 km_blk  lda     b,x             "THE <MONSTER> BLOCKS YOUR WAY!"
         anda    #7
         sta     mtype
-        lda     #13
+km_bk2  lda     #13
         jsr     LogStart
         ldx     #m_the
         jsr     LogPut
@@ -261,8 +258,11 @@ km_ok   puls    a
         cmpa    #O_LOCK
         lbeq    k_lock          locked: unlock it if we have a key
         cmpa    #O_MON
-        lbhs    k_fight         monster: attack it instead
-        tst     mapmode         animate the step: a frame from half
+        blo     km_go
+        anda    #7              monster: it blocks the way
+        sta     mtype
+        bra     km_bk2
+km_go   tst     mapmode         animate the step: a frame from half
         bne     k_nomid         way, seen from the rear cell of the
         lda     posx            two (old cell walking forward, new
         ldb     posy            cell stepping back)
@@ -505,6 +505,36 @@ sp_nx   lda     dep
 sp_x    rts
 
 * --- fight the monster at tx,ty -----------------------------------
+* --- space bar: attack the monster you face: the one on that side
+* of your square, else one in the square ahead ---------------------
+k_attack
+        ldb     facing
+        ldx     #foeo
+        tst     b,x
+        beq     ka_ahd
+        stb     fside
+        jmp     k_fslot
+ka_ahd  lda     facing
+        ldx     #dirx
+        ldb     a,x
+        addb    posx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    posy
+        stb     ty
+        lda     tx
+        jsr     GetCell
+        tsta
+        bne     ka_none
+        lda     tx
+        ldb     ty
+        jsr     GetObj
+        cmpa    #O_MON
+        bhs     k_fight
+ka_none ldx     #m_swing        nothing there
+        lda     #11
+        jmp     k_log
 k_fight anda    #7
         sta     mtype
         ldx     #wdmg           damage by weapon: dagger 2-6,
@@ -703,10 +733,119 @@ ls_lv   jsr     PrintAt
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
-        jsr     GetKey
+        jsr     AnyKey
         lda     #1
         sta     idleon
         rts
+
+********************************************************************
+* TitleScreen: the start screen. DUNGEON in big block letters (with
+* a shadow), a lit doorway between two torches, and a key to begin.
+* How long you take to press it seeds the dice.
+********************************************************************
+TitleScreen
+        jsr     ToBuffer
+        clr     rx              a black view
+        clr     ry
+        lda     #VIEWW
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        ldd     #$0102          the shadow, one byte right, 2 rows down
+        ldx     #$5500
+        bsr     ts_let
+        ldd     #0              then the letters, tan
+        ldx     #$EE00
+        bsr     ts_let
+        ldu     #tsdoor         the doorway and torches
+        jsr     DrawRects
+        jsr     PrintAt
+        fcb     1,98,4,0
+        fcc     "TANDY COLOR COMPUTER 3"
+        fcb     0
+        jsr     PrintAt
+        fcb     5,113,10,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jsr     Present
+        jmp     AnyKey
+* draw the letter list at offset A (bytes), B (rows) in colour X high
+ts_let  std     tsoff
+        tfr     x,d
+        sta     tscol
+        ldu     #shtitle
+ts_lp   lda     ,u
+        cmpa    #$FF
+        beq     ts_rts
+        adda    tsoff
+        sta     rx
+        lda     1,u
+        adda    tsoff+1
+        sta     ry
+        ldd     2,u
+        sta     rw
+        stb     rh
+        lda     tscol
+        sta     rc
+        pshs    u
+        jsr     FillRect
+        puls    u
+        leau    4,u
+        bra     ts_lp
+ts_rts  rts
+
+tsdoor  fcb     28,48,40,46,$44     a stone wall
+        fcb     28,48,40,1,$55      its top edge
+        fcb     40,56,16,38,$EE     the door
+        fcb     40,56,16,1,$00
+        fcb     52,74,1,4,$00       knob
+        fcb     47,56,1,38,$33      planks
+        fcb     30,70,2,10,$EE      torch handles
+        fcb     64,70,2,10,$EE
+        fcb     29,62,4,8,$DD       flames
+        fcb     63,62,4,8,$DD
+        fcb     30,64,2,5,$BB
+        fcb     64,64,2,5,$BB
+        fcb     $FF
+shtitle
+        fcb     7,10,8,4
+        fcb     7,14,2,20
+        fcb     15,14,2,20
+        fcb     7,34,8,4
+        fcb     19,10,2,24
+        fcb     27,10,2,24
+        fcb     21,34,6,4
+        fcb     31,10,2,4
+        fcb     39,10,2,12
+        fcb     31,14,4,4
+        fcb     31,18,2,20
+        fcb     35,18,2,4
+        fcb     37,22,4,4
+        fcb     39,26,2,12
+        fcb     45,10,8,4
+        fcb     43,14,2,20
+        fcb     47,22,6,4
+        fcb     51,26,2,8
+        fcb     45,34,8,4
+        fcb     55,10,10,4
+        fcb     55,14,2,8
+        fcb     55,22,8,4
+        fcb     55,26,2,8
+        fcb     55,34,10,4
+        fcb     69,10,6,4
+        fcb     67,14,2,20
+        fcb     75,14,2,20
+        fcb     69,34,6,4
+        fcb     79,10,2,4
+        fcb     87,10,2,12
+        fcb     79,14,4,4
+        fcb     79,18,2,20
+        fcb     83,18,2,4
+        fcb     85,22,4,4
+        fcb     87,26,2,12
+        fcb     $FF
 
 ********************************************************************
 * EndScreen: A = 0 you died, 1 you got out (won). The view shows
@@ -782,7 +921,7 @@ es_com  stx     esshp
         fcc     "PRESS A KEY TO PLAY"
         fcb     0
         jsr     Present
-        jmp     GetKey
+        jmp     AnyKey
 
 shskull fcb     48,0,208,144,$AA    a skull
         fcb     80,144,176,208,$AA
@@ -1309,7 +1448,11 @@ rf_lp   lda     #13
 * test ($FF00) for each key: the arrows are row 3, columns 3-6;
 * M is row 1, column 5.
 ********************************************************************
-GetKey  tst     gkidle          back after an idle event: no key to
+GetKey  lda     klatch          a key pressed while the last move was
+        beq     gk_0            being drawn: act on it now
+        clr     klatch
+        rts
+gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for
         clr     gkidle
         bra     gk_scan
@@ -1346,7 +1489,37 @@ gk_nxt  lda     ,x+
         incb
         bra     gk_nxt
 gk_hit  tfr     b,a
+        sta     kheld           (this key is down: don't latch it)
         rts
+
+* KeyPeek: a quick look at the keyboard while a move is drawn. A key
+* pressed after the last one was let go is latched for GetKey, so a
+* quick tap during drawing isn't lost. Keeps all registers.
+KeyPeek pshs    d,x
+        clr     $FF02           any key down?
+        lda     $FF00
+        ora     #$80
+        inca
+        bne     kp_dn
+        clr     kheld           none: the last key has been let go
+        puls    d,x,pc
+kp_dn   tst     kheld           still the key that started this move
+        bne     kp_x
+        tst     klatch          (one is enough)
+        bne     kp_x
+        ldx     #keytab
+        ldb     #1
+kp_nxt  lda     ,x+
+        beq     kp_x
+        sta     $FF02
+        lda     $FF00
+        bita    ,x+
+        beq     kp_hit
+        incb
+        bra     kp_nxt
+kp_hit  stb     klatch
+        stb     kheld
+kp_x    puls    d,x,pc
 
 keytab  fcb     $F7,$08         UP
         fcb     $EF,$08         DOWN
@@ -1354,7 +1527,31 @@ keytab  fcb     $F7,$08         UP
         fcb     $BF,$08         RIGHT
         fcb     $DF,$02         M
         fcb     $F7,$04         S (row 2, column 3)
+        fcb     $7F,$08         SPACE (row 3, column 7)
         fcb     0
+
+* AnyKey: wait for every key to be let go, then for any key at all
+* (the title, level and end screens). Counts "tick" as it waits.
+AnyKey  clr     $FF02           drive every column low
+        lda     $FF00
+        ora     #$80
+        inca
+        bne     AnyKey
+        ldx     #2000
+ak_dly  leax    -1,x
+        bne     ak_dly
+ak_lp   ldd     tick
+        addd    #1
+        std     tick
+        clr     $FF02
+        lda     $FF00
+        ora     #$80
+        inca
+        beq     ak_lp
+        lda     #1              this key is down: not a move
+        sta     kheld
+        clr     klatch
+ak_got  rts
 
 ********************************************************************
 * Idle: called every 1/60 s while waiting for a key (once the game
@@ -2166,7 +2363,12 @@ ta_x    rts
 * R3D: draw the view from origin cell vx,vy, base direction vf, with
 * table vtbl, band heights thptr, bands bgptr, wall colours wcptr.
 ********************************************************************
-R3D     clr     monvis          (set when a monster is drawn)
+R3D     lda     #DATAPG         the view data page at $E000
+        sta     $FFA7
+        bsr     R3Db
+        jmp     MapBack         (and the screen back)
+R3Db    jsr     KeyPeek
+        clr     monvis          (set when a monster is drawn)
         inc     vframe          a new view: its own stamp (never 0)
         bne     r3_v
         inc     vframe
@@ -2202,7 +2404,8 @@ r3_d    tfr     b,a             direction (ahead, right, back, left)
         jsr     DrawGrid        dotted square edges on the floor
 r3_ng
         ldu     vtbl
-r3_cell lda     ,u
+r3_cell jsr     KeyPeek         (a tap during drawing)
+        lda     ,u
         cmpa    #$7F
         bne     r3_c1
         jmp     DrawFoe
@@ -2829,165 +3032,69 @@ se_x    rts
 
 ********************************************************************
 * DrawGrid: the edges of the squares on the floor, and mirrored on
-* the ceiling, as dotted black lines: list gptr of x0,y0,x1,y1 (in
-* pixels, x0 <= x1) and the band it lies in; only the lit parts.
+* the ceiling, as dotted black lines, from list gptr: per segment the
+* band it lies in, the two squares it lies between (cells ahead and
+* right), the number of dots and their screen offsets (precomputed by
+* gen3d.py); only lit parts between squares with open floor.
 ********************************************************************
-DrawGrid
+DrawGrid jsr     KeyPeek
         ldu     gptr
 dg_lp   lda     ,u
         cmpa    #$FF
         beq     dg_x
-        ldb     4,u             lit?
+        ldb     ,u              lit?
         ldx     wcptr
         tst     b,x
         beq     dg_nx
-        lda     5,u             and on open floor (either square)?
-        ldb     6,u
+        lda     1,u             and on open floor (either square)?
+        ldb     2,u
         jsr     CellW
         jsr     CStat
         tsta
         beq     dg_go
         cmpa    #4
         beq     dg_go
-        lda     7,u
-        ldb     8,u
+        lda     3,u
+        ldb     4,u
         jsr     CellW
         jsr     CStat
         tsta
         beq     dg_go
         cmpa    #4
         bne     dg_nx
-dg_go
-        ldd     ,u              floor
-        std     lx0
-        ldd     2,u
-        std     lx1
-        jsr     DLine
-        ldd     ,u              ceiling: rows mirrored
-        std     lx0
-        ldd     2,u
-        std     lx1
-        lda     #127
-        suba    ly0
-        sta     ly0
-        lda     #127
-        suba    ly1
-        sta     ly1
-        jsr     DLine
-dg_nx   leau    9,u
+dg_go   lda     5,u             the dots: floor and ceiling
+        sta     dlcnt
+        leau    6,u
+dg_dl   ldd     ,u++
+        bsr     DDot
+        ldd     ,u++
+        bsr     DDot
+        dec     dlcnt
+        bne     dg_dl
+        bra     dg_lp
+dg_nx   lda     5,u             skip its dots
+        ldb     #4
+        mul
+        addd    #6
+        leau    d,u
         bra     dg_lp
 dg_x    rts
 
-* DLine: dotted line lx0,ly0 - lx1,ly1 (pixels, lx0 <= lx1): every
-* 4th pixel black. Walks a screen pointer (Bresenham).
-DLine   lda     lx1
-        suba    lx0
-        sta     lddx
-        ldd     #STRIDE
-        std     lrow
-        lda     ly1
-        suba    ly0
-        bcc     dl_1
-        nega
-        ldx     #-STRIDE
-        stx     lrow
-dl_1    sta     lddy
-        lda     ly0             X = the first pixel's byte, lmask
-        ldb     #STRIDE         clears that pixel
-        mul
+* DDot: D = screen offset of a dot (bit 15: the right pixel): black
+DDot    bmi     dd_r
         addd    fbase
         tfr     d,x
-        ldb     lx0
-        lsrb
-        abx
-        lda     #$0F
-        bcc     dl_2
-        lda     #$F0
-dl_2    sta     lmask
-        clr     lmaj            lmaj = the long side, lmin4 = 4 times
-        clr     lmin4           the short one (16 bits)
-        lda     lddy
-        cmpa    lddx
-        bhi     dl_y
-        ldb     lddx            x-major: a dot every 4 pixels, which
-        stb     lmaj+1          is 2 bytes on
-        lda     lddy
-        ldb     #4
-        mul
-        std     lmin4
-        lda     lddx
-        lsra
-        lsra
-        inca
-        sta     dlcnt            dots
-        ldb     lddx
-        lsrb
-        clra
-        std     lerr
-dlx_lp  lda     ,x
-        anda    lmask
+        lda     ,x
+        anda    #$0F
         sta     ,x
-        dec     dlcnt
-        beq     dl_x
-        ldd     lerr            4 pixels on: a row up or down each time
-        subd    lmin4           the error runs out
-dlx_r   tsta
-        bpl     dlx_1
-        addd    lmaj
-        pshs    d
-        ldd     lrow
-        leax    d,x
-        puls    d
-        bra     dlx_r
-dlx_1   std     lerr
-        leax    2,x
-        bra     dlx_lp
-dl_x    rts
-
-dl_y    ldb     lddy            y-major: a dot every 4 rows
-        stb     lmaj+1
-        lda     lddx
-        ldb     #4
-        mul
-        std     lmin4
-        lda     lddy
-        lsra
-        lsra
-        inca
-        sta     dlcnt
-        ldd     lrow            4 rows a step
-        lslb
-        rola
-        lslb
-        rola
-        std     lrow
-        ldb     lddy
-        lsrb
-        clra
-        std     lerr
-dly_lp  lda     ,x
-        anda    lmask
+        rts
+dd_r    anda    #$7F
+        addd    fbase
+        tfr     d,x
+        lda     ,x
+        anda    #$F0
         sta     ,x
-        dec     dlcnt
-        beq     dl_x
-        ldd     lrow
-        leax    d,x
-        ldd     lerr
-        subd    lmin4
-dly_r   tsta
-        bpl     dly_1
-        addd    lmaj            one pixel right: the other half of
-        pshs    d               the byte, or the next byte
-        ldb     lmask
-        eorb    #$FF
-        stb     lmask
-        cmpb    #$0F
-        bne     dly_2
-        leax    1,x
-dly_2   puls    d
-        bra     dly_r
-dly_1   std     lerr
-        bra     dly_lp
+        rts
 
 * DrawFoe: your square has room for a monster on each side (foeo,
 * by map direction): the one on the side you face stands just in
@@ -3495,7 +3602,8 @@ notch   fcb     2,0             N: top middle  (x bytes, y rows)
 * fg, bg), every log scroll ($FF + the 7 line lengths before it)
 * and every status bar rectangle ($FE + x,y,w,h,colour).
 ********************************************************************
-Present jsr     WaitVBL
+Present jsr     KeyPeek         (a key pressed while drawing)
+        jsr     WaitVBL
         lda     #$C0            show the back screen: A at $60000,
         tst     back            B at $50000
         beq     pr_1
@@ -4189,7 +4297,7 @@ ls_c    rts
 * Each half is redrawn only when its values change; its rectangles
 * and characters are journaled so both screens get them.
 ********************************************************************
-DrawStatus
+DrawStatus jsr     KeyPeek
         inc     jfill
         lda     hp              --- top half: health, direction,
         sta     sg1             torch (left hand), weapon (right)
@@ -4401,13 +4509,13 @@ st_x    clr     jfill
 * over and return Z clear if any changed
 SigChg  clr     mt
         ldb     #4
-sc_lp   lda     ,x+
+sc_lq   lda     ,x+
         cmpa    ,u
         beq     sc_1
         inc     mt
 sc_1    sta     ,u+
         decb
-        bne     sc_lp
+        bne     sc_lq
         tst     mt
         rts
 
@@ -4493,15 +4601,19 @@ DrawStatic
         fcc     "ADVENTURER"
         fcb     0
         jsr     PrintAt
-        fcb     25,96,12,8
+        fcb     25,88,12,8
         fcc     "UP/DN  WALK"
         fcb     0
         jsr     PrintAt
-        fcb     25,106,12,8
+        fcb     25,98,12,8
         fcc     "LT/RT  TURN"
         fcb     0
         jsr     PrintAt
-        fcb     25,116,12,8
+        fcb     25,108,12,8
+        fcc     "SPACE  FIGHT"
+        fcb     0
+        jsr     PrintAt
+        fcb     25,118,12,8
         fcc     "M MAP S SEARCH"
         fcb     0
         ldu     #labels         labels for the values DrawInfo shows
@@ -4525,7 +4637,7 @@ ds_x    rts
 * infotab: value, shadow, column, row, colour, kind
 *   kind 0 = two digits, 1 = one digit, 2 = facing name
 ********************************************************************
-DrawInfo
+DrawInfo jsr     KeyPeek
         ldu     #infotab
 di_lp   ldx     ,u
         beq     di_x
@@ -4635,86 +4747,6 @@ rects   fcb     0,0,160,225,$00     clear the screen
 
 * --- view3d begin (generated by tools/gen3d.py) ---
 * generated by tools/gen3d.py -- do not edit
-vstand
-        fcb     4,253,0,246,76,19,76,2,4
-        fcb     4,3,0,106,76,19,76,2,4
-        fcb     4,254,1,10,76,19,76,2,4,43,66,0,4,12,171,255,188,0,2,0,255
-        fcb     4,2,1,86,76,19,76,2,4,21,72,92,96,11,222,0,68,94,96,255,255
-        fcb     3,254,1,0,79,24,78,4,3,56,55,0,16,14,57,0,0,0,11,5,1
-        fcb     3,2,1,96,79,24,78,4,3,52,55,80,96,14,57,0,0,85,96,91,86
-        fcb     4,255,1,29,76,19,76,2,4,63,66,16,22,14,0,255,142,18,21,19,18
-        fcb     4,1,1,67,76,19,76,2,4,61,72,74,80,11,199,0,114,75,78,255,255
-        fcb     2,254,1,240,84,32,82,8,2,8,39,0,7,18,73,0,0,7,7,255,255
-        fcb     2,2,1,112,84,32,82,8,2,4,39,89,96,18,73,0,0,96,96,255,255
-        fcb     3,255,2,24,79,24,78,4,3,60,55,16,37,14,57,0,0,21,32,27,22,63,50,7,16,18,0,255,142,10,14,12,10
-        fcb     3,1,2,72,79,24,78,4,3,60,55,59,80,14,57,0,0,64,75,69,65,61,56,80,89,14,114,0,114,82,86,84,255
-        fcb     4,0,2,48,76,19,76,2,4,61,72,57,59,12,171,1,85,57,58,255,255,63,66,37,39,14,0,254,171,38,39,38,38
-        fcb     2,255,2,16,84,32,82,8,2,60,39,7,34,18,73,0,0,14,27,21,15,43,34,0,7,21,28,255,142,0,4,255,255
-        fcb     2,1,2,80,84,32,82,8,2,60,39,62,89,18,73,0,0,69,82,75,70,21,40,89,96,18,114,0,114,92,96,255,255
-        fcb     3,0,3,48,79,24,78,4,3,60,55,37,59,14,57,0,0,43,53,48,44,61,56,59,62,15,85,1,85,59,61,60,255,63,50,34,37,18,0,254,171,35,37,36,35
-        fcb     1,255,1,0,95,48,90,17,1,56,23,0,29,25,154,0,0,0,19,10,2
-        fcb     1,1,1,96,95,48,90,17,1,52,23,67,96,25,154,0,0,77,96,86,79
-        fcb     2,0,3,48,84,32,82,8,2,60,39,34,62,18,73,0,0,41,55,48,43,61,40,62,67,19,85,1,85,63,65,64,255,63,34,29,34,24,171,254,171,31,33,32,31
-        fcb     0,255,1,128,0,0,0,0,0,8,7,0,16,42,171,0,0,16,16,255,255
-        fcb     0,1,1,128,0,0,0,0,0,4,7,80,96,42,171,0,0,96,96,255,255
-        fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
-        fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
-        fcb     $7F
-vhalf
-        fcb     5,253,0,252,75,17,75,2,4
-        fcb     5,3,0,100,75,17,75,2,4
-        fcb     4,253,0,240,77,21,77,3,3
-        fcb     4,3,0,112,77,21,77,3,3
-        fcb     5,254,1,13,75,17,75,2,4,63,66,0,8,12,171,255,188,2,6,4,3
-        fcb     5,2,1,83,75,17,75,2,4,61,72,88,96,10,205,0,68,90,94,92,93
-        fcb     4,254,1,5,77,21,77,3,3,60,55,0,19,12,205,0,0,5,14,10,6
-        fcb     4,2,1,91,77,21,77,3,3,60,55,77,96,12,205,0,0,82,91,86,83
-        fcb     5,255,1,31,75,17,75,2,4,63,66,19,24,12,171,255,142,21,23,22,21
-        fcb     5,1,1,65,75,17,75,2,4,61,72,72,77,10,228,0,114,73,75,74,255
-        fcb     3,254,1,249,81,27,80,5,2,40,39,0,12,16,0,0,0,0,6,255,255
-        fcb     3,2,1,103,81,27,80,5,2,20,39,84,96,16,0,0,0,90,96,255,91
-        fcb     4,255,2,27,77,21,77,3,3,60,55,19,38,12,205,0,0,24,34,29,25,63,50,12,19,15,199,255,142,14,18,16,15
-        fcb     4,1,2,69,77,21,77,3,3,60,55,58,77,12,205,0,0,62,72,67,63,61,56,77,84,13,28,0,114,78,82,80,81
-        fcb     5,0,2,48,75,17,75,2,4,61,72,56,58,11,85,1,85,56,57,255,255,63,66,38,40,12,171,254,171,39,40,39,39
-        fcb     2,254,0,227,89,38,85,11,1
-        fcb     2,2,0,125,89,38,85,11,1
-        fcb     3,255,2,21,81,27,80,5,2,60,39,12,36,16,0,0,0,18,30,24,19,63,34,0,12,21,28,255,142,4,10,7,4
-        fcb     3,1,2,75,81,27,80,5,2,60,39,60,84,16,0,0,0,66,78,72,67,61,40,84,96,16,57,0,114,86,92,89,255
-        fcb     4,0,3,48,77,21,77,3,3,60,55,38,58,12,205,0,0,43,53,48,44,61,56,58,60,14,0,1,85,58,59,255,255,63,50,36,38,15,85,254,171,37,38,37,37
-        fcb     2,255,1,10,89,38,85,11,1,60,23,0,32,21,85,0,0,8,24,16,10
-        fcb     2,1,1,86,89,38,85,11,1,60,23,64,96,21,85,0,0,72,88,80,74
-        fcb     3,0,3,48,81,27,80,5,2,60,39,36,60,16,0,0,0,42,54,48,43,61,40,60,64,16,171,1,85,61,63,62,255,63,34,32,36,20,171,254,171,33,35,34,33
-        fcb     1,255,1,240,106,64,96,32,0,40,7,0,24,32,0,0,0,0,12,255,255
-        fcb     1,1,1,112,106,64,96,32,0,20,7,72,96,32,0,0,0,84,96,255,86
-        fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
-        fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
-        fcb     $7F
-vdiag
-        fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
-        fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
-        fcb     3,3,2,48,75,18,75,2,5,60,87,35,48,12,40,255,227,39,45,42,39,61,88,48,61,10,208,0,29,51,57,54,255
-        fcb     4,2,2,22,75,18,75,2,5,60,87,9,25,12,45,255,233,14,22,18,14,61,88,25,35,10,206,0,38,27,32,30,255
-        fcb     5,1,2,252,75,18,75,2,5,8,87,0,2,10,230,255,237,2,2,255,255,61,88,2,9,10,201,0,55,4,7,255,255
-        fcb     1,4,2,93,77,21,77,3,4,60,71,78,87,13,253,255,201,80,85,83,81,21,72,87,96,12,68,0,23,92,96,255,255
-        fcb     2,3,2,63,77,21,77,3,4,60,71,48,61,14,10,255,218,52,58,55,52,61,72,61,78,12,69,0,29,65,73,69,72
-        fcb     3,2,2,33,77,21,77,3,4,60,71,18,35,14,16,255,227,23,31,27,24,61,72,35,48,12,70,0,38,38,44,41,255
-        fcb     4,1,2,3,77,21,77,3,4,40,71,0,9,12,254,255,233,0,4,255,255,61,72,9,18,12,72,0,55,11,16,13,15
-        fcb     0,4,0,119,80,25,79,4,3
-        fcb     1,3,2,83,80,25,79,4,3,60,55,66,78,16,142,255,201,69,75,72,70,53,56,78,96,14,45,0,29,83,95,89,93
-        fcb     2,2,2,48,80,25,79,4,3,60,55,30,48,16,175,255,218,35,44,40,36,61,56,48,66,14,47,0,38,52,61,56,60
-        fcb     3,1,2,13,80,25,79,4,3,56,55,0,18,16,20,255,227,1,13,7,3,61,56,18,30,14,52,0,55,21,27,24,26
-        fcb     4,0,0,233,80,25,79,4,3
-        fcb     0,3,1,113,84,31,82,6,2,20,39,91,96,20,129,255,156,94,96,255,95
-        fcb     1,2,2,70,84,31,82,6,2,60,39,48,66,20,102,255,201,53,62,58,54,61,40,66,91,16,212,0,38,71,84,77,83
-        fcb     2,1,2,26,84,31,82,6,2,60,39,5,30,20,92,255,218,12,25,19,13,61,40,30,48,16,196,0,55,34,43,38,42
-        fcb     3,0,1,239,84,31,82,6,2,41,40,0,5,18,241,0,100,0,2,255,1
-        fcb     0,2,2,104,90,40,86,11,1,60,39,76,91,26,92,255,156,81,88,85,82,5,40,91,96,20,129,0,38,96,96,255,255
-        fcb     1,1,2,48,90,40,86,11,1,60,39,20,48,26,97,255,201,28,42,36,30,61,40,48,76,20,156,0,55,54,68,60,66
-        fcb     2,0,2,248,90,40,86,11,1,8,39,0,5,21,24,255,218,5,5,255,255,61,40,5,20,20,229,0,100,8,15,11,14
-        fcb     0,1,2,88,100,56,93,24,1,60,23,48,76,37,76,255,156,57,71,64,59,21,24,76,96,26,151,0,55,86,96,255,255
-        fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
-        fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
-        fcb     $7F
 thstand fcb     43,26,18,14,12
 thhalf  fcb     32,21,16,13,11
 * Light: the torch lights r squares (bands 0..r-1) in one flat
@@ -4760,65 +4792,6 @@ bgh3
         fcb     0,48,96,32,$00
         fcb     0,80,96,48,$55
         fcb     $FF
-gstand
-        fcb     0,84,14,81,2,2,254,2,255
-        fcb     0,127,32,106,0,0,255,0,0
-        fcb     32,106,58,89,1,1,255,1,0
-        fcb     58,89,69,81,2,2,255,2,0
-        fcb     0,106,32,106,0,0,255,1,255
-        fcb     32,106,160,106,0,0,0,1,0
-        fcb     160,106,191,126,0,0,0,0,1
-        fcb     160,106,191,106,0,0,1,1,1
-        fcb     134,89,160,106,1,1,0,1,1
-        fcb     123,81,134,89,2,2,0,2,1
-        fcb     0,89,58,89,1,1,255,2,255
-        fcb     58,89,134,89,1,1,0,2,0
-        fcb     134,89,191,89,1,1,1,2,1
-        fcb     178,81,191,84,2,2,1,2,2
-        fcb     $FF
-ghalf
-        fcb     0,84,24,79,2,3,254,3,255
-        fcb     0,127,48,95,0,1,255,1,0
-        fcb     48,95,64,84,1,2,255,2,0
-        fcb     64,84,72,79,2,3,255,3,0
-        fcb     144,95,191,126,0,1,0,1,1
-        fcb     128,84,144,95,1,2,0,2,1
-        fcb     120,79,128,84,2,3,0,3,1
-        fcb     0,95,48,95,0,1,255,2,255
-        fcb     48,95,144,95,0,1,0,2,0
-        fcb     144,95,191,95,0,1,1,2,1
-        fcb     168,79,191,84,2,3,1,3,2
-        fcb     0,84,64,84,1,2,255,3,255
-        fcb     64,84,128,84,1,2,0,3,0
-        fcb     128,84,191,84,1,2,1,3,1
-        fcb     $FF
-gdiag
-        fcb     0,119,69,106,0,0,0,1,0
-        fcb     69,106,96,100,1,0,0,1,0
-        fcb     123,106,191,119,0,0,0,0,1
-        fcb     96,100,123,106,1,0,0,0,1
-        fcb     96,100,152,90,1,0,1,1,1
-        fcb     40,90,96,100,1,1,0,1,1
-        fcb     152,90,157,89,1,0,2,1,2
-        fcb     157,89,183,84,2,0,2,1,2
-        fcb     35,89,40,90,1,2,0,2,1
-        fcb     9,84,35,89,2,2,0,2,1
-        fcb     183,84,191,82,2,0,3,1,3
-        fcb     0,82,9,84,2,3,0,3,1
-        fcb     0,94,40,90,1,1,0,2,0
-        fcb     152,90,191,94,1,0,1,0,2
-        fcb     40,90,48,89,1,1,1,2,1
-        fcb     48,89,96,84,2,1,1,2,1
-        fcb     144,89,152,90,1,1,1,1,2
-        fcb     96,84,144,89,2,1,1,1,2
-        fcb     96,84,117,81,2,1,2,2,2
-        fcb     75,81,96,84,2,2,1,2,2
-        fcb     0,84,9,84,2,2,0,3,0
-        fcb     183,84,191,84,2,0,2,0,3
-        fcb     9,84,39,81,2,2,1,3,1
-        fcb     153,81,183,84,2,1,2,1,3
-        fcb     $FF
-sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
 wltab   fdb     wl0,wl1,wl2,wl3
 bgstab  fdb     bgs0,bgs1,bgs2,bgs3
 bghtab  fdb     bgh0,bgh1,bgh2,bgh3
@@ -5036,9 +5009,7 @@ shtrap  fcb     0,160,255,255,$55
 
 m_hello1 fcc    "WELCOME TO THE DUNGEON."
         fcb     0
-m_hello2 fcc    "PRESS AN ARROW KEY TO BEGIN."
-        fcb     0
-m_enter fcc     "ARROWS MOVE, M MAP. FIND THE STAIRS."
+m_enter fcc     "ARROWS MOVE, SPACE FIGHTS, M MAP."
         fcb     0
 m_avoid fcc     "YOU STEP AROUND THE TRAP."
         fcb     0
@@ -5053,6 +5024,8 @@ m_win   fcc     "DAYLIGHT! YOU ARE FREE."
 m_upon  fcc     " IS UPON YOU!"
         fcb     0
 m_block fcc     " BLOCKS YOUR WAY!"
+        fcb     0
+m_swing fcc     "YOU SWING AT EMPTY AIR."
         fcb     0
 m_hits  fcc     " HITS YOU FOR "
         fcb     0
@@ -5330,6 +5303,10 @@ ylim    rmb     1
 tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
+klatch  rmb     1               a key pressed while drawing (code)
+kheld   rmb     1               the last key is still down
+tsoff   rmb     2               title: letter offset
+tscol   rmb     1               title: letter colour
 atkdir  rmb     1               map direction an attack comes from
 hitt    rmb     4               per map direction: ticks left to show
 hitc    rmb     4               ...its attack indicator, red hit/yellow miss
@@ -5362,7 +5339,6 @@ nmon    rmb     1               monsters near enough to act
 mmi     rmb     1
 mlist   rmb     16              their squares
 mhome   rmb     1               home square of the one moving
-HOME    rmb     256             each monster's home square
 mx0     rmb     1
 my0     rmb     1
 mx1     rmb     1
@@ -5373,23 +5349,10 @@ cside   rmb     1               corner line: 0 left pixel, 1 right
 cmask   rmb     1
 cval    rmb     1
 gptr    rmb     2               floor grid list in use
-lx0     rmb     1               dotted line: from (in this order)
-ly0     rmb     1
-lx1     rmb     1               to
-ly1     rmb     1
-lddx    rmb     1
-lddy    rmb     1
-lsy     rmb     1
-lerr    rmb     2
 dcnt    rmb     1
-lmaj    rmb     2
-lmin4   rmb     2
 cwu     rmb     1
 cwv     rmb     1
-lrow    rmb     2
-lmask   rmb     1
-dlcnt   rmb     1
-lpar    rmb     1
+dlcnt   rmb     1               dots left in a grid segment
 rlen    rmb     1               run of columns waiting to be drawn:
 rs      rmb     1               first column, length,
 rtop    rmb     1               top row, height (in this order)
@@ -5472,5 +5435,299 @@ font
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
         fcb     $00,$00,$00,$00,$00,$00,$7C,$00   '_'
+
+********************************************************************
+* View data page. These tables are only read while the 3D view is
+* being drawn, so they live in their own 8K page (physical $3B, which
+* is where they load: the loader and LOADM put them at $6000) and R3D
+* maps that page at $E000-$FDFF while it draws (the rows of the screen
+* there, the status bar, are not touched by the view).
+********************************************************************
+DATAPG  equ     $3B
+        org     $E000
+* --- view3d data begin (generated by tools/gen3d.py) ---
+* generated by tools/gen3d.py -- do not edit
+vstand
+        fcb     4,253,0,246,76,19,76,2,4
+        fcb     4,3,0,106,76,19,76,2,4
+        fcb     4,254,1,10,76,19,76,2,4,43,66,0,4,12,171,255,188,0,2,0,255
+        fcb     4,2,1,86,76,19,76,2,4,21,72,92,96,11,222,0,68,94,96,255,255
+        fcb     3,254,1,0,79,24,78,4,3,56,55,0,16,14,57,0,0,0,11,5,1
+        fcb     3,2,1,96,79,24,78,4,3,52,55,80,96,14,57,0,0,85,96,91,86
+        fcb     4,255,1,29,76,19,76,2,4,63,66,16,22,14,0,255,142,18,21,19,18
+        fcb     4,1,1,67,76,19,76,2,4,61,72,74,80,11,199,0,114,75,78,255,255
+        fcb     2,254,1,240,84,32,82,8,2,8,39,0,7,18,73,0,0,7,7,255,255
+        fcb     2,2,1,112,84,32,82,8,2,4,39,89,96,18,73,0,0,96,96,255,255
+        fcb     3,255,2,24,79,24,78,4,3,60,55,16,37,14,57,0,0,21,32,27,22,63,50,7,16,18,0,255,142,10,14,12,10
+        fcb     3,1,2,72,79,24,78,4,3,60,55,59,80,14,57,0,0,64,75,69,65,61,56,80,89,14,114,0,114,82,86,84,255
+        fcb     4,0,2,48,76,19,76,2,4,61,72,57,59,12,171,1,85,57,58,255,255,63,66,37,39,14,0,254,171,38,39,38,38
+        fcb     2,255,2,16,84,32,82,8,2,60,39,7,34,18,73,0,0,14,27,21,15,43,34,0,7,21,28,255,142,0,4,255,255
+        fcb     2,1,2,80,84,32,82,8,2,60,39,62,89,18,73,0,0,69,82,75,70,21,40,89,96,18,114,0,114,92,96,255,255
+        fcb     3,0,3,48,79,24,78,4,3,60,55,37,59,14,57,0,0,43,53,48,44,61,56,59,62,15,85,1,85,59,61,60,255,63,50,34,37,18,0,254,171,35,37,36,35
+        fcb     1,255,1,0,95,48,90,17,1,56,23,0,29,25,154,0,0,0,19,10,2
+        fcb     1,1,1,96,95,48,90,17,1,52,23,67,96,25,154,0,0,77,96,86,79
+        fcb     2,0,3,48,84,32,82,8,2,60,39,34,62,18,73,0,0,41,55,48,43,61,40,62,67,19,85,1,85,63,65,64,255,63,34,29,34,24,171,254,171,31,33,32,31
+        fcb     0,255,1,128,0,0,0,0,0,8,7,0,16,42,171,0,0,16,16,255,255
+        fcb     0,1,1,128,0,0,0,0,0,4,7,80,96,42,171,0,0,96,96,255,255
+        fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
+        fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
+        fcb     $7F
+vhalf
+        fcb     5,253,0,252,75,17,75,2,4
+        fcb     5,3,0,100,75,17,75,2,4
+        fcb     4,253,0,240,77,21,77,3,3
+        fcb     4,3,0,112,77,21,77,3,3
+        fcb     5,254,1,13,75,17,75,2,4,63,66,0,8,12,171,255,188,2,6,4,3
+        fcb     5,2,1,83,75,17,75,2,4,61,72,88,96,10,205,0,68,90,94,92,93
+        fcb     4,254,1,5,77,21,77,3,3,60,55,0,19,12,205,0,0,5,14,10,6
+        fcb     4,2,1,91,77,21,77,3,3,60,55,77,96,12,205,0,0,82,91,86,83
+        fcb     5,255,1,31,75,17,75,2,4,63,66,19,24,12,171,255,142,21,23,22,21
+        fcb     5,1,1,65,75,17,75,2,4,61,72,72,77,10,228,0,114,73,75,74,255
+        fcb     3,254,1,249,81,27,80,5,2,40,39,0,12,16,0,0,0,0,6,255,255
+        fcb     3,2,1,103,81,27,80,5,2,20,39,84,96,16,0,0,0,90,96,255,91
+        fcb     4,255,2,27,77,21,77,3,3,60,55,19,38,12,205,0,0,24,34,29,25,63,50,12,19,15,199,255,142,14,18,16,15
+        fcb     4,1,2,69,77,21,77,3,3,60,55,58,77,12,205,0,0,62,72,67,63,61,56,77,84,13,28,0,114,78,82,80,81
+        fcb     5,0,2,48,75,17,75,2,4,61,72,56,58,11,85,1,85,56,57,255,255,63,66,38,40,12,171,254,171,39,40,39,39
+        fcb     2,254,0,227,89,38,85,11,1
+        fcb     2,2,0,125,89,38,85,11,1
+        fcb     3,255,2,21,81,27,80,5,2,60,39,12,36,16,0,0,0,18,30,24,19,63,34,0,12,21,28,255,142,4,10,7,4
+        fcb     3,1,2,75,81,27,80,5,2,60,39,60,84,16,0,0,0,66,78,72,67,61,40,84,96,16,57,0,114,86,92,89,255
+        fcb     4,0,3,48,77,21,77,3,3,60,55,38,58,12,205,0,0,43,53,48,44,61,56,58,60,14,0,1,85,58,59,255,255,63,50,36,38,15,85,254,171,37,38,37,37
+        fcb     2,255,1,10,89,38,85,11,1,60,23,0,32,21,85,0,0,8,24,16,10
+        fcb     2,1,1,86,89,38,85,11,1,60,23,64,96,21,85,0,0,72,88,80,74
+        fcb     3,0,3,48,81,27,80,5,2,60,39,36,60,16,0,0,0,42,54,48,43,61,40,60,64,16,171,1,85,61,63,62,255,63,34,32,36,20,171,254,171,33,35,34,33
+        fcb     1,255,1,240,106,64,96,32,0,40,7,0,24,32,0,0,0,0,12,255,255
+        fcb     1,1,1,112,106,64,96,32,0,20,7,72,96,32,0,0,0,84,96,255,86
+        fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
+        fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
+        fcb     $7F
+vdiag
+        fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
+        fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
+        fcb     3,3,2,48,75,18,75,2,5,60,87,35,48,12,40,255,227,39,45,42,39,61,88,48,61,10,208,0,29,51,57,54,255
+        fcb     4,2,2,22,75,18,75,2,5,60,87,9,25,12,45,255,233,14,22,18,14,61,88,25,35,10,206,0,38,27,32,30,255
+        fcb     5,1,2,252,75,18,75,2,5,8,87,0,2,10,230,255,237,2,2,255,255,61,88,2,9,10,201,0,55,4,7,255,255
+        fcb     1,4,2,93,77,21,77,3,4,60,71,78,87,13,253,255,201,80,85,83,81,21,72,87,96,12,68,0,23,92,96,255,255
+        fcb     2,3,2,63,77,21,77,3,4,60,71,48,61,14,10,255,218,52,58,55,52,61,72,61,78,12,69,0,29,65,73,69,72
+        fcb     3,2,2,33,77,21,77,3,4,60,71,18,35,14,16,255,227,23,31,27,24,61,72,35,48,12,70,0,38,38,44,41,255
+        fcb     4,1,2,3,77,21,77,3,4,40,71,0,9,12,254,255,233,0,4,255,255,61,72,9,18,12,72,0,55,11,16,13,15
+        fcb     0,4,0,119,80,25,79,4,3
+        fcb     1,3,2,83,80,25,79,4,3,60,55,66,78,16,142,255,201,69,75,72,70,53,56,78,96,14,45,0,29,83,95,89,93
+        fcb     2,2,2,48,80,25,79,4,3,60,55,30,48,16,175,255,218,35,44,40,36,61,56,48,66,14,47,0,38,52,61,56,60
+        fcb     3,1,2,13,80,25,79,4,3,56,55,0,18,16,20,255,227,1,13,7,3,61,56,18,30,14,52,0,55,21,27,24,26
+        fcb     4,0,0,233,80,25,79,4,3
+        fcb     0,3,1,113,84,31,82,6,2,20,39,91,96,20,129,255,156,94,96,255,95
+        fcb     1,2,2,70,84,31,82,6,2,60,39,48,66,20,102,255,201,53,62,58,54,61,40,66,91,16,212,0,38,71,84,77,83
+        fcb     2,1,2,26,84,31,82,6,2,60,39,5,30,20,92,255,218,12,25,19,13,61,40,30,48,16,196,0,55,34,43,38,42
+        fcb     3,0,1,239,84,31,82,6,2,41,40,0,5,18,241,0,100,0,2,255,1
+        fcb     0,2,2,104,90,40,86,11,1,60,39,76,91,26,92,255,156,81,88,85,82,5,40,91,96,20,129,0,38,96,96,255,255
+        fcb     1,1,2,48,90,40,86,11,1,60,39,20,48,26,97,255,201,28,42,36,30,61,40,48,76,20,156,0,55,54,68,60,66
+        fcb     2,0,2,248,90,40,86,11,1,8,39,0,5,21,24,255,218,5,5,255,255,61,40,5,20,20,229,0,100,8,15,11,14
+        fcb     0,1,2,88,100,56,93,24,1,60,23,48,76,37,76,255,156,57,71,64,59,21,24,76,96,26,151,0,55,86,96,255,255
+        fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
+        fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
+        fcb     $7F
+gstand
+        fcb     2,2,254,2,255,4
+        fdb     $3480,$1AE0,$33E2,$1B82,$3344,$1C24,$32A6,$1CC6
+        fcb     0,0,255,0,0,9
+        fdb     $4F60,$0000,$4D82,$01E2,$4C44,$0324,$4A66,$0506
+        fdb     $4888,$06E8,$474A,$082A,$456C,$0A0C,$442E,$0B4E
+        fdb     $4250,$0D30
+        fcb     1,1,255,1,0,7
+        fdb     $4250,$0D30,$4072,$0F12,$3F34,$1054,$3D56,$1236
+        fdb     $3C18,$1378,$3A3A,$155A,$385C,$173C
+        fcb     2,2,255,2,0,3
+        fdb     $37BD,$17DD,$35DF,$19BF,$3401,$1BA1
+        fcb     0,0,255,1,255,9
+        fdb     $4240,$0D20,$4242,$0D22,$4244,$0D24,$4246,$0D26
+        fdb     $4248,$0D28,$424A,$0D2A,$424C,$0D2C,$424E,$0D2E
+        fdb     $4250,$0D30
+        fcb     0,0,0,1,0,33
+        fdb     $4250,$0D30,$4252,$0D32,$4254,$0D34,$4256,$0D36
+        fdb     $4258,$0D38,$425A,$0D3A,$425C,$0D3C,$425E,$0D3E
+        fdb     $4260,$0D40,$4262,$0D42,$4264,$0D44,$4266,$0D46
+        fdb     $4268,$0D48,$426A,$0D4A,$426C,$0D4C,$426E,$0D4E
+        fdb     $4270,$0D50,$4272,$0D52,$4274,$0D54,$4276,$0D56
+        fdb     $4278,$0D58,$427A,$0D5A,$427C,$0D5C,$427E,$0D5E
+        fdb     $4280,$0D60,$4282,$0D62,$4284,$0D64,$4286,$0D66
+        fdb     $4288,$0D68,$428A,$0D6A,$428C,$0D6C,$428E,$0D6E
+        fdb     $4290,$0D70
+        fcb     0,0,0,0,1,8
+        fdb     $4290,$0D70,$4472,$0B92,$45B4,$0A54,$4796,$0876
+        fdb     $48D8,$0738,$4ABA,$055A,$4BFC,$041C,$4DDE,$023E
+        fcb     0,0,1,1,1,8
+        fdb     $4290,$0D70,$4292,$0D72,$4294,$0D74,$4296,$0D76
+        fdb     $4298,$0D78,$429A,$0D7A,$429C,$0D7C,$429E,$0D7E
+        fcb     1,1,0,1,1,7
+        fdb     $37E3,$1803,$39C5,$1625,$3B07,$14E7,$3CE9,$1309
+        fdb     $3E2B,$11CB,$400D,$0FED,$41EF,$0E0F
+        fcb     2,2,0,2,1,3
+        fdb     $B2DD,$9CFD,$B4BF,$9B1F,$B6A1,$9941
+        fcb     1,1,255,2,255,15
+        fdb     $37A0,$17C0,$37A2,$17C2,$37A4,$17C4,$37A6,$17C6
+        fdb     $37A8,$17C8,$37AA,$17CA,$37AC,$17CC,$37AE,$17CE
+        fdb     $37B0,$17D0,$37B2,$17D2,$37B4,$17D4,$37B6,$17D6
+        fdb     $37B8,$17D8,$37BA,$17DA,$37BC,$17DC
+        fcb     1,1,0,2,0,20
+        fdb     $37BD,$17DD,$37BF,$17DF,$37C1,$17E1,$37C3,$17E3
+        fdb     $37C5,$17E5,$37C7,$17E7,$37C9,$17E9,$37CB,$17EB
+        fdb     $37CD,$17ED,$37CF,$17EF,$37D1,$17F1,$37D3,$17F3
+        fdb     $37D5,$17F5,$37D7,$17F7,$37D9,$17F9,$37DB,$17FB
+        fdb     $37DD,$17FD,$37DF,$17FF,$37E1,$1801,$37E3,$1803
+        fcb     1,1,1,2,1,15
+        fdb     $37E3,$1803,$37E5,$1805,$37E7,$1807,$37E9,$1809
+        fdb     $37EB,$180B,$37ED,$180D,$37EF,$180F,$37F1,$1811
+        fdb     $37F3,$1813,$37F5,$1815,$37F7,$1817,$37F9,$1819
+        fdb     $37FB,$181B,$37FD,$181D,$37FF,$181F
+        fcb     2,2,1,2,2,4
+        fdb     $32F9,$1D19,$339B,$1C7B,$343D,$1BDD,$34DF,$1B3F
+        fcb     $FF
+ghalf
+        fcb     2,3,254,3,255,7
+        fdb     $3480,$1AE0,$33E2,$1B82,$3344,$1C24,$3346,$1C26
+        fdb     $32A8,$1CC8,$320A,$1D6A,$316C,$1E0C
+        fcb     0,1,255,1,0,13
+        fdb     $4F60,$0000,$4D82,$01E2,$4C44,$0324,$4A66,$0506
+        fdb     $4888,$06E8,$474A,$082A,$456C,$0A0C,$438E,$0BEE
+        fdb     $4250,$0D30,$4072,$0F12,$3E94,$10F4,$3D56,$1236
+        fdb     $3B78,$1418
+        fcb     1,2,255,2,0,5
+        fdb     $3B78,$1418,$399A,$15FA,$385C,$173C,$367E,$191E
+        fdb     $34A0,$1B00
+        fcb     2,3,255,3,0,3
+        fdb     $34A0,$1B00,$3362,$1C42,$3184,$1E24
+        fcb     0,1,0,1,1,12
+        fdb     $3BA8,$1448,$3D8A,$126A,$3ECC,$112C,$40AE,$0F4E
+        fdb     $4290,$0D70,$43D2,$0C32,$45B4,$0A54,$46F6,$0916
+        fdb     $48D8,$0738,$4ABA,$055A,$4BFC,$041C,$4DDE,$023E
+        fcb     1,2,0,2,1,5
+        fdb     $34C0,$1B20,$36A2,$1942,$3884,$1764,$39C6,$1626
+        fdb     $3BA8,$1448
+        fcb     2,3,0,3,1,3
+        fdb     $319C,$1E3C,$337E,$1C5E,$34C0,$1B20
+        fcb     0,1,255,2,255,13
+        fdb     $3B60,$1400,$3B62,$1402,$3B64,$1404,$3B66,$1406
+        fdb     $3B68,$1408,$3B6A,$140A,$3B6C,$140C,$3B6E,$140E
+        fdb     $3B70,$1410,$3B72,$1412,$3B74,$1414,$3B76,$1416
+        fdb     $3B78,$1418
+        fcb     0,1,0,2,0,25
+        fdb     $3B78,$1418,$3B7A,$141A,$3B7C,$141C,$3B7E,$141E
+        fdb     $3B80,$1420,$3B82,$1422,$3B84,$1424,$3B86,$1426
+        fdb     $3B88,$1428,$3B8A,$142A,$3B8C,$142C,$3B8E,$142E
+        fdb     $3B90,$1430,$3B92,$1432,$3B94,$1434,$3B96,$1436
+        fdb     $3B98,$1438,$3B9A,$143A,$3B9C,$143C,$3B9E,$143E
+        fdb     $3BA0,$1440,$3BA2,$1442,$3BA4,$1444,$3BA6,$1446
+        fdb     $3BA8,$1448
+        fcb     0,1,1,2,1,12
+        fdb     $3BA8,$1448,$3BAA,$144A,$3BAC,$144C,$3BAE,$144E
+        fdb     $3BB0,$1450,$3BB2,$1452,$3BB4,$1454,$3BB6,$1456
+        fdb     $3BB8,$1458,$3BBA,$145A,$3BBC,$145C,$3BBE,$145E
+        fcb     2,3,1,3,2,6
+        fdb     $31B4,$1E54,$3256,$1DB6,$32F8,$1D18,$339A,$1C7A
+        fdb     $339C,$1C7C,$343E,$1BDE
+        fcb     1,2,255,3,255,17
+        fdb     $3480,$1AE0,$3482,$1AE2,$3484,$1AE4,$3486,$1AE6
+        fdb     $3488,$1AE8,$348A,$1AEA,$348C,$1AEC,$348E,$1AEE
+        fdb     $3490,$1AF0,$3492,$1AF2,$3494,$1AF4,$3496,$1AF6
+        fdb     $3498,$1AF8,$349A,$1AFA,$349C,$1AFC,$349E,$1AFE
+        fdb     $34A0,$1B00
+        fcb     1,2,0,3,0,17
+        fdb     $34A0,$1B00,$34A2,$1B02,$34A4,$1B04,$34A6,$1B06
+        fdb     $34A8,$1B08,$34AA,$1B0A,$34AC,$1B0C,$34AE,$1B0E
+        fdb     $34B0,$1B10,$34B2,$1B12,$34B4,$1B14,$34B6,$1B16
+        fdb     $34B8,$1B18,$34BA,$1B1A,$34BC,$1B1C,$34BE,$1B1E
+        fdb     $34C0,$1B20
+        fcb     1,2,1,3,1,16
+        fdb     $34C0,$1B20,$34C2,$1B22,$34C4,$1B24,$34C6,$1B26
+        fdb     $34C8,$1B28,$34CA,$1B2A,$34CC,$1B2C,$34CE,$1B2E
+        fdb     $34D0,$1B30,$34D2,$1B32,$34D4,$1B34,$34D6,$1B36
+        fdb     $34D8,$1B38,$34DA,$1B3A,$34DC,$1B3C,$34DE,$1B3E
+        fcb     $FF
+gdiag
+        fcb     0,0,0,1,0,18
+        fdb     $4A60,$0500,$49C2,$05A2,$4924,$0644,$4926,$0646
+        fdb     $4888,$06E8,$47EA,$078A,$474C,$082C,$474E,$082E
+        fdb     $46B0,$08D0,$4612,$0972,$4574,$0A14,$4576,$0A16
+        fdb     $44D8,$0AB8,$443A,$0B5A,$439C,$0BFC,$439E,$0BFE
+        fdb     $4300,$0CA0,$4262,$0D42
+        fcb     1,0,0,1,0,7
+        fdb     $C262,$8D42,$C1C4,$8DE4,$C126,$8E86,$C088,$8F28
+        fdb     $BFEA,$8FCA,$BFEC,$8FCC,$BF4E,$906E
+        fcb     0,0,0,0,1,18
+        fdb     $C27D,$8D5D,$C31F,$8CBF,$C3C1,$8C21,$C3C3,$8C23
+        fdb     $C465,$8B85,$C507,$8AE7,$C5A9,$8A49,$C5AB,$8A4B
+        fdb     $C64D,$89AD,$C6EF,$890F,$C791,$8871,$C793,$8873
+        fdb     $C835,$87D5,$C8D7,$8737,$C979,$8699,$C97B,$869B
+        fdb     $CA1D,$85FD,$CABF,$855F
+        fcb     1,0,0,0,1,7
+        fdb     $3EB0,$1110,$3F52,$1072,$3FF4,$0FD4,$4096,$0F36
+        fdb     $4138,$0E98,$413A,$0E9A,$41DC,$0DFC
+        fcb     1,0,1,1,1,15
+        fdb     $3EB0,$1110,$3E12,$11B2,$3E14,$11B4,$3D76,$1256
+        fdb     $3CD8,$12F8,$3C3A,$139A,$3C3C,$139C,$3B9E,$143E
+        fdb     $3B00,$14E0,$3B02,$14E2,$3A64,$1584,$39C6,$1626
+        fdb     $3928,$16C8,$392A,$16CA,$388C,$176C
+        fcb     1,1,0,1,1,15
+        fdb     $3854,$1734,$38F6,$1696,$38F8,$1698,$399A,$15FA
+        fdb     $3A3C,$155C,$3ADE,$14BE,$3AE0,$14C0,$3B82,$1422
+        fdb     $3C24,$1384,$3C26,$1386,$3CC8,$12E8,$3D6A,$124A
+        fdb     $3E0C,$11AC,$3E0E,$11AE,$3EB0,$1110
+        fcb     1,0,2,1,2,2
+        fdb     $388C,$176C,$37EE,$180E
+        fcb     2,0,2,1,2,7
+        fdb     $B7EE,$980E,$B750,$98B0,$B6B2,$9952,$B6B4,$9954
+        fdb     $B616,$99F6,$B578,$9A98,$B4DA,$9B3A
+        fcb     1,2,0,2,1,2
+        fdb     $B7B1,$97D1,$B853,$9733
+        fcb     2,2,0,2,1,7
+        fdb     $B484,$9AE4,$B526,$9A46,$B5C8,$99A8,$B5CA,$99AA
+        fdb     $B66C,$990C,$B70E,$986E,$B7B0,$97D0
+        fcb     2,0,3,1,3,3
+        fdb     $B4DB,$9B3B,$B43D,$9BDD,$B39F,$9C7F
+        fcb     2,3,0,3,1,3
+        fdb     $3340,$1C20,$33E2,$1B82,$3484,$1AE4
+        fcb     1,1,0,2,0,11
+        fdb     $3AC0,$14A0,$3AC2,$14A2,$3A24,$1544,$3A26,$1546
+        fdb     $3988,$15E8,$398A,$15EA,$398C,$15EC,$38EE,$168E
+        fdb     $38F0,$1690,$3852,$1732,$3854,$1734
+        fcb     1,0,1,0,2,10
+        fdb     $388C,$176C,$388E,$176E,$3930,$16D0,$3932,$16D2
+        fdb     $39D4,$1634,$39D6,$1636,$39D8,$1638,$3A7A,$159A
+        fdb     $3A7C,$159C,$3B1E,$14FE
+        fcb     1,1,1,2,1,3
+        fdb     $3854,$1734,$3856,$1736,$37B8,$17D8
+        fcb     2,1,1,2,1,13
+        fdb     $37B8,$17D8,$37BA,$17DA,$371C,$187C,$371E,$187E
+        fdb     $3680,$1920,$3682,$1922,$35E4,$19C4,$35E6,$19C6
+        fdb     $35E8,$19C8,$354A,$1A6A,$354C,$1A6C,$34AE,$1B0E
+        fdb     $34B0,$1B10
+        fcb     1,1,1,1,2,3
+        fdb     $37E8,$1808,$388A,$176A,$388C,$176C
+        fcb     2,1,1,1,2,13
+        fdb     $34B0,$1B10,$34B2,$1B12,$3554,$1A74,$3556,$1A76
+        fdb     $35F8,$19D8,$35FA,$19DA,$35FC,$19DC,$369E,$193E
+        fdb     $36A0,$1940,$3742,$18A2,$3744,$18A4,$37E6,$1806
+        fdb     $37E8,$1808
+        fcb     2,1,2,2,2,6
+        fdb     $34B0,$1B10,$3412,$1BB2,$3414,$1BB4,$3376,$1C56
+        fdb     $3378,$1C58,$32DA,$1CFA
+        fcb     2,2,1,2,2,6
+        fdb     $B2C5,$9CE5,$B367,$9C47,$B369,$9C49,$B40B,$9BAB
+        fdb     $B40D,$9BAD,$B4AF,$9B0F
+        fcb     2,2,0,3,0,3
+        fdb     $3480,$1AE0,$3482,$1AE2,$3484,$1AE4
+        fcb     2,0,2,0,3,3
+        fdb     $B4DB,$9B3B,$B4DD,$9B3D,$B4DF,$9B3F
+        fcb     2,2,1,3,1,8
+        fdb     $B484,$9AE4,$B486,$9AE6,$B3E8,$9B88,$B3EA,$9B8A
+        fdb     $B34C,$9C2C,$B34E,$9C2E,$B350,$9C30,$B2B2,$9CD2
+        fcb     2,1,2,1,3,8
+        fdb     $B2EC,$9D0C,$B2EE,$9D0E,$B390,$9C70,$B392,$9C72
+        fdb     $B434,$9BD4,$B436,$9BD6,$B438,$9BD8,$B4DA,$9B3A
+        fcb     $FF
+sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
+* --- view3d data end ---
+dataend
 
         end     start

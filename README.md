@@ -2,6 +2,7 @@
 
 A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two hours of conversation with Claude AI.
 
+![Title screen](docs/images/title_screen.png)
 ![Walking and turning](docs/images/turn45_preview.png)
 
 ## What it is
@@ -13,7 +14,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
   - A monster wakes when you come within 4 walking steps, or when it comes into your view.
   - Once awake it follows you along the corridors. When it reaches you it comes into your square ("THE GOBLIN IS UPON YOU!") on the side it came from, and attacks from its next turn on.
-  - Your square has room for one monster on each side. You see a monster in the middle of the part of your square in view, and can fight it with ↑, only while facing its side.
+  - Your square has room for one monster on each side. You see a monster in the middle of the part of your square in view, and can fight it with the space bar, only while facing its side.
   - Monsters only attack from inside your square.
   - Each occupied side blocks that way, but you can back off through any free side. The monsters stay behind in the squares around, and chase you again.
   - Each attack flashes a small arrow at the middle of that edge of the view, pointing at the attacker: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss. Attacks from several sides show together.
@@ -21,9 +22,11 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
+- **Title screen:** DUNGEON in block letters, a doorway between two torches, and "PRESS ANY KEY".
 - **Between levels:** a screen shows the new level number, your kills and hit points, and waits for a key. It appears when you enter the dungeon and each time you go down the stairs.
 - **Goal:** the dungeon is 10 levels deep, and the stairs on level 10 lead out to daylight, which wins the game. You have one life: if your hit points reach 0, the game is over and starts again from level 1. Both endings have their own screen.
 - **Map:** a top-down map (**M**) with fog of war. Squares show only once you have seen them, and monsters only while they are in sight.
+- **Keys while drawing:** a key tapped while a move is still being drawn is remembered and acted on next, so quick taps aren't lost.
 - **Between key presses:** the world keeps going. The torch flickers, monsters in view stir, and nearby monsters close in.
 
 ![Monsters](docs/images/monsters_preview.png)
@@ -50,8 +53,9 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 
 | Key | Action |
 |---|---|
-| ↑ / ↓ | walk forward / step back (walking into a monster, or forward with one in your square, attacks it) |
+| ↑ / ↓ | walk forward / step back (a monster in the way blocks you) |
 | ← / → | turn left / right |
+| Space | attack the monster you face: the one on that side of your square, or else one in the square ahead |
 | M | map on/off |
 | S | search for traps |
 
@@ -59,6 +63,7 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 
 - **Memory:**
   - The program sits at `$0E00`, and its font loads as a second block at `$5C00`.
+  - The 3D view tables (about 4K) load as a third block into physical page `$3B`. They are assembled for `$E000`, and the view drawing maps that page there while it draws.
   - The two screens are 5 MMU pages each (`$30-$34` and `$28-$2C`). They are mapped at `$6000-$FDFF` and flipped at vertical blank.
   - A small text journal replays log text and status-bar changes onto the other screen.
 - **3D view:**

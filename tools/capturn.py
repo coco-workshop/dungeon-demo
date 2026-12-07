@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cap3d as C
 from PIL import Image, ImageDraw
 S=C.S
-KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8)}
+KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),7:(7,8)}
 def run(keys,setup):
     c=C.boot(); setup(c)
     frames=[]; st={'k':None,'q':list(keys)}
@@ -13,7 +13,7 @@ def run(keys,setup):
     c.keyfn=keyfn
     # redraw once
     C.call(c,S['Redraw']); frames.append(('start',C.grab(c))); c.pc=S['main']; c.s=0x6000
-    lab={1:'fwd',2:'back',3:'left',4:'right'}
+    lab={1:'fwd',2:'back',3:'left',4:'right',7:'attack'}
     while True:
         if c.pc==S['Present'] and st['cur']: frames.append((st['cur'],C.grab(c)))
         c.step()

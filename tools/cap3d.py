@@ -9,9 +9,13 @@ def boot():
     mem=bytearray(65536); r=open(OUT+'DUNGEON.ccc','rb').read()
     c=CPU(mem,lambda col:0x7F,mmu=True); c.pc=0xC000
     for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
-    n=0
+    n=0; st={'k':0}          # press a key at the title and level screens
+    c.keyfn=lambda col:0x77 if st['k'] else 0x7F
     while c.pc!=S['gk_scan']:
+        if c.pc==S['ak_lp']: st['k']=1
+        if c.pc==S['ak_got']: st['k']=0
         c.step(); n+=1
+    c.keyfn=lambda col:0x7F
     return c
 def call(c,addr,maxn=3_000_000):
     c.s=0x5F00; c.push(0x00); c.push(0x00)   # return to $0000

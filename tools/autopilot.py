@@ -6,7 +6,7 @@ from emu import CPU
 from asm6809 import assemble
 from paths import SRC, OUT
 _,S,_=assemble(open(SRC+'dungeon.asm').read())
-KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
+KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
 dirs=[(0,-1),(1,0),(0,1),(-1,0)]
 def bfs(W,O,start,passlock,goal):
     prev={start:None};q=[start]
@@ -37,17 +37,25 @@ def check(W,O):
     assert bfs(W,O,(1,1),True,lambda p:p==st[0]),'stairs unreachable'
     return locks,sum(1 for v in O if v==4)
 def run(seedwait,maxkeys,want_frames=False):
-    mem=bytearray(65536); r=open(OUT+'DUNGEON.ccc','rb').read(); mem[0xC000:0xFF00]=r[:0x3F00]
+    r=open(OUT+'DUNGEON.ccc','rb').read()
+    class M:            # logical memory through the MMU
+        def __getitem__(self,i):
+            if isinstance(i,slice): return c.peek(i.start,i.stop-i.start)
+            return c.rd(i)
+    mem=M()
     st={'k':None,'wait':seedwait}
     def keyfn(col):
         k=st['k']
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
-    c=CPU(mem,keyfn); c.pc=0xC000
+    c=CPU(bytearray(65536),keyfn,mmu=True); c.pc=0xC000
+    for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
     n=0;info=[];levels={};frames=[]
     while n<maxkeys:
         c.step()
-        if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x5000): raise SystemExit('PC wild %04x'%c.pc)
+        if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x5300): raise SystemExit('PC wild %04x'%c.pc)
+        if c.pc==S['ak_lp'] and st['k'] is None: st['k']=1   # title, level, end screens
+        if c.pc==S['ak_got']: st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
             if st['wait']>0: st['wait']-=1; continue
             W=mem[S['MAP']:S['MAP']+256]; O=mem[S['OBJ']:S['OBJ']+256]
@@ -65,6 +73,11 @@ def run(seedwait,maxkeys,want_frames=False):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
+                    if want==f and O[ny*16+nx]>=0x10 and O[ny*16+nx]&0x7F<0x17: k=7
+                foes=[mem[S['foeo']+d] for d in range(4)]
+                if any(foes):     # a monster in your square: face it and fight
+                    want=foes.index(next(v for v in foes if v)) if not foes[f] else f
+                    k=7 if want==f else (4 if want==(f+1)&3 else 3)
                 else: k=random.choice([1,3,4,6])
                 if random.random()<0.05: k=6
             st['k']=k; n+=1; info.append((lv,mem[S['hp']],keys))

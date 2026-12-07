@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.10.0] - 2026-12-06
+
+### Added
+- **Title screen:** DUNGEON in block letters with a shadow, a doorway between two torches, and "PRESS ANY KEY". It replaces the black view the game used to start with.
+- **Space bar attacks:** space fights the monster you face: the one on that side of your square, or else one in the square ahead. With nothing there: "YOU SWING AT EMPTY AIR."
+- **Key latch:** the keyboard is now also checked while a move is being drawn. A key tapped then is remembered and acted on next, instead of being missed.
+
+### Changed
+- **Arrows never attack:** walking into a monster, or towards one in your square, is blocked ("THE RAT BLOCKS YOUR WAY!").
+- **Title, level and end screens** take any key, as they say.
+- **Grid dots precomputed:** the dotted floor and ceiling lines are lists of screen addresses made by [tools/gen3d.py](tools/gen3d.py), with no line stepping at run time (about 3% fewer cycles per move).
+- **3D view tables moved to their own page** (`$3B`, mapped at `$E000` while the view is drawn), freeing about 4K of main memory for the speedups to come.
+- The info panel lists SPACE FIGHT.
+
+### Fixed
+- The assembler now rejects a label defined twice. One duplicate (`sc_lp`) was renamed; it had worked only by luck.
+- The test tools boot through the new title screen and run with the MMU on.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added

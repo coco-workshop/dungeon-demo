@@ -1,12 +1,13 @@
 ********************************************************************
 * CART.ASM - ROM pack loader for DUNGEON
 * The CoCo 3 autostarts a cartridge at $C000. This unpacks the game
-* (assembled for $0E00, plus its font block at $5C00) into RAM and
+* (assembled for $0E00, plus its font block at $5C00 and its view
+* data, which loads at $6000: physical page $3B) into RAM and
 * jumps to it; the game then switches the machine to all-RAM mode
 * itself.
 *
 * The build (tools/mkimages.py) packs each block with LZSS
-* (tools/lzss.py) and appends the two streams after "payload".
+* (tools/lzss.py) and appends the three streams after "payload".
 * A stream is a control byte, then 8 items, high bit first:
 *   bit 0: one literal byte
 *   bit 1: a match, two bytes hhhhLLLL oooooooo: copy LLLL+3 bytes
@@ -27,6 +28,8 @@ cstart  orcc    #$50
         bsr     Unpack
         ldu     #LOADADR2       second block (the font), whose
         bsr     Unpack          stream follows the first
+        ldu     #LOADADR3       third: the view data, into the RAM
+        bsr     Unpack          at $6000 (page $3B), where it stays
         jmp     EXECADR
 
 * Unpack: stream at X -> output at U. Returns X past the stream.
