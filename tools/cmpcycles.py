@@ -15,7 +15,8 @@ def measure(asmfile,ccc,nkeys=120):
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
     c=CPU(mem,keyfn,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
+    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
+    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
     n=0; cyc=0; counting=False
     while n<nkeys:
         if counting and not(S['GetKey']<=c.pc<S['gk_hit']+3): cyc+=cost(c.rd,c.pc)

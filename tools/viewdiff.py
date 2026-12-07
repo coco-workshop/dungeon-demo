@@ -10,7 +10,8 @@ def booted(ccc, asm):
     _,S,_=assemble(open(asm).read()); r=open(ccc,'rb').read()
     st={'k':0}
     c=CPU(bytearray(65536),lambda col:0x77 if st['k'] else 0x7F,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
+    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
+    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
     while c.pc!=S['gk_scan']:
         if c.pc==S.get('ak_lp',-1): st['k']=1
         if c.pc==S.get('ak_got',-1): st['k']=0

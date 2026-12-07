@@ -21,6 +21,12 @@ ZOFF    equ     $5FF3           match offset (2 bytes)
 
         org     $C000
 cstart  orcc    #$50
+        lda     #$C4            MC3 off: $FE00-$FEFF shows the pack's
+        sta     $FF90           ROM, not the constant RAM page (BASIC
+*                               turns it on for its vectors), so the
+*                               last 256 bytes of the pack can be read
+*                               (interrupts are off; the game sets
+*                               $FF90 itself when it starts)
         lds     #$5FF0          (stack and unpacker variables up in
 *                               the game's stack page, clear of it)
         ldx     #payload

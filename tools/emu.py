@@ -17,8 +17,10 @@ class CPU:
     def display(s):
         st=(s.m[0xFF9D]<<8|s.m[0xFF9E])*8
         return bytes(s.phys[st:st+160*225]) if s.mmu else None
+    rom_fe=None     # the pack's $FE00-$FEFF: seen only while $FF90 MC3 is off
     def rd(s,a):
         a&=0xFFFF
+        if s.rom_fe is not None and 0xFE00<=a<0xFF00 and not s.m[0xFF90]&8: return s.rom_fe[a-0xFE00]
         if a==0xFF00: return s.keyfn(s.col)
         if a==0xFF03: return s.m[a]|(0x80 if getattr(s,'vs',1) else 0)
         if a==0xFF02: s.vs=0; return s.m[a]

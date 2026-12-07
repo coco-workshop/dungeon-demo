@@ -20,7 +20,8 @@ def run(nkeys=60):
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
     c=CPU(bytearray(65536),keyfn,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
+    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
+    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
     n=0; prof={}; counting=False; tot=0; frc=[None,0]
     while n<nkeys:
         if counting and not(S['GetKey']<=c.pc<S['gk_hit']+3) and c.pc<0xC000:

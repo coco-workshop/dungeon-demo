@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.4] - 2026-12-07
+
+### Fixed
+- **ROM pack: stray pixels and freezes (since 0.14.1).** The pack had grown into `$FE00-$FEFF`, which a CoCo 3 shows as its constant RAM page while `$FF90` MC3 is on (BASIC turns it on for its vectors). The unpacker read RAM there instead of the pack, corrupting the end of the 3D view data (the floor grid's dot lists): dots at random screen addresses, and at worst a runaway view. The loader now turns MC3 off (`$FF90 = $C4`, interrupts off) before unpacking; the game sets `$FF90` itself when it starts. The disk version was not affected.
+- **Test tools** now model it: the emulator shows the pack's last page only while MC3 is off, and the tools boot with `$FF90 = $CC` as BASIC leaves it. The 0.14.3 pack shows the stray dots there; this one does not.
+
 ## [0.14.3] - 2026-12-07
 
 ### Changed

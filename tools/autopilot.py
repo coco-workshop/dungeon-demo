@@ -50,7 +50,8 @@ def run(seedwait,maxkeys,want_frames=False):
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
     c=CPU(bytearray(65536),keyfn,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3F00]): c.wr(0xC000+i,b)
+    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
+    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
     n=0;info=[];levels={};frames=[]
     while n<maxkeys:
         c.step()
