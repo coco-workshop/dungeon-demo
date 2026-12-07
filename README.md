@@ -10,9 +10,10 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Movement:** step by step through a procedurally generated maze. You stand in the middle of each square. Each step animates through a half-step frame, and each turn through a true 45° in-between frame.
 - **Light:** the torch lights 3 squares. As it burns down the light shrinks to 2, then 1, then none. Past the light everything is black, with dark-grey dotted outlines so you can still make out the walls.
 - **Monsters:** seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
-  - A monster wakes when you come within 4 walking steps.
+  - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
+  - A monster wakes when you come within 4 walking steps, or when it comes into your view.
   - Once awake it follows you along the corridors and attacks when it is next to you.
-  - You lose it beyond 8 steps.
+  - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
@@ -54,7 +55,7 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
   - [tools/gen3d.py](tools/gen3d.py) precomputes, for each of three viewpoints (standing, mid-step and the 45° turn), the cells around the eye far to near. For each cell it stores the screen columns of every face the eye can see: wall heights in 8.8 fixed point, door columns and corner flags.
   - At run time the 6809 only looks up the map, adds, compares and shifts. Walls are drawn column by column, with matching columns merged into rectangles.
   - Painter's order on a grid comes from sorting cells by Manhattan distance from the eye.
-- **Monsters:** each type has its own pace. When a type's turn comes, a breadth-first flood fill measures the walking distance from you to every square within 9 steps, and each awake monster steps to a neighbouring square nearer to you.
+- **Monsters:** each type has its own pace. When a type's turn comes, a breadth-first flood fill measures the walking distance from you to every square within 9 steps, and each awake monster steps to a neighbouring square nearer to you. A sleeping monster may instead take a random step (its type's chance in 8), staying within 3 squares of its home square.
 - **ROM pack:** [src/cart.asm](src/cart.asm) unpacks the program with LZSS ([tools/lzss.py](tools/lzss.py)), so the 13K program fits in about 11K of the 16K pack.
 
 ## Building

@@ -909,6 +909,13 @@ gm_1    jsr     RandN
         jsr     CellAddr
         puls    a
         sta     MHP-MAP,x
+        lda     ty              its home square (it wanders near it)
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    tx
+        sta     HOME-MAP,x
         dec     gcnt
         bne     gm_lp
 
@@ -1219,10 +1226,15 @@ mm_lp   lda     mmi
         sta     mdst
         lda     OBJ-MAP,x
         bmi     mm_awk
-        lda     mdst            asleep: wake at 4 steps or less
-        cmpa    #4
-        lbhi    mm_nx
-        lda     OBJ-MAP,x
+        lda     mdst            asleep: wake at 4 steps or less,
+        cmpa    #4              or when it is in your view
+        bls     mm_wk
+        lda     SEEN-MAP,x
+        cmpa    vframe
+        beq     mm_wk
+        jsr     Wander          else it may wander
+        lbra    mm_nx
+mm_wk   lda     OBJ-MAP,x
         ora     #$80
         sta     OBJ-MAP,x
         bra     mm_go
@@ -1262,7 +1274,17 @@ mm_dn   inc     mdir
         cmpa    #4
         blo     mm_d
         bra     mm_nx           boxed in: wait
-mm_mv   sta     UNDER-MAP,x     the new square: keep what is there
+mm_mv   jsr     MoveMon
+        inc     ievent
+mm_nx   inc     mmi
+        lbra    mm_lp
+mm_x    rts
+
+* MoveMon: move the monster on square mcel to square mnb (X = that
+* square's map cell): what is under it, its hit points and its home
+* go with it
+MoveMon lda     OBJ-MAP,x       the new square: keep what is there
+        sta     UNDER-MAP,x
         pshs    x
         ldb     mcel            the old square: put back what was
         ldx     #MAP            under it
@@ -1271,6 +1293,8 @@ mm_mv   sta     UNDER-MAP,x     the new square: keep what is there
         sta     tmp1
         lda     MHP-MAP,x
         sta     tmp2
+        lda     HOME-MAP,x
+        sta     mhome
         lda     UNDER-MAP,x
         sta     OBJ-MAP,x
         clr     UNDER-MAP,x
@@ -1279,10 +1303,108 @@ mm_mv   sta     UNDER-MAP,x     the new square: keep what is there
         sta     OBJ-MAP,x
         lda     tmp2
         sta     MHP-MAP,x
-        inc     ievent
-mm_nx   inc     mmi
-        lbra    mm_lp
-mm_x    rts
+        lda     mhome
+        sta     HOME-MAP,x
+        rts
+
+* Wander: the sleeping monster on square mcel (X = its map cell)
+* may take a random step: its type's chance in 8 (wchance), onto
+* open floor, keeping within 3 squares of home (or coming back
+* towards it). The view is redrawn only if you can see it.
+Wander  lda     OBJ-MAP,x
+        anda    #7
+        ldy     #wchance
+        lda     a,y
+        sta     tmp1
+        lbeq    wa_x            (skeletons stand guard)
+        jsr     Rand
+        andb    #7
+        cmpb    tmp1
+        lbhs    wa_x
+        lda     HOME-MAP,x
+        sta     mhome
+        jsr     Rand            a random direction
+        andb    #3
+        ldy     #nboff
+        lda     mcel
+        adda    b,y
+        sta     mnb
+        lda     posy            not onto you
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    posx
+        cmpa    mnb
+        beq     wa_x
+        ldb     mnb
+        ldx     #MAP
+        abx
+        tst     ,x              open floor, no monster, no door
+        bne     wa_x
+        lda     OBJ-MAP,x
+        cmpa    #O_MON
+        bhs     wa_x
+        cmpa    #O_DOOR
+        beq     wa_x
+        cmpa    #O_LOCK
+        beq     wa_x
+        lda     mnb             near home, or nearer to it than now
+        jsr     HomeD
+        cmpa    #3
+        bls     wa_ok
+        sta     tmp1
+        lda     mcel
+        jsr     HomeD
+        cmpa    tmp1
+        bls     wa_x
+wa_ok   ldb     mnb
+        ldx     #MAP
+        abx
+        jsr     MoveMon
+        lda     SEEN-MAP,x      seen now, or seen where it was: redraw
+        cmpa    vframe
+        beq     wa_ev
+        ldb     mcel
+        ldx     #MAP
+        abx
+        lda     SEEN-MAP,x
+        cmpa    vframe
+        bne     wa_x
+wa_ev   inc     ievent
+wa_x    rts
+
+* HomeD: A = square -> A = squares from home (mhome), the larger of
+* across and down
+HomeD   pshs    a
+        anda    #15
+        ldb     mhome
+        andb    #15
+        pshs    b
+        suba    ,s+
+        jsr     AbsA
+        sta     tmp2
+        puls    a
+        lsra
+        lsra
+        lsra
+        lsra
+        ldb     mhome
+        lsrb
+        lsrb
+        lsrb
+        lsrb
+        pshs    b
+        suba    ,s+
+        jsr     AbsA
+        cmpa    tmp2
+        bhs     hd2_x
+        lda     tmp2
+hd2_x   rts
+
+* chance in 8 of a wandering step, by type:
+*               rat snake slime goblin skeleton orc troll
+wchance fcb     4,2,1,4,0,2,1
 
 * PFlood: DIST = walking distance from you (0) out to 9 steps, $FF
 * beyond or out of reach. Breadth-first, queue at DSTK.
@@ -4755,6 +4877,8 @@ monvis  rmb     1               a monster is in the view
 nmon    rmb     1               monsters near enough to act
 mmi     rmb     1
 mlist   rmb     16              their squares
+mhome   rmb     1               home square of the one moving
+HOME    rmb     256             each monster's home square
 mx0     rmb     1
 my0     rmb     1
 mx1     rmb     1

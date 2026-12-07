@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.2.0] - 2026-12-06
+
+### Added
+- **Wandering monsters:** while asleep, monsters take random steps near home.
+  - They keep within 3 squares of where they started, or head back towards it.
+  - Chance per step, by type: rats and goblins 4 in 8, snakes and orcs 2 in 8, slimes and trolls 1 in 8. Skeletons stand guard.
+  - The view is redrawn only when a wanderer is in sight.
+- **Waking on sight:** a sleeping monster also wakes when it comes into your view, not only within 4 steps.
+
 ## [0.1.0] - 2026-12-06
 
 First public version.
