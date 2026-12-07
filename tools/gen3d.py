@@ -325,7 +325,7 @@ if __name__ == '__main__':
             src.append('        fcb     $FF')
     for name, mode in (('gstand', 'STAND'), ('ghalf', 'HALF'), ('gdiag', 'DIAG')):
         # each segment: band, the two squares it lies between, the
-        # number of dots, then per dot its floor and ceiling screen
+        # number of dots, two probe dots, then per dot its floor and ceiling screen
         # offsets (bit 15 set: the right pixel of the byte)
         g = grid(mode); nd = 0
         dat.append(name)
@@ -343,10 +343,13 @@ if __name__ == '__main__':
                     off = row * 160 + (x >> 1)
                     words.append(off | (0x8000 if x & 1 else 0))
             nd += len(pts)
-            dat.append('        fcb     %d,%d,%d,%d,%d,%d' % (q[4:] + (len(pts),)))
+            # probes: the first and last dot (screen byte, floor row), to
+            # tell after drawing whether this bit of floor is in view
+            (pxa, pya), (pxb, pyb) = pts[0], pts[-1]
+            dat.append('        fcb     %d,%d,%d,%d,%d,%d,%d,%d,%d,%d' % (q[4:] + (len(pts), pxa >> 1, pya, pxb >> 1, pyb)))
             for k in range(0, len(words), 8):
                 dat.append('        fdb     ' + ','.join('$%04X' % w for w in words[k:k + 8]))
-            total += 6 + 2 * len(words)
+            total += 10 + 2 * len(words)
         dat.append('        fcb     $FF')
         print(name, len(g), 'grid segments', nd, 'dots')
     # a monster sharing your square stands in the middle of the part of

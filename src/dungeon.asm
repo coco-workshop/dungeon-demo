@@ -2345,13 +2345,6 @@ AbsA    tsta
         bpl     ab_x
         nega
 ab_x    rts
-SignA   tsta                    A = -1, 0 or 1
-        beq     sg_x
-        bmi     sg_m
-        lda     #1
-sg_x    rts
-sg_m    lda     #$FF
-        rts
 
 ********************************************************************
 * GetCell: A = x, B = y  ->  A = map cell (0 floor, 1 wall)
@@ -2618,6 +2611,13 @@ R3D     lda     #DATAPG         the view data page at $E000
         bsr     R3Db
         jmp     MapBack         (and the screen back)
 R3Db    jsr     KeyPeek
+        ldx     #colmax         nothing in front in any column yet
+        ldd     #$00FF
+r3_cc   sta     ,x+             (colmax: tallest solid face so far;
+        stb     VIEWW-1,x       colown: its record, $FF none)
+        cmpx    #colmax+VIEWW
+        blo     r3_cc
+        clr     nrec
         clr     monvis          (set when a monster is drawn)
         inc     vframe          a new view: its own stamp (never 0)
         bne     r3_v
@@ -2627,18 +2627,7 @@ r3_v    lda     posx            you see your own square
         jsr     Seen
         ldb     #7              and the walls and doors all round you
 r3_nb   pshs    b               (diagonals too) go on the map, light
-        bitb    #1              or not; a diagonal one only if a side
-        beq     r3_nb0          square next to it is open (else it is
-        decb                    behind walls)
-        bsr     NbBlk
-        beq     r3_nb0
-        ldb     ,s
-        incb
-        andb    #7
-        bsr     NbBlk
-        bne     r3_nb1
-r3_nb0  ldb     ,s
-        ldx     #nb8x
+        ldx     #nb8x           or not
         lda     b,x
         adda    posx
         ldx     #nb8y
@@ -2653,23 +2642,6 @@ r3_nb0  ldb     ,s
 r3_nb1  puls    b
         decb
         bpl     r3_nb
-        bra     r3_nbx
-* NbBlk: B = one of the 8 squares round you -> Z clear if it blocks
-* the view (rock or a closed door)
-NbBlk   ldx     #nb8x
-        lda     b,x
-        adda    posx
-        ldx     #nb8y
-        ldb     b,x
-        addb    posy
-        jsr     CStat
-        cmpa    #4
-        beq     nbk_0
-        tsta
-        rts
-nbk_0   clra
-        rts
-r3_nbx
         tst     mapscan         looking only (map up): nothing drawn
         bne     r3_ns
         jsr     ToBuffer
@@ -2703,6 +2675,7 @@ r3_cell jsr     KeyPeek         (a tap during drawing)
         lda     ,u
         cmpa    #$7F
         bne     r3_c1
+        jsr     SeenPost        what is really in view goes on the map
         jmp     DrawFoe
 r3_c1   stu     cptr
         lda     ,u              world x = vx + u*ahead + v*right
@@ -2839,17 +2812,8 @@ StatDir ldx     #wdx
 * written straight to the screen.
 ********************************************************************
 FastFace
-        lda     2,x             the heights of all its columns
-        sta     ccol
-        ldu     #colhs
-ff_h    jsr     ColH
-        ldb     ccol
-        sta     b,u
-        incb
-        stb     ccol
-        ldx     fptr
-        cmpb    3,x
-        blo     ff_h
+        ldu     #colhs          (FaceCols has the column heights)
+        ldb     3,x
         lda     2,x             all of its columns
         sta     ffxs
         decb
@@ -2925,6 +2889,124 @@ ff_lp   ldx     #colhs          each column: its slivers
         jmp     fc_s2
 
 ********************************************************************
+* FaceCols: a solid face (not a doorway): its column heights into
+* colhs; where it is the tallest (nearest) face so far, it is in
+* front: colmax = its height, colown = its record (lit faces only:
+* the two squares on either side of it, for the map), else $FF.
+********************************************************************
+FaceCols
+        lda     fkind
+        cmpa    #4
+        beq     fcs_x
+        ldb     #$FF            a record for a lit face
+        tst     wcol
+        beq     fcs_0
+        ldb     nrec
+        cmpb    #48
+        bhs     fcs_f
+        lda     #4
+        mul
+        ldx     #seenq
+        abx
+        lda     bwx
+        sta     ,x+
+        lda     bwy
+        sta     ,x+
+        lda     nwx
+        sta     ,x+
+        lda     nwy
+        sta     ,x
+        ldb     nrec
+        inc     nrec
+        bra     fcs_0
+fcs_f   ldb     #$FF
+fcs_0   stb     fcrec
+        ldx     fptr
+        ldd     4,x
+        std     hcur
+        lda     2,x
+        sta     ccol
+fcs_lp  jsr     ColH            (X = fptr after)
+        ldb     ccol
+        ldu     #colhs
+        sta     b,u
+        ldu     #colmax
+        cmpa    b,u
+        blo     fcs_n
+        sta     b,u
+        lda     fcrec
+        ldu     #colown
+        sta     b,u
+fcs_n   incb
+        stb     ccol
+        cmpb    3,x
+        blo     fcs_lp
+fcs_x   rts
+
+********************************************************************
+* SeenPost: after the view, mark for the map only what is really in
+* view: the faces in front in some column, and the bits of lit floor
+* (the grid's probe dots) below the walls in front of them.
+********************************************************************
+SeenPost
+        ldx     #colown
+        lda     #$FF
+        sta     fcrec
+sp2_lp  lda     ,x+             each column's front face (runs of the
+        cmpa    fcrec           same one once)
+        beq     sp2_n
+        sta     fcrec
+        cmpa    #$FF
+        beq     sp2_n
+        pshs    x
+        ldb     #4
+        mul
+        ldx     #seenq
+        abx
+        lda     ,x
+        ldb     1,x
+        jsr     Seen
+        lda     2,x
+        ldb     3,x
+        jsr     Seen
+        puls    x
+sp2_n   cmpx    #colown+VIEWW
+        blo     sp2_lp
+        ldu     gptr            the floor: each lit grid bit whose
+sp2_g   lda     ,u              probe dots are not behind a wall
+        cmpa    #$FF
+        beq     sp2_x
+        ldx     wcptr
+        tst     a,x
+        beq     sp2_gn
+        ldx     #colmax
+        ldb     6,u
+        lda     7,u
+        suba    #64
+        cmpa    b,x
+        bhs     sp2_vis
+        ldb     8,u
+        lda     9,u
+        suba    #64
+        cmpa    b,x
+        blo     sp2_gn
+sp2_vis lda     1,u             both its squares are in view
+        ldb     2,u
+        jsr     CellW
+        jsr     Seen
+        lda     3,u
+        ldb     4,u
+        jsr     CellW
+        jsr     Seen
+sp2_gn  lda     5,u             next
+        ldb     #4
+        mul
+        addd    #10
+        leau    d,u
+        bra     sp2_g
+sp2_x   rts
+
+********************************************************************
 * DoFace: face record fptr of cell bwx,bwy
 ********************************************************************
 DoFace  ldx     fptr
@@ -2960,13 +3042,7 @@ df_go   ldx     fptr
         ldy     wcptr
         lda     a,y
         sta     wcol
-        beq     df_dk           a lit face: both squares are seen
-        lda     bwx
-        ldb     bwy
-        jsr     Seen
-        lda     nwx
-        ldb     nwy
-        jsr     Seen
+        jsr     FaceCols        what it hides, and its column heights
         ldx     fptr
 df_dk   tst     mapscan         looking only: done
         beq     df_dw
@@ -3457,7 +3533,7 @@ dg_lp   lda     ,u
         bne     dg_nx
 dg_go   lda     5,u             the dots: floor and ceiling
         sta     dlcnt
-        leau    6,u
+        leau    10,u
 dg_dl   ldd     ,u++
         bsr     DDot
         ldd     ,u++
@@ -3468,7 +3544,7 @@ dg_dl   ldd     ,u++
 dg_nx   lda     5,u             skip its dots
         ldb     #4
         mul
-        addd    #6
+        addd    #10
         leau    d,u
         bra     dg_lp
 dg_x    rts
@@ -3539,11 +3615,7 @@ DoSprite
         tst     b,x
         bne     qsp_1
         inc     cdark
-qsp_1    tst     cdark           seen (lit): mark it for the map
-        bne     qsp_sn
-        lda     bwx
-        ldb     bwy
-        jsr     Seen
+qsp_1
 qsp_sn  tst     mapscan         looking only: done
         lbne    qsp_x
         ldd     4,u             bottom row, cell width
@@ -5499,13 +5571,6 @@ shheart fcb     32,32,112,96,$DD
         fcb     80,192,176,224,$DD
         fcb     112,224,144,255,$DD
         fcb     $FF
-shface  fcb     48,32,208,224,$22
-        fcb     0,64,48,128,$22
-        fcb     208,64,255,128,$22
-        fcb     80,96,112,128,$BB
-        fcb     144,96,176,128,$BB
-        fcb     96,160,160,192,$00
-        fcb     $FF
 shdoor  fcb     32,0,224,255,$EE
         fcb     32,0,48,255,$00
         fcb     208,0,224,255,$00
@@ -5896,6 +5961,11 @@ rmy     rmb     1
 rmw     rmb     1
 rmh     rmb     1
 hidx    rmb     1               the hidden room's top left
+colmax  rmb     VIEWW           tallest solid face in each column
+colown  rmb     VIEWW           its record in seenq ($FF none)
+seenq   rmb     48*4            lit faces: the squares either side
+nrec    rmb     1
+fcrec   rmb     1
 hidy    rmb     1
 nx      rmb     1
 ny      rmb     1
@@ -6185,22 +6255,22 @@ vdiag
         fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
         fcb     $7F
 gstand
-        fcb     2,2,254,2,255,4
+        fcb     2,2,254,2,255,4,0,84,6,81
         fdb     $3480,$1AE0,$33E2,$1B82,$3344,$1C24,$32A6,$1CC6
-        fcb     0,0,255,0,0,9
+        fcb     0,0,255,0,0,9,0,127,16,106
         fdb     $4F60,$0000,$4D82,$01E2,$4C44,$0324,$4A66,$0506
         fdb     $4888,$06E8,$474A,$082A,$456C,$0A0C,$442E,$0B4E
         fdb     $4250,$0D30
-        fcb     1,1,255,1,0,7
+        fcb     1,1,255,1,0,7,16,106,28,90
         fdb     $4250,$0D30,$4072,$0F12,$3F34,$1054,$3D56,$1236
         fdb     $3C18,$1378,$3A3A,$155A,$385C,$173C
-        fcb     2,2,255,2,0,3
+        fcb     2,2,255,2,0,3,29,89,33,83
         fdb     $37BD,$17DD,$35DF,$19BF,$3401,$1BA1
-        fcb     0,0,255,1,255,9
+        fcb     0,0,255,1,255,9,0,106,16,106
         fdb     $4240,$0D20,$4242,$0D22,$4244,$0D24,$4246,$0D26
         fdb     $4248,$0D28,$424A,$0D2A,$424C,$0D2C,$424E,$0D2E
         fdb     $4250,$0D30
-        fcb     0,0,0,1,0,33
+        fcb     0,0,0,1,0,33,16,106,80,106
         fdb     $4250,$0D30,$4252,$0D32,$4254,$0D34,$4256,$0D36
         fdb     $4258,$0D38,$425A,$0D3A,$425C,$0D3C,$425E,$0D3E
         fdb     $4260,$0D40,$4262,$0D42,$4264,$0D44,$4266,$0D46
@@ -6210,65 +6280,65 @@ gstand
         fdb     $4280,$0D60,$4282,$0D62,$4284,$0D64,$4286,$0D66
         fdb     $4288,$0D68,$428A,$0D6A,$428C,$0D6C,$428E,$0D6E
         fdb     $4290,$0D70
-        fcb     0,0,0,0,1,8
+        fcb     0,0,0,0,1,8,80,106,94,124
         fdb     $4290,$0D70,$4472,$0B92,$45B4,$0A54,$4796,$0876
         fdb     $48D8,$0738,$4ABA,$055A,$4BFC,$041C,$4DDE,$023E
-        fcb     0,0,1,1,1,8
+        fcb     0,0,1,1,1,8,80,106,94,106
         fdb     $4290,$0D70,$4292,$0D72,$4294,$0D74,$4296,$0D76
         fdb     $4298,$0D78,$429A,$0D7A,$429C,$0D7C,$429E,$0D7E
-        fcb     1,1,0,1,1,7
+        fcb     1,1,0,1,1,7,67,89,79,105
         fdb     $37E3,$1803,$39C5,$1625,$3B07,$14E7,$3CE9,$1309
         fdb     $3E2B,$11CB,$400D,$0FED,$41EF,$0E0F
-        fcb     2,2,0,2,1,3
+        fcb     2,2,0,2,1,3,61,81,65,87
         fdb     $B2DD,$9CFD,$B4BF,$9B1F,$B6A1,$9941
-        fcb     1,1,255,2,255,15
+        fcb     1,1,255,2,255,15,0,89,28,89
         fdb     $37A0,$17C0,$37A2,$17C2,$37A4,$17C4,$37A6,$17C6
         fdb     $37A8,$17C8,$37AA,$17CA,$37AC,$17CC,$37AE,$17CE
         fdb     $37B0,$17D0,$37B2,$17D2,$37B4,$17D4,$37B6,$17D6
         fdb     $37B8,$17D8,$37BA,$17DA,$37BC,$17DC
-        fcb     1,1,0,2,0,20
+        fcb     1,1,0,2,0,20,29,89,67,89
         fdb     $37BD,$17DD,$37BF,$17DF,$37C1,$17E1,$37C3,$17E3
         fdb     $37C5,$17E5,$37C7,$17E7,$37C9,$17E9,$37CB,$17EB
         fdb     $37CD,$17ED,$37CF,$17EF,$37D1,$17F1,$37D3,$17F3
         fdb     $37D5,$17F5,$37D7,$17F7,$37D9,$17F9,$37DB,$17FB
         fdb     $37DD,$17FD,$37DF,$17FF,$37E1,$1801,$37E3,$1803
-        fcb     1,1,1,2,1,15
+        fcb     1,1,1,2,1,15,67,89,95,89
         fdb     $37E3,$1803,$37E5,$1805,$37E7,$1807,$37E9,$1809
         fdb     $37EB,$180B,$37ED,$180D,$37EF,$180F,$37F1,$1811
         fdb     $37F3,$1813,$37F5,$1815,$37F7,$1817,$37F9,$1819
         fdb     $37FB,$181B,$37FD,$181D,$37FF,$181F
-        fcb     2,2,1,2,2,4
+        fcb     2,2,1,2,2,4,89,81,95,84
         fdb     $32F9,$1D19,$339B,$1C7B,$343D,$1BDD,$34DF,$1B3F
         fcb     $FF
 ghalf
-        fcb     2,3,254,3,255,7
+        fcb     2,3,254,3,255,7,0,84,12,79
         fdb     $3480,$1AE0,$33E2,$1B82,$3344,$1C24,$3346,$1C26
         fdb     $32A8,$1CC8,$320A,$1D6A,$316C,$1E0C
-        fcb     0,1,255,1,0,13
+        fcb     0,1,255,1,0,13,0,127,24,95
         fdb     $4F60,$0000,$4D82,$01E2,$4C44,$0324,$4A66,$0506
         fdb     $4888,$06E8,$474A,$082A,$456C,$0A0C,$438E,$0BEE
         fdb     $4250,$0D30,$4072,$0F12,$3E94,$10F4,$3D56,$1236
         fdb     $3B78,$1418
-        fcb     1,2,255,2,0,5
+        fcb     1,2,255,2,0,5,24,95,32,84
         fdb     $3B78,$1418,$399A,$15FA,$385C,$173C,$367E,$191E
         fdb     $34A0,$1B00
-        fcb     2,3,255,3,0,3
+        fcb     2,3,255,3,0,3,32,84,36,79
         fdb     $34A0,$1B00,$3362,$1C42,$3184,$1E24
-        fcb     0,1,0,1,1,12
+        fcb     0,1,0,1,1,12,72,95,94,124
         fdb     $3BA8,$1448,$3D8A,$126A,$3ECC,$112C,$40AE,$0F4E
         fdb     $4290,$0D70,$43D2,$0C32,$45B4,$0A54,$46F6,$0916
         fdb     $48D8,$0738,$4ABA,$055A,$4BFC,$041C,$4DDE,$023E
-        fcb     1,2,0,2,1,5
+        fcb     1,2,0,2,1,5,64,84,72,95
         fdb     $34C0,$1B20,$36A2,$1942,$3884,$1764,$39C6,$1626
         fdb     $3BA8,$1448
-        fcb     2,3,0,3,1,3
+        fcb     2,3,0,3,1,3,60,79,64,84
         fdb     $319C,$1E3C,$337E,$1C5E,$34C0,$1B20
-        fcb     0,1,255,2,255,13
+        fcb     0,1,255,2,255,13,0,95,24,95
         fdb     $3B60,$1400,$3B62,$1402,$3B64,$1404,$3B66,$1406
         fdb     $3B68,$1408,$3B6A,$140A,$3B6C,$140C,$3B6E,$140E
         fdb     $3B70,$1410,$3B72,$1412,$3B74,$1414,$3B76,$1416
         fdb     $3B78,$1418
-        fcb     0,1,0,2,0,25
+        fcb     0,1,0,2,0,25,24,95,72,95
         fdb     $3B78,$1418,$3B7A,$141A,$3B7C,$141C,$3B7E,$141E
         fdb     $3B80,$1420,$3B82,$1422,$3B84,$1424,$3B86,$1426
         fdb     $3B88,$1428,$3B8A,$142A,$3B8C,$142C,$3B8E,$142E
@@ -6276,110 +6346,110 @@ ghalf
         fdb     $3B98,$1438,$3B9A,$143A,$3B9C,$143C,$3B9E,$143E
         fdb     $3BA0,$1440,$3BA2,$1442,$3BA4,$1444,$3BA6,$1446
         fdb     $3BA8,$1448
-        fcb     0,1,1,2,1,12
+        fcb     0,1,1,2,1,12,72,95,94,95
         fdb     $3BA8,$1448,$3BAA,$144A,$3BAC,$144C,$3BAE,$144E
         fdb     $3BB0,$1450,$3BB2,$1452,$3BB4,$1454,$3BB6,$1456
         fdb     $3BB8,$1458,$3BBA,$145A,$3BBC,$145C,$3BBE,$145E
-        fcb     2,3,1,3,2,6
+        fcb     2,3,1,3,2,6,84,79,94,83
         fdb     $31B4,$1E54,$3256,$1DB6,$32F8,$1D18,$339A,$1C7A
         fdb     $339C,$1C7C,$343E,$1BDE
-        fcb     1,2,255,3,255,17
+        fcb     1,2,255,3,255,17,0,84,32,84
         fdb     $3480,$1AE0,$3482,$1AE2,$3484,$1AE4,$3486,$1AE6
         fdb     $3488,$1AE8,$348A,$1AEA,$348C,$1AEC,$348E,$1AEE
         fdb     $3490,$1AF0,$3492,$1AF2,$3494,$1AF4,$3496,$1AF6
         fdb     $3498,$1AF8,$349A,$1AFA,$349C,$1AFC,$349E,$1AFE
         fdb     $34A0,$1B00
-        fcb     1,2,0,3,0,17
+        fcb     1,2,0,3,0,17,32,84,64,84
         fdb     $34A0,$1B00,$34A2,$1B02,$34A4,$1B04,$34A6,$1B06
         fdb     $34A8,$1B08,$34AA,$1B0A,$34AC,$1B0C,$34AE,$1B0E
         fdb     $34B0,$1B10,$34B2,$1B12,$34B4,$1B14,$34B6,$1B16
         fdb     $34B8,$1B18,$34BA,$1B1A,$34BC,$1B1C,$34BE,$1B1E
         fdb     $34C0,$1B20
-        fcb     1,2,1,3,1,16
+        fcb     1,2,1,3,1,16,64,84,94,84
         fdb     $34C0,$1B20,$34C2,$1B22,$34C4,$1B24,$34C6,$1B26
         fdb     $34C8,$1B28,$34CA,$1B2A,$34CC,$1B2C,$34CE,$1B2E
         fdb     $34D0,$1B30,$34D2,$1B32,$34D4,$1B34,$34D6,$1B36
         fdb     $34D8,$1B38,$34DA,$1B3A,$34DC,$1B3C,$34DE,$1B3E
         fcb     $FF
 gdiag
-        fcb     0,0,0,1,0,18
+        fcb     0,0,0,1,0,18,0,119,34,106
         fdb     $4A60,$0500,$49C2,$05A2,$4924,$0644,$4926,$0646
         fdb     $4888,$06E8,$47EA,$078A,$474C,$082C,$474E,$082E
         fdb     $46B0,$08D0,$4612,$0972,$4574,$0A14,$4576,$0A16
         fdb     $44D8,$0AB8,$443A,$0B5A,$439C,$0BFC,$439E,$0BFE
         fdb     $4300,$0CA0,$4262,$0D42
-        fcb     1,0,0,1,0,7
+        fcb     1,0,0,1,0,7,34,106,46,101
         fdb     $C262,$8D42,$C1C4,$8DE4,$C126,$8E86,$C088,$8F28
         fdb     $BFEA,$8FCA,$BFEC,$8FCC,$BF4E,$906E
-        fcb     0,0,0,0,1,18
+        fcb     0,0,0,0,1,18,61,106,95,119
         fdb     $C27D,$8D5D,$C31F,$8CBF,$C3C1,$8C21,$C3C3,$8C23
         fdb     $C465,$8B85,$C507,$8AE7,$C5A9,$8A49,$C5AB,$8A4B
         fdb     $C64D,$89AD,$C6EF,$890F,$C791,$8871,$C793,$8873
         fdb     $C835,$87D5,$C8D7,$8737,$C979,$8699,$C97B,$869B
         fdb     $CA1D,$85FD,$CABF,$855F
-        fcb     1,0,0,0,1,7
+        fcb     1,0,0,0,1,7,48,100,60,105
         fdb     $3EB0,$1110,$3F52,$1072,$3FF4,$0FD4,$4096,$0F36
         fdb     $4138,$0E98,$413A,$0E9A,$41DC,$0DFC
-        fcb     1,0,1,1,1,15
+        fcb     1,0,1,1,1,15,48,100,76,90
         fdb     $3EB0,$1110,$3E12,$11B2,$3E14,$11B4,$3D76,$1256
         fdb     $3CD8,$12F8,$3C3A,$139A,$3C3C,$139C,$3B9E,$143E
         fdb     $3B00,$14E0,$3B02,$14E2,$3A64,$1584,$39C6,$1626
         fdb     $3928,$16C8,$392A,$16CA,$388C,$176C
-        fcb     1,1,0,1,1,15
+        fcb     1,1,0,1,1,15,20,90,48,100
         fdb     $3854,$1734,$38F6,$1696,$38F8,$1698,$399A,$15FA
         fdb     $3A3C,$155C,$3ADE,$14BE,$3AE0,$14C0,$3B82,$1422
         fdb     $3C24,$1384,$3C26,$1386,$3CC8,$12E8,$3D6A,$124A
         fdb     $3E0C,$11AC,$3E0E,$11AE,$3EB0,$1110
-        fcb     1,0,2,1,2,2
+        fcb     1,0,2,1,2,2,76,90,78,89
         fdb     $388C,$176C,$37EE,$180E
-        fcb     2,0,2,1,2,7
+        fcb     2,0,2,1,2,7,78,89,90,84
         fdb     $B7EE,$980E,$B750,$98B0,$B6B2,$9952,$B6B4,$9954
         fdb     $B616,$99F6,$B578,$9A98,$B4DA,$9B3A
-        fcb     1,2,0,2,1,2
+        fcb     1,2,0,2,1,2,17,89,19,90
         fdb     $B7B1,$97D1,$B853,$9733
-        fcb     2,2,0,2,1,7
+        fcb     2,2,0,2,1,7,4,84,16,89
         fdb     $B484,$9AE4,$B526,$9A46,$B5C8,$99A8,$B5CA,$99AA
         fdb     $B66C,$990C,$B70E,$986E,$B7B0,$97D0
-        fcb     2,0,3,1,3,3
+        fcb     2,0,3,1,3,3,91,84,95,82
         fdb     $B4DB,$9B3B,$B43D,$9BDD,$B39F,$9C7F
-        fcb     2,3,0,3,1,3
+        fcb     2,3,0,3,1,3,0,82,4,84
         fdb     $3340,$1C20,$33E2,$1B82,$3484,$1AE4
-        fcb     1,1,0,2,0,11
+        fcb     1,1,0,2,0,11,0,94,20,90
         fdb     $3AC0,$14A0,$3AC2,$14A2,$3A24,$1544,$3A26,$1546
         fdb     $3988,$15E8,$398A,$15EA,$398C,$15EC,$38EE,$168E
         fdb     $38F0,$1690,$3852,$1732,$3854,$1734
-        fcb     1,0,1,0,2,10
+        fcb     1,0,1,0,2,10,76,90,94,94
         fdb     $388C,$176C,$388E,$176E,$3930,$16D0,$3932,$16D2
         fdb     $39D4,$1634,$39D6,$1636,$39D8,$1638,$3A7A,$159A
         fdb     $3A7C,$159C,$3B1E,$14FE
-        fcb     1,1,1,2,1,3
+        fcb     1,1,1,2,1,3,20,90,24,89
         fdb     $3854,$1734,$3856,$1736,$37B8,$17D8
-        fcb     2,1,1,2,1,13
+        fcb     2,1,1,2,1,13,24,89,48,84
         fdb     $37B8,$17D8,$37BA,$17DA,$371C,$187C,$371E,$187E
         fdb     $3680,$1920,$3682,$1922,$35E4,$19C4,$35E6,$19C6
         fdb     $35E8,$19C8,$354A,$1A6A,$354C,$1A6C,$34AE,$1B0E
         fdb     $34B0,$1B10
-        fcb     1,1,1,1,2,3
+        fcb     1,1,1,1,2,3,72,89,76,90
         fdb     $37E8,$1808,$388A,$176A,$388C,$176C
-        fcb     2,1,1,1,2,13
+        fcb     2,1,1,1,2,13,48,84,72,89
         fdb     $34B0,$1B10,$34B2,$1B12,$3554,$1A74,$3556,$1A76
         fdb     $35F8,$19D8,$35FA,$19DA,$35FC,$19DC,$369E,$193E
         fdb     $36A0,$1940,$3742,$18A2,$3744,$18A4,$37E6,$1806
         fdb     $37E8,$1808
-        fcb     2,1,2,2,2,6
+        fcb     2,1,2,2,2,6,48,84,58,81
         fdb     $34B0,$1B10,$3412,$1BB2,$3414,$1BB4,$3376,$1C56
         fdb     $3378,$1C58,$32DA,$1CFA
-        fcb     2,2,1,2,2,6
+        fcb     2,2,1,2,2,6,37,81,47,84
         fdb     $B2C5,$9CE5,$B367,$9C47,$B369,$9C49,$B40B,$9BAB
         fdb     $B40D,$9BAD,$B4AF,$9B0F
-        fcb     2,2,0,3,0,3
+        fcb     2,2,0,3,0,3,0,84,4,84
         fdb     $3480,$1AE0,$3482,$1AE2,$3484,$1AE4
-        fcb     2,0,2,0,3,3
+        fcb     2,0,2,0,3,3,91,84,95,84
         fdb     $B4DB,$9B3B,$B4DD,$9B3D,$B4DF,$9B3F
-        fcb     2,2,1,3,1,8
+        fcb     2,2,1,3,1,8,4,84,18,81
         fdb     $B484,$9AE4,$B486,$9AE6,$B3E8,$9B88,$B3EA,$9B8A
         fdb     $B34C,$9C2C,$B34E,$9C2E,$B350,$9C30,$B2B2,$9CD2
-        fcb     2,1,2,1,3,8
+        fcb     2,1,2,1,3,8,76,81,90,84
         fdb     $B2EC,$9D0C,$B2EE,$9D0E,$B390,$9C70,$B392,$9C72
         fdb     $B434,$9BD4,$B436,$9BD6,$B438,$9BD8,$B4DA,$9B3A
         fcb     $FF

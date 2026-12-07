@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.2] - 2026-12-07
+
+### Fixed
+- **Map fog revealed squares behind walls.** The view tables list every square that could be in view, and painting far to near draws hidden faces before nearer walls cover them; each lit face drawn used to mark its squares. Now, while the view is drawn, each screen column keeps the nearest solid face; afterwards only those faces mark their two squares, and floor squares are marked only where the grid's probe dots lie below the nearest wall. Monsters behind walls no longer wake "on sight" either.
+- **All eight squares round you** go on the map again, diagonals included (0.14.1 had wrongly hidden diagonal corners).
+
 ## [0.14.1] - 2026-12-07
 
 ### Fixed
