@@ -13,8 +13,9 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
   - A monster wakes when you come within 4 walking steps, or when it comes into your view.
   - Once awake it follows you along the corridors. When it reaches you it comes into your square ("THE GOBLIN IS UPON YOU!") on the side it came from, and attacks from its next turn on.
-  - You see it, and can fight it with ↑, only while facing that side. It blocks that way, but you can back off in any other direction, and it chases you again.
-  - Each attack flashes a small arrow at the middle of that edge of the view, pointing at the attacker: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss.
+  - You see it in the middle of the part of your square in view, and can fight it with ↑, only while facing that side. It blocks that way, but you can back off in any other direction, and it chases you again.
+  - Only one monster fits in your square. Others that reach you attack from the squares around you.
+  - Each attack flashes a small arrow at the middle of that edge of the view, pointing at the attacker: top for in front, the sides, or bottom for behind. Red means a hit, yellow a miss. Attacks from several sides show together.
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
@@ -25,7 +26,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 ![Monsters](docs/images/monsters_preview.png)
 ![Torch light](docs/images/light_preview.png)
 ![Map with fog of war](docs/images/fog_preview.png)
-![A goblin coming into your square](docs/images/closing_in.png)
+![Monsters in your square](docs/images/in_your_square.png)
 ![Attack indicators](docs/images/attack_indicator.png)
 
 ## Running it

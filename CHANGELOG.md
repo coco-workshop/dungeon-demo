@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.6.0] - 2026-12-06
+
+### Added
+- **Attacked from several sides:**
+  - Monsters that reach you while another already shares your square attack from where they stand.
+  - Each direction has its own indicator arrow, so attacks from several sides show at once. A hit stays red over a later miss from the same side.
+  - The arrows are kept by map direction, so they turn with you.
+
+### Changed
+- **Monster in your square drawn nearer:** it now stands in the middle of the part of your square you can see, a quarter square ahead. Before it stood at the square's far edge, where it looked like the next square.
+
 ## [0.5.3] - 2026-12-06
 
 ### Fixed

@@ -326,9 +326,9 @@ if __name__ == '__main__':
         for q in g:
             src.append('        fcb     ' + ','.join(str(v) for v in q))
         src.append('        fcb     $FF')
-    # a monster that has closed in on you, straight ahead, stands at the
-    # edge of your own square (half a square away) instead of mid-square
-    zc = 0.5; H = G / (zc + Z0); wid = F / (zc + Z0)
+    # a monster sharing your square stands in the middle of the part of
+    # your square you can see: a quarter square ahead (on the side it came in from)
+    zc = 0.25; H = G / (zc + Z0); wid = F / (zc + Z0)
     ft = int(round(CY + G / (zc + 0.5 + Z0))); fn = int(round(CY + G / (max(0.0, zc - 0.5) + Z0)))
     src.append('sclose  fcb     %d,%d,%d,%d,%d   centre, bottom, width, floor top, height' %
                (48, min(127, int(round(CY + H)) - 1), int(round(wid)), ft, fn - ft))

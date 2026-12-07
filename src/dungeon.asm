@@ -593,14 +593,10 @@ k_sl    jsr     NewLevel
 * Hurt: take "dmg" hit points (stops at 0).
 ********************************************************************
 MonAttack
-        lda     atkdir          the side it attacks from, as seen by
-        suba    facing          you: 0 front, 1 right, 2 back, 3 left
-        anda    #3
-        sta     hitside
-        lda     #30             shown for half a second
-        sta     hittime
-        lda     #$DD            red: a hit
-        sta     hitcol
+        ldx     #hitt           its indicator (one per direction, so
+        ldb     atkdir          attacks from several sides show
+        lda     #30             together): half a second
+        sta     b,x
         lda     #2
         jsr     RandN
         tsta
@@ -622,10 +618,19 @@ MonAttack
         jsr     PutNum
         ldx     #m_dot
         jsr     LogPut
+        ldx     #hitc           red: a hit
+        ldb     atkdir
+        lda     #$DD
+        sta     b,x
         bra     Hurt
-ma_miss lda     #$BB            yellow: a miss
-        sta     hitcol
-        lda     #10
+ma_miss ldx     #hitc           yellow: a miss (unless a hit from that
+        ldb     atkdir          side is still showing)
+        lda     b,x
+        cmpa    #$DD
+        beq     ma_m2
+        lda     #$BB
+        sta     b,x
+ma_m2   lda     #10
         jsr     LogStart
         ldx     #m_the
         jsr     LogPut
@@ -1134,11 +1139,19 @@ Idle    tst     idleon
         beq     id_x
         tst     hp
         beq     id_x
-        tst     hittime         the attack indicator times out
-        beq     id_1
-        dec     hittime
-        bne     id_1
+        ldx     #hitt           attack indicators time out
+        ldb     #3
+id_0    lda     b,x
+        beq     id_0n
+        deca
+        sta     b,x
+        bne     id_0n
+        ldx     #hitc           its colour too
+        clr     b,x
+        ldx     #hitt
         inc     ievent
+id_0n   decb
+        bpl     id_0
 id_1    inc     itick
         lda     itick           torch: every 4th tick
         anda    #3
@@ -1296,7 +1309,7 @@ mm_awk  lda     mdst            awake: lost beyond 8 steps
 mm_go   lda     mdst
         beq     mm_att          in your square: it attacks
         cmpa    #1
-        bne     mm_step
+        lbne    mm_step
         lda     posy            next to you: it comes into your square
         lsla                    (if no other monster is there yet)
         lsla
@@ -1309,7 +1322,7 @@ mm_go   lda     mdst
         abx
         lda     OBJ-MAP,x
         cmpa    #O_MON
-        lbhs    mm_nx
+        lbhs    mm_adj          taken: it attacks from where it is
         jsr     MoveMon
         ldy     #nboff          it stays on the side it came from
         clrb
@@ -1338,7 +1351,24 @@ mm_att  lda     OBJ-MAP,x       it attacks
         sta     mtype
         lda     foedir
         sta     atkdir
-        jsr     MonAttack
+        bra     mm_at2
+mm_adj  ldy     #nboff          next to you, your square taken: it
+        clrb                    attacks from its side
+mm_ad1  lda     mnb
+        adda    b,y
+        cmpa    mcel
+        beq     mm_ad2
+        incb
+        cmpb    #3
+        blo     mm_ad1
+mm_ad2  stb     atkdir
+        ldb     mcel
+        ldx     #MAP
+        abx
+        lda     OBJ-MAP,x
+        anda    #7
+        sta     mtype
+mm_at2  jsr     MonAttack
         inc     ievent
         bra     mm_nx
 mm_step clr     mdir            the first neighbour nearer to you
@@ -1724,12 +1754,18 @@ DrawView
 * hit, yellow for a miss. Strips 2, 6 and 10 pixels across (1, 3 and 5
 * bytes: odd byte counts keep it symmetric), or 2, 4 and 8 rows tall
 * on the sides.
-        tst     hittime
-        beq     dv_x
-        lda     hitcol
+        clr     hd              each map direction with an attack
+dv_d    ldx     #hitt           showing: an arrow on the side of the
+        ldb     hd              view it is on now
+        tst     b,x
+        beq     dv_n
+        ldx     #hitc
+        lda     b,x
         sta     rc
+        tfr     b,a
+        suba    facing
+        anda    #3
         ldx     #hitarr
-        lda     hitside
         ldb     #12             3 strips of 4 bytes each
         mul
         abx
@@ -1746,6 +1782,10 @@ dv_lp   pshs    b,x
         leax    4,x
         decb
         bne     dv_lp
+dv_n    inc     hd
+        lda     hd
+        cmpa    #4
+        blo     dv_d
 dv_x    rts
 *                x,y,w,h: tip, middle, base
 hitarr  fcb     47,1,1,2,46,3,3,2,45,5,5,2                  front (top)
@@ -2658,7 +2698,7 @@ dly_1   std     lerr
         bra     dly_lp
 
 * DrawFoe: a monster sharing your square stands on the side it came
-* in from (foedir): in front of you, half a square away, when you
+* in from (foedir): just in front of you when you
 * face that way
 DrawFoe tst     mapscan
         bne     dfo_x
@@ -4490,7 +4530,7 @@ gdiag
         fcb     9,84,39,81,2,2,1,3,1
         fcb     153,81,183,84,2,1,2,1,3
         fcb     $FF
-sclose  fcb     48,106,64,96,32   centre, bottom, width, floor top, height
+sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
 wltab   fdb     wl0,wl1,wl2,wl3
 bgstab  fdb     bgs0,bgs1,bgs2,bgs3
 bghtab  fdb     bgh0,bgh1,bgh2,bgh3
@@ -5002,9 +5042,9 @@ ylim    rmb     1
 tmpw    rmb     2
 tmp2    rmb     1
 atkdir  rmb     1               map direction an attack comes from
-hitside rmb     1               ...as seen by you (0 front, 1 right..)
-hitcol  rmb     1               red hit, yellow miss
-hittime rmb     1               ticks left to show it
+hitt    rmb     4               per map direction: ticks left to show
+hitc    rmb     4               ...its attack indicator, red hit/yellow miss
+hd      rmb     1
 foedir  rmb     1               side of your square a monster in it is on
 mapscan rmb     1               1: the view only looks, for the map
 vframe  rmb     1               stamp of the latest view
