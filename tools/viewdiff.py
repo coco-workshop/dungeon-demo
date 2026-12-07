@@ -5,6 +5,7 @@ monsters and objects of the level). Usage:
 import sys, os, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
 from asm6809 import assemble
+MW=24
 def booted(ccc, asm):
     _,S,_=assemble(open(asm).read()); r=open(ccc,'rb').read()
     st={'k':0}
@@ -36,11 +37,11 @@ if __name__=='__main__':
     n=int(sys.argv[5]) if len(sys.argv)>5 else 60
     # same level in both: copy the map, objects and hp from build A to B
     for nm in ('MAP','OBJ','MHP'):
-        for i in range(256): b[0].wr(b[1][nm]+i,a[0].rd(a[1][nm]+i))
+        for i in range(MW*MW): b[0].wr(b[1][nm]+i,a[0].rd(a[1][nm]+i))
     rng=random.Random(1); bad=0
-    W=[i for i in range(256) if a[0].rd(a[1]['MAP']+i)==0]
+    W=[i for i in range(MW*MW) if a[0].rd(a[1]['MAP']+i)==0]
     for k in range(n):
-        i=rng.choice(W); x,y=i%16,i//16; f=rng.randrange(4)
+        i=rng.choice(W); x,y=i%MW,i//MW; f=rng.randrange(4)
         mode=rng.choice(['STAND','STAND','HALF','DIAG']); fuel=rng.choice([0,20,40,90])
         sa=shot(*a,x,y,f,mode,fuel); sb=shot(*b,x,y,f,mode,fuel)
         if sa!=sb:

@@ -25,9 +25,12 @@ def call(c,addr,maxn=3_000_000):
         if n>maxn: raise SystemExit('runaway at %04x'%c.pc)
     return n
 def setmap(c,rows,objs):
-    for y in range(16):
-        for x in range(16): c.wr(S['MAP']+y*16+x,1 if rows[y][x]=='#' else 0); c.wr(S['OBJ']+y*16+x,0)
-    for (x,y),o in objs.items(): c.wr(S['OBJ']+y*16+x,o)
+    W=S['MAPW']             # rows smaller than the map: the rest is rock
+    for y in range(W):
+        for x in range(W):
+            r=rows[y][x] if y<len(rows) and x<len(rows[y]) else '#'
+            c.wr(S['MAP']+y*W+x,1 if r=='#' else 0); c.wr(S['OBJ']+y*W+x,0)
+    for (x,y),o in objs.items(): c.wr(S['OBJ']+y*W+x,o)
 def pal(c):
     def rgb(v): return (85*(((v>>5)&1)<<1|((v>>2)&1)),85*(((v>>4)&1)<<1|((v>>1)&1)),85*(((v>>3)&1)<<1|(v&1)))
     return [rgb(c.m[0xFFB0+i]) for i in range(16)]

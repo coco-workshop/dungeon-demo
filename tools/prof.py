@@ -7,6 +7,7 @@ import autopilot as A
 from asm6809 import assemble
 from cycles import cost
 from paths import SRC, OUT
+MW=A.MW
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
 def run(nkeys=60):
     _,S,_=assemble(open(SRC+'dungeon.asm').read())
@@ -35,14 +36,14 @@ def run(nkeys=60):
         if c.pc==S.get('ak_got'): st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
             if st['wait']>0: st['wait']-=1; continue
-            W=c.peek(S['MAP'],256); O=c.peek(S['OBJ'],256)
+            W=c.peek(S['MAP'],MW*MW); O=c.peek(S['OBJ'],MW*MW)
             x,y,f,keys=[c.peek(S[k])[0] for k in ('posx','posy','facing','keys')]
             k=1
             if sum(W):
                 counting=True
-                kc=[(i%16,i//16) for i in range(256) if O[i]==6]
+                kc=[(i%MW,i//MW) for i in range(MW*MW) if O[i]==6]
                 path=A.bfs(W,O,(x,y),keys>0,lambda p:p in kc) if kc else None
-                if not path: path=A.bfs(W,O,(x,y),keys>0,lambda p:O[p[1]*16+p[0]]==1)
+                if not path: path=A.bfs(W,O,(x,y),keys>0,lambda p:O[p[1]*MW+p[0]]==1)
                 if path and len(path)>1:
                     nx,ny=path[1]; want=A.dirs.index((nx-x,ny-y)); k=1 if want==f else (4 if want==(f+1)&3 else 3)
                 if rng.random()<0.15: k=rng.choice([3,4,2])

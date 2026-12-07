@@ -31,22 +31,29 @@
 ********************************************************************
 
 SCREEN  equ     $6000           logical address of the screen
-JBUF    equ     $5300           text journal (see Present); the
-*                               program and its variables end below
-JEND    equ     $5700           journal limit (1K; a busy frame uses
-*                               about 650 bytes)
-HOME    equ     $5700           each monster's home square (256)
+FONT2   equ     $0400           the font split for PutChar (1K, built
+*                               at start in the low RAM BASIC used)
+JBUF    equ     $0800           text journal (see Present)
+JEND    equ     $0C00           journal limit (1K; a busy frame uses
+*                               about 650 bytes); the stack is
+*                               $0C00-$0DFF, below the program
 DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
 LOGTOP  equ     131             first pixel row of the message log
 LOGBOT  equ     LOGTOP+48       pixel row of the newest log line
-MAPW    equ     16              map is 16x16 cells, 1 byte per cell
-MAP     equ     $5800           map: 1 = wall, 0 = floor
-OBJ     equ     MAP+$100        object in each cell (see O_ values)
-MHP     equ     MAP+$200        hit points of the monster in a cell
-DSTK    equ     MAP+$300        cell stack for the maze generator
+MAPW    equ     24              map is 24x24 cells, 1 byte per cell
+NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
+MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
+OBJ     equ     MAP+NCELL       object in each cell (see O_ values)
+MHP     equ     OBJ+NCELL       hit points of the monster in a cell
+SEEN    equ     MHP+NCELL       map squares seen (the view's stamp)
+DIST    equ     SEEN+NCELL      walking distance from you
+UNDER   equ     DIST+NCELL      what a monster is standing on
+HOME    equ     UNDER+NCELL     a monster's home, relative to it:
+*                               (dx+8)*16 + (dy+8), clamped to +-7
+DSTK    equ     HOME+NCELL      queue / stack (576 entries) up to $6000
 MAXHP   equ     30
 LASTLV  equ     10              the stairs on this level lead out: you win
 O_STAIR equ     1               objects: stairs down
@@ -65,7 +72,7 @@ O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
         org     $0E00
 
 start   orcc    #$50            interrupts off: we own the machine
-        lds     #$6000          stack below the screen ($5E00-$5FFF)
+        lds     #$0E00          stack below the program ($0C00-$0DFF)
         sta     $FFDF           all-RAM mode (needed when run from a cart)
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags such as
@@ -73,7 +80,7 @@ st_clr  clr     ,x+             mapscan must start at 0)
         cmpx    #varend
         blo     st_clr
         ldx     #font           split the font for PutChar
-        ldu     #font2
+        ldu     #FONT2
 st_fnt  ldb     ,x+
         tfr     b,a
         lsra
@@ -1103,7 +1110,7 @@ nl_f    sta     facing
         rts
 
 ********************************************************************
-* Generate: random maze on the odd cells (1,3,...,13) by depth-
+* Generate: random maze on the odd cells (1,3,...,21) by depth-
 * first search, a few extra openings so there are loops, then
 * stairs, monsters and traps.
 ********************************************************************
@@ -1115,7 +1122,7 @@ gn_clr  lda     #1
         clr     UNDER-MAP,x
         clr     SEEN-MAP,x      nothing seen yet
         leax    1,x
-        cmpx    #MAP+256
+        cmpx    #MAP+NCELL
         bne     gn_clr
 
         clr     foeo            nothing in your square
@@ -1153,13 +1160,13 @@ gn_dir  sta     gdir
         lslb
         addb    cy
         stb     ty
-        lda     tx              inside 1..13?
+        lda     tx              inside 1..21?
         deca
-        cmpa    #13
+        cmpa    #MAPW-3
         bhs     gn_nx
         lda     ty
         deca
-        cmpa    #13
+        cmpa    #MAPW-3
         bhs     gn_nx
         lda     tx
         ldb     ty
@@ -1211,13 +1218,13 @@ gn_go   jsr     RandN           pick one at random
         std     ,u++
         jmp     gn_loop
 
-gn_done lda     #12             knock out some walls between cells
+gn_done lda     #30             knock out some walls between cells
         sta     gcnt
-gn_lp   lda     #13
+gn_lp   lda     #MAPW-3
         jsr     RandN
         inca
         sta     tx
-        lda     #13
+        lda     #MAPW-3
         jsr     RandN
         inca
         sta     ty
@@ -1230,16 +1237,64 @@ gn_lp   lda     #13
 gn_lnx  dec     gcnt
         bne     gn_lp
 
-        lda     level           secret doors: 2 + level/3 walls
+        lda     #3              rooms: 3-5 of them, 2x3 to 3x5
+        jsr     RandN
+        adda    #3
+        sta     gcnt
+gr_lp   lda     #2              one side 2 or 3, the other 3 to 5
+        jsr     RandN
+        adda    #2
+        sta     rmw
+        lda     #3
+        jsr     RandN
+        adda    #3
+        sta     rmh
+        jsr     Rand            either way round
+        andb    #1
+        beq     gr_1
+        lda     rmw
+        ldb     rmh
+        sta     rmh
+        stb     rmw
+gr_1    lda     #MAPW-1         top left: inside the outer wall
+        suba    rmw
+        jsr     RandN
+        inca
+        sta     rmx
+        lda     #MAPW-1
+        suba    rmh
+        jsr     RandN
+        inca
+        sta     rmy
+        sta     ty
+gr_row  lda     rmx
+        sta     tx
+        ldb     rmw
+        stb     tmp2
+gr_col  lda     tx
+        ldb     ty
+        jsr     SetFloor
+        inc     tx
+        dec     tmp2
+        bne     gr_col
+        inc     ty
+        lda     ty
+        suba    rmy
+        cmpa    rmh
+        blo     gr_row
+        dec     gcnt
+        bne     gr_lp
+
+        lda     level           secret doors: 3 + level/3 walls
         ldb     #85             between two cells ((A*85)>>8 = A/3)
         mul
-        adda    #2
+        adda    #3
         sta     gcnt
-gs_lp   lda     #13
+gs_lp   lda     #MAPW-3
         jsr     RandN
         inca
         sta     tx
-        lda     #13
+        lda     #MAPW-3
         jsr     RandN
         inca
         sta     ty
@@ -1249,8 +1304,17 @@ gs_lp   lda     #13
         lda     tx
         ldb     ty
         jsr     CellAddr
-        tst     ,x              still rock, not already secret
-        beq     gs_lp
+        tst     ,x              still rock, not already secret,
+        beq     gs_lp           with open squares on both sides
+        tst     -1,x            (rooms can leave walls with rock on
+        bne     gs_ns           one side)
+        tst     1,x
+        beq     gs_ok
+gs_ns   tst     -MAPW,x
+        bne     gs_lp
+        tst     MAPW,x
+        bne     gs_lp
+gs_ok
         lda     OBJ-MAP,x
         bne     gs_lp
         lda     #O_SECRT
@@ -1258,27 +1322,27 @@ gs_lp   lda     #13
         dec     gcnt
         bne     gs_lp
 
-        lda     #4              stairs: a cell in the far quarter
+        lda     #5              stairs: a cell in the far quarter
         jsr     RandN
         lsla
-        adda    #7
+        adda    #13
         sta     tx
-        lda     #4
+        lda     #5
         jsr     RandN
         lsla
-        adda    #7
+        adda    #13
         tfr     a,b
         lda     #O_STAIR
         sta     oval
         lda     tx
         jsr     SetObj
 
-        lda     level           doors: 4 + level/2, up to 8; the
+        lda     level           doors: 8 + level/2, up to 12; the
         lsra                    first 1 (2 from level 3) are locked
-        adda    #4
-        cmpa    #8
+        adda    #8
+        cmpa    #12
         bls     gd_0
-        lda     #8
+        lda     #12
 gd_0    sta     gcnt
         lda     #1
         ldb     level
@@ -1288,10 +1352,22 @@ gd_0    sta     gcnt
 gd_1    sta     nlock
         sta     ltmp
 gd_lp   jsr     RandFree        a free square between two cells
-        lda     tx              (x+y odd)
-        adda    ty
+        lda     tx              (x+y odd), in a corridor: rock on
+        adda    ty              both sides of it
         bita    #1
         beq     gd_lp
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        tst     -1,x
+        beq     gd_ns
+        tst     1,x
+        bne     gd_ok
+gd_ns   tst     -MAPW,x
+        beq     gd_lp
+        tst     MAPW,x
+        beq     gd_lp
+gd_ok
         lda     #O_DOOR
         tst     ltmp
         beq     gd_2
@@ -1315,22 +1391,22 @@ gk_un   lda     ,x
         lda     #O_DOOR
         sta     ,x
 gk_un1  leax    1,x
-        cmpx    #OBJ+256
+        cmpx    #OBJ+NCELL
         bne     gk_un
         bra     gk_done
 gk_lp0  lda     nlock           one key per locked door, all in
         sta     gcnt            the part you can reach without keys
-gk_lp   lda     #13             any reachable empty square but 1,1
+gk_lp   lda     #MAPW-3         any reachable empty square but 1,1
         jsr     RandN
         inca
         sta     tx
-        lda     #13
+        lda     #MAPW-3
         jsr     RandN
         inca
         ldb     tx
         exg     a,b
         jsr     CellAddr
-        cmpx    #MAP+$11
+        cmpx    #MAP+MAPW+1
         beq     gk_lp
         tst     ,x
         bne     gk_lp
@@ -1369,7 +1445,7 @@ gk_done
 gw_1    sta     MHP-MAP,x
 gw_done
 
-        bsr     gn_cnt          monsters: 3 + level, up to 10
+        bsr     gn_cnt          monsters: 6 + level, up to 14
 gm_lp   jsr     RandFree
         lda     level           type 0 .. min(2*level, 6): rats, snakes
         lsla                    and slimes first; goblins and
@@ -1393,17 +1469,12 @@ gm_1    jsr     RandN
         jsr     CellAddr
         puls    a
         sta     MHP-MAP,x
-        lda     ty              its home square (it wanders near it)
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    tx
+        lda     #$88            its home: here (it wanders near it)
         sta     HOME-MAP,x
         dec     gcnt
         bne     gm_lp
 
-        bsr     gn_cnt          traps: 3 + level, up to 10
+        bsr     gn_cnt          traps: 6 + level, up to 14
 gt_lp   jsr     RandFree
         lda     #O_TRAP
         sta     oval
@@ -1415,10 +1486,10 @@ gt_lp   jsr     RandFree
         rts
 
 gn_cnt  lda     level
-        adda    #3
-        cmpa    #10
+        adda    #6
+        cmpa    #14
         bls     gc_1
-        lda     #10
+        lda     #14
 gc_1    sta     gcnt
         rts
 
@@ -1431,27 +1502,27 @@ gc_1    sta     gcnt
 ********************************************************************
 Flood   ldx     #MHP
 fl_clr  clr     ,x+
-        cmpx    #MHP+256
+        cmpx    #MHP+NCELL
         bne     fl_clr
         ldu     #DSTK           read pointer
         ldy     #DSTK           write pointer
-        lda     #$11            1,1
-        sta     ,y+
-        inc     MHP+$11
+        ldd     #MAPW+1         1,1
+        std     ,y++
+        inc     MHP+MAPW+1
 fl_lp   pshs    y
         cmpu    ,s++
         beq     fl_x
-        lda     ,u+
-        sta     fcell
+        ldd     ,u++
+        std     fcell
         clr     fdir
 fl_d    ldx     #nboff
         ldb     fdir
-        lda     fcell
-        adda    b,x
-        sta     fnb
-        tfr     a,b
-        ldx     #MAP
-        abx
+        lslb
+        ldd     b,x
+        addd    fcell
+        std     fnb
+        addd    #MAP
+        tfr     d,x
         tst     ,x
         bne     fl_n            wall
         tst     MHP-MAP,x
@@ -1460,8 +1531,8 @@ fl_d    ldx     #nboff
         cmpa    #O_LOCK
         beq     fl_n            locked door
         inc     MHP-MAP,x
-        lda     fnb
-        sta     ,y+
+        ldd     fnb
+        std     ,y++
 fl_n    inc     fdir
         lda     fdir
         cmpa    #4
@@ -1476,23 +1547,25 @@ cf_lp   tst     MHP-MAP,x
         beq     cf_n
         tst     OBJ-MAP,x
         bne     cf_n
-        cmpx    #MAP+$11
+        cmpx    #MAP+MAPW+1
         beq     cf_n
         inca
+        bne     cf_n            (255 is plenty)
+        deca
 cf_n    leax    1,x
-        cmpx    #MAP+256
+        cmpx    #MAP+NCELL
         bne     cf_lp
         rts
 
-nboff   fcb     -16,1,16,-1         N E S W as map index steps
+nboff   fdb     -MAPW,1,MAPW,-1     N E S W as map index steps
 
 * RandFree: tx,ty = random empty floor cell away from the start
 RandFree
-rf_lp   lda     #13
+rf_lp   lda     #MAPW-3
         jsr     RandN
         inca
         sta     tx
-        lda     #13
+        lda     #MAPW-3
         jsr     RandN
         inca
         sta     ty
@@ -1777,24 +1850,25 @@ mm_sc   lda     ,x
         cmpa    #16
         bhs     mm_n
         ldy     #mlist
+        lsla
         leay    a,y
         tfr     x,d
         subd    #OBJ
-        stb     ,y              its square (index into the map)
+        std     ,y              its square (index into the map)
         inc     nmon
 mm_n    leax    1,x
-        cmpx    #OBJ+256
+        cmpx    #OBJ+NCELL
         blo     mm_sc
         clr     mmi             2) each one acts
 mm_lp   lda     mmi
         cmpa    nmon
         lbhs    mm_x
         ldy     #mlist
-        lda     a,y
-        sta     mcel
-        tfr     a,b
-        ldx     #MAP
-        abx
+        lsla
+        ldd     a,y
+        std     mcel
+        addd    #MAP
+        tfr     d,x
         lda     DIST-MAP,x      walking distance to you
         sta     mdst
         lda     OBJ-MAP,x
@@ -1822,29 +1896,29 @@ mm_go   lda     mdst
         lbeq    mm_att          in your square: it attacks
         cmpa    #1
         lbne    mm_step
-        ldy     #nboff          next to you: it comes into your square
-        clrb                    on its side, if that side is free
-        lda     posy
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    posx
-        sta     mnb
-mm_fd   lda     mnb
-        adda    b,y
-        cmpa    mcel
+        jsr     PosIdx          next to you: it comes into your square
+        std     mnb             on its side, if that side is free
+        clr     mfd
+mm_fd   ldy     #nboff
+        ldb     mfd
+        lslb
+        ldd     b,y
+        addd    mnb
+        cmpd    mcel
         beq     mm_fd2
-        incb
-        cmpb    #3
+        inc     mfd
+        lda     mfd
+        cmpa    #3
         blo     mm_fd
-mm_fd2  stb     fside
+mm_fd2  ldb     mfd
+        stb     fside
         ldy     #foeo
         tst     b,y
         lbne    mm_nx           taken: it waits its turn
-        ldb     mcel            take it off the map...
-        ldx     #MAP
-        abx
+        ldd     mcel            take it off the map...
+        addd    #MAP
+        tfr     d,x
+        ldb     fside
         lda     OBJ-MAP,x
         anda    #$9F            (awake)
         ldb     fside           ...into the slot
@@ -1873,12 +1947,12 @@ mm_att  lbra    mm_nx           (nothing on the map is in your square)
 mm_step clr     mdir            the first neighbour nearer to you
 mm_d    ldy     #nboff          that has no monster on it
         ldb     mdir
-        lda     mcel
-        adda    b,y
-        sta     mnb
-        tfr     a,b
-        ldx     #MAP
-        abx
+        lslb
+        ldd     b,y
+        addd    mcel
+        std     mnb
+        addd    #MAP
+        tfr     d,x
         lda     DIST-MAP,x
         cmpa    mdst
         bhs     mm_dn
@@ -1902,14 +1976,16 @@ mm_x    rts
 MoveMon lda     OBJ-MAP,x       the new square: keep what is there
         sta     UNDER-MAP,x
         pshs    x
-        ldb     mcel            the old square: put back what was
-        ldx     #MAP            under it
-        abx
+        ldd     mcel            the old square: put back what was
+        addd    #MAP            under it
+        tfr     d,x
         lda     OBJ-MAP,x
         sta     tmp1
         lda     MHP-MAP,x
         sta     tmp2
-        lda     HOME-MAP,x
+        lda     HOME-MAP,x      (home moves the other way: it is
+        ldb     mdir            kept relative to the monster)
+        jsr     HomeMv
         sta     mhome
         lda     UNDER-MAP,x
         sta     OBJ-MAP,x
@@ -1922,6 +1998,45 @@ MoveMon lda     OBJ-MAP,x       the new square: keep what is there
         lda     mhome
         sta     HOME-MAP,x
         rts
+
+* HomeMv: A = relative home, B = direction the monster steps ->
+* A = its home relative to the new square (each half clamped 1-15)
+HomeMv  pshs    b,x
+        tfr     a,b
+        lsra                    A = dx+8, B = dy+8
+        lsra
+        lsra
+        lsra
+        andb    #$0F
+        pshs    d
+        ldb     2,s             direction
+        ldx     #hmdx
+        lda     ,s
+        adda    b,x
+        bsr     hm_cl
+        sta     ,s
+        ldx     #hmdy
+        lda     1,s
+        adda    b,x
+        bsr     hm_cl
+        sta     1,s
+        puls    d
+        lsla
+        lsla
+        lsla
+        lsla
+        pshs    b
+        ora     ,s+
+        puls    b,x,pc
+hm_cl   cmpa    #1
+        bge     hm_c1
+        lda     #1
+hm_c1   cmpa    #15
+        ble     hm_c2
+        lda     #15
+hm_c2   rts
+hmdx    fcb     0,-1,0,1            a step N E S W moves home this way
+hmdy    fcb     1,0,-1,0
 
 * Wander: the sleeping monster on square mcel (X = its map cell)
 * may take a random step: its type's chance in 8 (wchance), onto
@@ -1941,21 +2056,18 @@ Wander  lda     OBJ-MAP,x
         sta     mhome
         jsr     Rand            a random direction
         andb    #3
+        stb     mdir
+        lslb
         ldy     #nboff
-        lda     mcel
-        adda    b,y
-        sta     mnb
-        lda     posy            not onto you
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    posx
-        cmpa    mnb
-        beq     wa_x
-        ldb     mnb
-        ldx     #MAP
-        abx
+        ldd     b,y
+        addd    mcel
+        std     mnb
+        jsr     PosIdx          not onto you
+        cmpd    mnb
+        lbeq    wa_x
+        ldd     mnb
+        addd    #MAP
+        tfr     d,x
         tst     ,x              open floor, no monster, no door
         bne     wa_x
         lda     OBJ-MAP,x
@@ -1965,39 +2077,40 @@ Wander  lda     OBJ-MAP,x
         beq     wa_x
         cmpa    #O_LOCK
         beq     wa_x
-        lda     mnb             near home, or nearer to it than now
+        lda     mhome           near home, or nearer to it than now
+        ldb     mdir
+        pshs    x
+        jsr     HomeMv
+        puls    x
         jsr     HomeD
         cmpa    #3
         bls     wa_ok
         sta     tmp1
-        lda     mcel
+        lda     mhome
         jsr     HomeD
         cmpa    tmp1
         bls     wa_x
-wa_ok   ldb     mnb
-        ldx     #MAP
-        abx
+wa_ok   ldd     mnb
+        addd    #MAP
+        tfr     d,x
         jsr     MoveMon
         lda     SEEN-MAP,x      seen now, or seen where it was: redraw
         cmpa    vframe
         beq     wa_ev
-        ldb     mcel
-        ldx     #MAP
-        abx
+        ldd     mcel
+        addd    #MAP
+        tfr     d,x
         lda     SEEN-MAP,x
         cmpa    vframe
         bne     wa_x
 wa_ev   inc     ievent
 wa_x    rts
 
-* HomeD: A = square -> A = squares from home (mhome), the larger of
+* HomeD: A = relative home -> A = squares from home, the larger of
 * across and down
 HomeD   pshs    a
         anda    #15
-        ldb     mhome
-        andb    #15
-        pshs    b
-        suba    ,s+
+        suba    #8
         jsr     AbsA
         sta     tmp2
         puls    a
@@ -2005,13 +2118,7 @@ HomeD   pshs    a
         lsra
         lsra
         lsra
-        ldb     mhome
-        lsrb
-        lsrb
-        lsrb
-        lsrb
-        pshs    b
-        suba    ,s+
+        suba    #8
         jsr     AbsA
         cmpa    tmp2
         bhs     hd2_x
@@ -2025,24 +2132,20 @@ wchance fcb     4,2,1,4,0,2,1
 * Eject: you step away; each monster in your square goes back to
 * the square on its side (or, if that is taken, the square you are
 * leaving) and chases you from there
-Eject   lda     posy
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    posx
-        sta     ejp
+Eject   jsr     PosIdx
+        std     ejp
         clr     ejs
 ej_lp   ldx     #foeo
         ldb     ejs
         lda     b,x
         beq     ej_nx
         ldy     #nboff          its side's square
-        lda     ejp
-        adda    b,y
+        lslb
+        ldd     b,y
+        addd    ejp
         bsr     EjFree
         beq     ej_put
-        lda     ejp             else the one you leave
+        ldd     ejp             else the one you leave
         bsr     EjFree
         bne     ej_nx           (nowhere: it stays, rare)
 ej_put  lda     OBJ-MAP,x       (X = the map cell) keep what is there
@@ -2063,11 +2166,10 @@ ej_nx   inc     ejs
         cmpa    #4
         blo     ej_lp
         rts
-* EjFree: A = square -> X = its map cell, Z set if a monster can go
+* EjFree: D = square -> X = its map cell, Z set if a monster can go
 * there (floor, no monster, no door)
-EjFree  tfr     a,b
-        ldx     #MAP
-        abx
+EjFree  addd    #MAP
+        tfr     d,x
         tst     ,x
         bne     ef_n
         lda     OBJ-MAP,x
@@ -2085,31 +2187,24 @@ ef_n    lda     #1
 * PFlood: DIST = walking distance from you (0) out to 9 steps, $FF
 * beyond or out of reach. Breadth-first, queue at DSTK.
 PFlood  ldx     #DIST
-        lda     #$FF
-pf_clr  sta     ,x+
-        cmpx    #DIST+256
+        ldd     #$FFFF
+pf_clr  std     ,x++
+        cmpx    #DIST+NCELL
         bne     pf_clr
-        lda     posy
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    posx
-        tfr     a,b
-        ldx     #DIST
-        abx
-        clr     ,x
+        jsr     PosIdx
         ldu     #DSTK           read pointer
         ldy     #DSTK           write pointer
-        stb     ,y+
+        std     ,y++
+        addd    #DIST
+        tfr     d,x
+        clr     ,x
 pf_lp   pshs    y
         cmpu    ,s++
         beq     pf_x
-        lda     ,u+
-        sta     fcell
-        tfr     a,b
-        ldx     #DIST
-        abx
+        ldd     ,u++
+        std     fcell
+        addd    #DIST
+        tfr     d,x
         lda     ,x
         cmpa    #9
         bhs     pf_lp           far enough
@@ -2118,12 +2213,12 @@ pf_lp   pshs    y
         clr     fdir
 pf_d    ldx     #nboff
         ldb     fdir
-        lda     fcell
-        adda    b,x
-        sta     fnb
-        tfr     a,b
-        ldx     #MAP
-        abx
+        lslb
+        ldd     b,x
+        addd    fcell
+        std     fnb
+        addd    #MAP
+        tfr     d,x
         tst     ,x
         bne     pf_n            rock
         lda     DIST-MAP,x
@@ -2136,8 +2231,8 @@ pf_d    ldx     #nboff
         beq     pf_n
         lda     fdist
         sta     DIST-MAP,x
-        lda     fnb
-        sta     ,y+
+        ldd     fnb
+        std     ,y++
 pf_n    inc     fdir
         lda     fdir
         cmpa    #4
@@ -2207,16 +2302,22 @@ SetFloor
 
 * CellAddr: A = x, B = y -> X = MAP + y*16 + x
 CellAddr
-        lslb                    B = y * 16
-        lslb
-        lslb
-        lslb
-        pshs    b
-        adda    ,s+             A = y * 16 + x
-        tfr     a,b
-        ldx     #MAP
-        abx
+        bsr     SqIdx
+        addd    #MAP
+        tfr     d,x
         rts
+* SqIdx: A = x, B = y -> D = y*24 + x (the square's index)
+SqIdx   pshs    a
+        lda     #MAPW
+        mul
+        addb    ,s+
+        bcc     sq_x
+        inca
+sq_x    rts
+* PosIdx: D = your square's index
+PosIdx  lda     posx
+        ldb     posy
+        bra     SqIdx
 
 ********************************************************************
 * Neighbour: A = direction -> A = 1 if the cell next to (cx,cy)
@@ -3641,7 +3742,14 @@ mv_0    clra
 
 ********************************************************************
 DrawMap jsr     ToBuffer
-        ldd     #6*256+8        every cell is 6 bytes x 8 rows
+        clr     rx              the 8 rows below the map: black
+        lda     #MAPW*5
+        sta     ry
+        ldd     #VIEWW*256+VIEWH-MAPW*5
+        std     rw
+        clr     rc
+        jsr     FillRect
+        ldd     #4*256+5        every cell is 4 bytes x 5 rows
         std     rw
         clr     cy
 dm_row  clr     cx
@@ -3689,11 +3797,10 @@ dm_w0   stb     rc
         sta     rc
         inc     rx
         inc     ry
-        inc     ry
-        ldd     #4*256+4
+        ldd     #2*256+4
         std     rw
         jsr     FillRect
-        ldd     #6*256+8
+        ldd     #4*256+5
         std     rw
         bra     dm_5
 dm_k    lda     mt              monsters, keys and keyholes: a dot
@@ -3718,13 +3825,11 @@ dm_4c   cmpa    #O_MON
         lda     a,x
 dm_dot  sta     rc
         inc     rx
-        inc     rx
-        ldd     #2*256+4
+        ldd     #2*256+3
         std     rw
         inc     ry
-        inc     ry
         jsr     FillRect
-        ldd     #6*256+8
+        ldd     #4*256+5
         std     rw
 dm_5
         inc     cx
@@ -3744,8 +3849,9 @@ dm_5
         lda     #$BB
         sta     rc
         jsr     FillRect
-        ldx     #notch          facing marker, 2 bytes x 2 rows
+        ldx     #notch          facing marker on that edge
         lda     facing
+        lsla
         lsla
         leax    a,x
         lda     rx
@@ -3754,27 +3860,26 @@ dm_5
         lda     ry
         adda    1,x
         sta     ry
-        ldd     #2*256+2
+        ldd     2,x
         std     rw
         clr     rc
         jmp     FillRect
 
 * CellXY: rx,ry = top-left of map cell (cx,cy)
 CellXY  lda     cx
-        ldb     #6
-        mul
-        stb     rx
+        lsla
+        lsla
+        sta     rx
         lda     cy
-        lsla
-        lsla
-        lsla
-        sta     ry
+        ldb     #5
+        mul
+        stb     ry
         rts
 
-notch   fcb     2,0             N: top middle  (x bytes, y rows)
-        fcb     4,3             E: right
-        fcb     2,6             S: bottom
-        fcb     0,3             W: left
+notch   fcb     1,0,2,1         N: top middle  (x, y, width, height)
+        fcb     3,1,1,3         E: right
+        fcb     1,4,2,1         S: bottom
+        fcb     0,1,1,3         W: left
 
 ********************************************************************
 * Page flipping. Two screens: A (pages $30-$33, shown at $60000)
@@ -4498,7 +4603,7 @@ pc_1    suba    #$20            font starts at space
         clra                    anything else prints as a space
 pc_2    ldb     #16
         mul                     D = glyph * 16 (the split font)
-        addd    #font2
+        addd    #FONT2
         tfr     d,u
         lda     trow            X = screen address of the cell
         ldb     #STRIDE
@@ -5676,9 +5781,13 @@ dh4     rmb     1
 found   rmb     1
 nlock   rmb     1
 ltmp    rmb     1
-fcell   rmb     1
+fcell   rmb     2
 fdir    rmb     1
-fnb     rmb     1
+fnb     rmb     2
+rmx     rmb     1               a room: top left, width, height
+rmy     rmb     1
+rmw     rmb     1
+rmh     rmb     1
 nx      rmb     1
 ny      rmb     1
 nobj    rmb     1
@@ -5755,29 +5864,27 @@ foeo    rmb     4               monster on each side of your square
 foeh    rmb     4               (by map direction), its hit points,
 foehm   rmb     4               its home square
 fside   rmb     1
-ejp     rmb     1
+ejp     rmb     2
 ejs     rmb     1
 mapscan rmb     1               1: the view only looks, for the map
 vframe  rmb     1               stamp of the latest view
-SEEN    rmb     256             map squares seen (the view's stamp)
 idleon  rmb     1               1 once a game is under way
 ievent  rmb     1               the world changed while waiting
 gkidle  rmb     1               GetKey last returned an idle event
 itick   rmb     1               ticks (1/60 s) while waiting
 actm    rmb     1               monster types acting this tick
 mcd     rmb     7               ticks to each type's next step
-mcel    rmb     1               the monster acting: its square,
+mcel    rmb     2               the monster acting: its square,
 mdst    rmb     1               its distance from you, a neighbour
 mdir    rmb     1
-mnb     rmb     1
+mnb     rmb     2
+mfd     rmb     1               side search counter
 fdist   rmb     1
-DIST    rmb     256             walking distance from you
-UNDER   rmb     256             what a monster is standing on
 aframe  rmb     1               idle animation frame of monsters
 monvis  rmb     1               a monster is in the view
 nmon    rmb     1               monsters near enough to act
 mmi     rmb     1
-mlist   rmb     16              their squares
+mlist   rmb     32              their squares (16-bit)
 mhome   rmb     1               home square of the one moving
 mx0     rmb     1
 my0     rmb     1
@@ -5806,8 +5913,6 @@ qmode   rmb     1
 colhs   rmb     VIEWW           half height of each column of a face
 * (varend: first address after the program and its variables)
 varend
-font2   rmb     64*16           the font split for PutChar: per glyph
-*                               row, left nibble*2 and right nibble*2
 ramend
 * 8x8 font, ASCII $20-$5F, bit 7 = leftmost pixel. It loads as a
 * second block at $5C00 (free RAM between the map and the stack),

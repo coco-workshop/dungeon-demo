@@ -6,6 +6,7 @@ from emu import CPU
 from asm6809 import assemble
 from paths import SRC, OUT
 _,S,_=assemble(open(SRC+'dungeon.asm').read())
+MW=S["MAPW"]
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
 dirs=[(0,-1),(1,0),(0,1),(-1,0)]
 def bfs(W,O,start,passlock,goal):
@@ -17,7 +18,7 @@ def bfs(W,O,start,passlock,goal):
             while prev[path[-1]] is not None: path.append(prev[path[-1]])
             return path[::-1]
         for dx,dy in dirs:
-            n=(p[0]+dx,p[1]+dy); i=n[1]*16+n[0]
+            n=(p[0]+dx,p[1]+dy); i=n[1]*MW+n[0]
             if W[i]==0 and n not in prev and (passlock or O[i]!=5): prev[n]=p;q.append(n)
     return None
 def check(W,O):
@@ -28,12 +29,12 @@ def check(W,O):
     while q:
         x,y=q.pop()
         for dx,dy in dirs:
-            n=(x+dx,y+dy);i=n[1]*16+n[0]
+            n=(x+dx,y+dy);i=n[1]*MW+n[0]
             if W[i]==0 and O[i]!=5 and n not in seen: seen.add(n);q.append(n)
-    keycells=[(i%16,i//16) for i in range(256) if O[i]==6]
+    keycells=[(i%MW,i//MW) for i in range(MW*MW) if O[i]==6]
     assert all(k in seen for k in keycells),'key behind lock'
     assert keys==locks,(keys,locks)
-    st=[(i%16,i//16) for i in range(256) if O[i]==1]; assert len(st)==1
+    st=[(i%MW,i//MW) for i in range(MW*MW) if O[i]==1]; assert len(st)==1
     assert bfs(W,O,(1,1),True,lambda p:p==st[0]),'stairs unreachable'
     return locks,sum(1 for v in O if v==4)
 def run(seedwait,maxkeys,want_frames=False):
@@ -58,7 +59,7 @@ def run(seedwait,maxkeys,want_frames=False):
         if c.pc==S['ak_got']: st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
             if st['wait']>0: st['wait']-=1; continue
-            W=mem[S['MAP']:S['MAP']+256]; O=mem[S['OBJ']:S['OBJ']+256]
+            W=mem[S['MAP']:S['MAP']+MW*MW]; O=mem[S['OBJ']:S['OBJ']+MW*MW]
             x,y,f=mem[S['posx']],mem[S['posy']],mem[S['facing']]
             lv=mem[S['level']]; keys=mem[S['keys']]
             if want_frames: frames.append((bytes(mem[S['SCREEN']:S['SCREEN']+160*192]),lv,keys,mem[S['hp']]))
@@ -66,14 +67,14 @@ def run(seedwait,maxkeys,want_frames=False):
             if sum(W):
                 sig=(lv,bytes(W))
                 if sig not in levels: levels[sig]=check(W,O)
-                kc=[(i%16,i//16) for i in range(256) if O[i]==6]
+                kc=[(i%MW,i//MW) for i in range(MW*MW) if O[i]==6]
                 path=None
                 if kc: path=bfs(W,O,(x,y),keys>0,lambda p:p in kc)
-                if not path: path=bfs(W,O,(x,y),keys>0,lambda p:O[p[1]*16+p[0]]==1)
+                if not path: path=bfs(W,O,(x,y),keys>0,lambda p:O[p[1]*MW+p[0]]==1)
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
-                    if want==f and O[ny*16+nx]>=0x10 and O[ny*16+nx]&0x7F<0x17: k=7
+                    if want==f and O[ny*MW+nx]>=0x10 and O[ny*MW+nx]&0x7F<0x17: k=7
                 foes=[mem[S['foeo']+d] for d in range(4)]
                 if any(foes):     # a monster in your square: face it and fight
                     want=foes.index(next(v for v in foes if v)) if not foes[f] else f
@@ -83,7 +84,7 @@ def run(seedwait,maxkeys,want_frames=False):
             st['k']=k; n+=1; info.append((lv,mem[S['hp']],keys))
         if c.pc==S['gk_hit']: st['k']=None
         if c.pc==S['NewGame']: st['g']=1
-        if st.get('g') and not (0x5E00<=c.s<=0x6000): raise SystemExit('stack %04x at %04x'%(c.s,c.pc))
+        if st.get('g') and not (0x0C00<=c.s<=0x0E00): raise SystemExit('stack %04x at %04x'%(c.s,c.pc))
     return info,levels,frames
 if __name__=='__main__':
     random.seed(5)

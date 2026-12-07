@@ -8,7 +8,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 ## What it is
 
 - **Graphics:** 320×225, 16 colours. The 3D view is at top left, the info panel at top right, the message log below them, and a graphical status bar along the bottom.
-- **Movement:** step by step through a procedurally generated maze. You stand in the middle of each square. Each step animates through a half-step frame, and each turn through a true 45° in-between frame.
+- **Movement:** step by step through a procedurally generated 24×24 maze with 3-5 rooms (2×3 to 3×5 squares) on each level. You stand in the middle of each square. Each step animates through a half-step frame, and each turn through a true 45° in-between frame.
 - **Light:** the torch lights 3 squares. As it burns down the light shrinks to 2, then 1, then none. Past the light everything is black, with dark-grey dotted outlines so you can still make out the walls.
 - **Monsters:** seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
   - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
@@ -33,6 +33,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 ![Monsters](docs/images/monsters_preview.png)
 ![Torch light](docs/images/light_preview.png)
 ![Map with fog of war](docs/images/fog_preview.png)
+![A whole 24x24 level](docs/images/big_map.png)
 ![Level screens](docs/images/level_screen.png)
 ![Death and victory](docs/images/end_screens.png)
 ![Monsters in your square](docs/images/in_your_square.png)
@@ -63,7 +64,8 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 ## How it works
 
 - **Memory:**
-  - The program sits at `$0E00`, and its font loads as a second block at `$5C00`.
+  - The program sits at `$0E00`, and its font loads as a second block at `$5C00`. At start the font is split into a 1K table at `$0400`; the journal is at `$0800` and the stack at `$0C00-$0DFF`, in low RAM that BASIC no longer needs.
+  - The level's arrays (map, objects, monster hit points, seen, distance, what a monster stands on, home) are 576 bytes each, from `$4BC0` up to `$6000` with a 1152-byte queue.
   - The 3D view tables (about 4K) load as a third block into physical page `$3B`. They are assembled for `$E000`, and the view drawing maps that page there while it draws.
   - The two screens are 5 MMU pages each (`$30-$34` and `$28-$2C`). They are mapped at `$6000-$FDFF` and flipped at vertical blank.
   - A small text journal replays log text and status-bar changes onto the other screen.

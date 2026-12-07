@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.13.0] - 2026-12-06
+
+### Changed
+- **Bigger levels:** 24×24 squares instead of 16×16 (an 11×11 maze of cells instead of 7×7), with 30 extra openings for loops.
+- **Rooms:** 3-5 per level, 2×3 to 3×5 squares, carved into the maze.
+- **More of everything:** doors 8 + level/2 (up to 12); monsters and traps 6 + level (up to 14); secret doors 3 + level/3. Doors only go in corridors (rock on both sides), not in the middle of rooms.
+- **Map screen:** each square is 8×5 pixels so the whole level fits.
+- **Memory:** a square's index is now 16-bit (y×24 + x). Monster homes are kept relative to the monster (one byte). The stack, journal and split font moved to low RAM (`$0400-$0DFF`), and the level arrays fill `$4BC0-$5FFF`.
+
 ## [0.12.0] - 2026-12-06
 
 ### Changed
