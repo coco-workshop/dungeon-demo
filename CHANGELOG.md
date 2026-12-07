@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.12.0] - 2026-12-06
+
+### Changed
+- **Faster drawing:** about 12% fewer cycles per move (roughly 461K down to 405K, not counting the wait for vertical blank), with no visible change. Checked by drawing the same views with the old and the new build and comparing them byte for byte ([tools/viewdiff.py](tools/viewdiff.py)).
+  - **Walls:** a lit wall face is now one rectangle for the rows all its columns share, filled a row at a time with PSHU, plus short top and bottom slivers per column written straight to the screen. Before, every column was its own FillRect, with two more for its black lines.
+  - **Rectangles 2-11 bytes wide** use a PSHU kernel for their width instead of column-by-column stores.
+  - **Text:** the font is split into nibbles at start-up (1K), so each character row is two table loads and two stores; PutChar is unrolled. The colour tables are rebuilt only when the colours change.
+  - **Log scroll:** the row copy is unrolled (20 groups of 8 bytes, entered at the right group for the line's length).
+- **Map in the dark:** the walls and doors on all eight squares round you, diagonals included, go on the map.
+
+### Added
+- [tools/prof.py](tools/prof.py): cycles per key press by routine.
+
 ## [0.11.0] - 2026-12-06
 
 ### Added

@@ -72,6 +72,19 @@ start   orcc    #$50            interrupts off: we own the machine
 st_clr  clr     ,x+             mapscan must start at 0)
         cmpx    #varend
         blo     st_clr
+        ldx     #font           split the font for PutChar
+        ldu     #font2
+st_fnt  ldb     ,x+
+        tfr     b,a
+        lsra
+        lsra
+        lsra
+        anda    #$1E
+        andb    #$0F
+        lslb
+        std     ,u++
+        cmpx    #font+512
+        blo     st_fnt
 
 * --- PIA 0: keyboard columns out ($FF02), rows in ($FF00) ---------
         clr     $FF01           select data direction registers
@@ -2432,12 +2445,12 @@ R3Db    jsr     KeyPeek
 r3_v    lda     posx            you see your own square
         ldb     posy
         jsr     Seen
-        ldb     #3              and the walls and doors right beside
-r3_nb   pshs    b               you go on the map, light or not
-        ldx     #dirx
+        ldb     #7              and the walls and doors all round you
+r3_nb   pshs    b               (diagonals too) go on the map, light
+        ldx     #nb8x           or not
         lda     b,x
         adda    posx
-        ldx     #diry
+        ldx     #nb8y
         ldb     b,x
         addb    posy
         pshs    d
@@ -2611,6 +2624,99 @@ StatDir ldx     #wdx
         jmp     CStat
 
 ********************************************************************
+* FastFace: step 1 of DoFace for a lit wall (or door) face. The rows
+* every column covers (the shortest column's) are one rectangle,
+* filled a row at a time with PSHU; each column then adds only its
+* own top and bottom slivers and the black ceiling and floor lines,
+* written straight to the screen.
+********************************************************************
+FastFace
+        lda     2,x             the heights of all its columns
+        sta     ccol
+        ldu     #colhs
+ff_h    jsr     ColH
+        ldb     ccol
+        sta     b,u
+        incb
+        stb     ccol
+        ldx     fptr
+        cmpb    3,x
+        blo     ff_h
+        lda     2,x             all of its columns
+        sta     ffxs
+        decb
+        stb     ffxe
+        lda     #64             hmin: the shortest column of those
+        ldb     ffxs
+ff_mn   cmpa    b,u
+        bls     ff_mn1
+        lda     b,u
+ff_mn1  incb
+        cmpb    ffxe
+        bls     ff_mn
+        sta     hmin
+        cmpa    #2              the middle: rows 64-hmin+1 to
+        blo     ff_cl           64+hmin-2, one rectangle
+        lsla
+        suba    #2
+        sta     rh
+        lda     #65
+        suba    hmin
+        sta     ry
+        lda     ffxs
+        sta     rx
+        nega
+        adda    ffxe
+        inca
+        sta     rw
+        lda     wcol
+        sta     rc
+        jsr     FillRect
+ff_cl   lda     ffxs
+        sta     ccol
+ff_lp   ldx     #colhs          each column: its slivers
+        ldb     ccol
+        lda     b,x
+        sta     colh
+        lda     #64             top: the black line at 64-h,
+        suba    colh            then h-hmin rows of wall
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     ccol
+        abx
+        clr     ,x
+        leax    STRIDE,x
+        lda     colh
+        suba    hmin
+        sta     fwcnt
+        sta     rcount
+        lda     wcol
+        jsr     fr_v96
+        lda     #63             bottom: h-hmin rows of wall from
+        adda    hmin            64+hmin-1, then the black line
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     ccol
+        abx
+        lda     fwcnt
+        sta     rcount
+        ldb     #STRIDE
+        mul
+        leau    d,x
+        clr     ,u
+        lda     wcol
+        jsr     fr_v96
+        inc     ccol
+        lda     ccol
+        cmpa    ffxe
+        bls     ff_lp
+        jmp     fc_s2
+
+********************************************************************
 * DoFace: face record fptr of cell bwx,bwy
 ********************************************************************
 DoFace  ldx     fptr
@@ -2662,6 +2768,11 @@ df_dw   ldd     4,x
         lda     2,x
         sta     ccol
         clr     rlen
+        tst     wcol            a lit wall or door face: fast path
+        beq     fc_lp
+        lda     fkind
+        cmpa    #4
+        lbne    FastFace
 * 1) the wall, column by column; columns alike are filled together
 fc_lp   jsr     ColH            colh = this column's half height
         ldx     #colhs          kept for the door and corner passes
@@ -2702,7 +2813,7 @@ fc_nx   inc     ccol
         jsr     Flush
 
 * 2) a door or a doorway's wood, over its columns
-        lda     fkind
+fc_s2   lda     fkind
         cmpa    #2
         lblo    fc_cor
         ldx     fptr
@@ -3912,22 +4023,10 @@ fr_v    sta     ,x
         rts
 fr_wide cmpa    #12             12 or more: stack-blast
         lbhs    fr_fast
-        cmpa    #6              narrow (2-5) on the screen: column by
-        bhs     fr_row          column, unrolled
-        ldb     fstride
-        cmpb    #STRIDE
-        bne     fr_row
-        sta     wcount
-fr_nc   pshs    x
-        lda     rh
-        sta     rcount
-        lda     rc
-        jsr     fr_v96
-        puls    x
-        leax    1,x
-        dec     wcount
-        bne     fr_nc
-        rts
+        ldb     fstride         2-11 on the screen: a PSHU kernel
+        cmpb    #STRIDE         for that width, row by row
+        lbeq    fr_mid
+        bra     fr_row
 fr_row  pshs    x
         lda     rw
         lsra                    A = words, carry = odd byte
@@ -3985,6 +4084,218 @@ v1      sta     ,x
 v0      rts
 vtab    fdb     v0,v1,v2,v3,v4,v5,v6,v7
         fdb     v8,v9,v10,v11,v12,v13,v14,v15
+
+* LogScroll's row copy: 20 groups of 8 bytes; enter at group 20-n
+* to copy n (U = source, X = row start - 8*(20-n))
+lsq
+lsq0    pulu    d,y
+        std     0,x
+        sty     2,x
+        pulu    d,y
+        std     4,x
+        sty     6,x
+lsq1    pulu    d,y
+        std     8,x
+        sty     10,x
+        pulu    d,y
+        std     12,x
+        sty     14,x
+lsq2    pulu    d,y
+        std     16,x
+        sty     18,x
+        pulu    d,y
+        std     20,x
+        sty     22,x
+lsq3    pulu    d,y
+        std     24,x
+        sty     26,x
+        pulu    d,y
+        std     28,x
+        sty     30,x
+lsq4    pulu    d,y
+        std     32,x
+        sty     34,x
+        pulu    d,y
+        std     36,x
+        sty     38,x
+lsq5    pulu    d,y
+        std     40,x
+        sty     42,x
+        pulu    d,y
+        std     44,x
+        sty     46,x
+lsq6    pulu    d,y
+        std     48,x
+        sty     50,x
+        pulu    d,y
+        std     52,x
+        sty     54,x
+lsq7    pulu    d,y
+        std     56,x
+        sty     58,x
+        pulu    d,y
+        std     60,x
+        sty     62,x
+lsq8    pulu    d,y
+        std     64,x
+        sty     66,x
+        pulu    d,y
+        std     68,x
+        sty     70,x
+lsq9    pulu    d,y
+        std     72,x
+        sty     74,x
+        pulu    d,y
+        std     76,x
+        sty     78,x
+lsq10   pulu    d,y
+        std     80,x
+        sty     82,x
+        pulu    d,y
+        std     84,x
+        sty     86,x
+lsq11   pulu    d,y
+        std     88,x
+        sty     90,x
+        pulu    d,y
+        std     92,x
+        sty     94,x
+lsq12   pulu    d,y
+        std     96,x
+        sty     98,x
+        pulu    d,y
+        std     100,x
+        sty     102,x
+lsq13   pulu    d,y
+        std     104,x
+        sty     106,x
+        pulu    d,y
+        std     108,x
+        sty     110,x
+lsq14   pulu    d,y
+        std     112,x
+        sty     114,x
+        pulu    d,y
+        std     116,x
+        sty     118,x
+lsq15   pulu    d,y
+        std     120,x
+        sty     122,x
+        pulu    d,y
+        std     124,x
+        sty     126,x
+lsq16   pulu    d,y
+        std     128,x
+        sty     130,x
+        pulu    d,y
+        std     132,x
+        sty     134,x
+lsq17   pulu    d,y
+        std     136,x
+        sty     138,x
+        pulu    d,y
+        std     140,x
+        sty     142,x
+lsq18   pulu    d,y
+        std     144,x
+        sty     146,x
+        pulu    d,y
+        std     148,x
+        sty     150,x
+lsq19   pulu    d,y
+        std     152,x
+        sty     154,x
+        pulu    d,y
+        std     156,x
+        sty     158,x
+lsq20   rts
+lsqt    fdb     lsq20,lsq19,lsq18,lsq17,lsq16,lsq15,lsq14,lsq13,lsq12,lsq11,lsq10
+        fdb     lsq9,lsq8,lsq7,lsq6,lsq5,lsq4,lsq3,lsq2,lsq1,lsq0
+
+* --- 2-11 bytes wide on the screen: per row, PSHU the width from
+* the row's end, then step U on to the next row's end ---------------
+fr_mid  tst     rh              (no rows: nothing)
+        beq     fm_x
+        pshs    u
+        ldb     rw
+        leau    b,x             U = end of the first row
+        lda     rh
+        sta     rcount
+        ldx     #kwtab-4        kernel for this width
+        lslb
+        ldx     b,x
+        pshs    x               "jump" by RTS, with D = X = Y = colour
+        lda     rc
+        tfr     a,b
+        tfr     d,x
+        tfr     d,y
+        rts
+fm_x    rts
+kwtab   fdb     kw2,kw3,kw4,kw5,kw6,kw7,kw8,kw9,kw10,kw11
+kw2     pshu    d
+        leau    STRIDE+2,u
+        dec     rcount
+        bne     kw2
+        puls    u,pc
+kw3     pshu    d
+        sta     -1,u
+        leau    -1,u
+        leau    STRIDE+3,u
+        dec     rcount
+        bne     kw3
+        puls    u,pc
+kw4     pshu    d,x
+        leau    STRIDE+4,u
+        dec     rcount
+        bne     kw4
+        puls    u,pc
+kw5     pshu    d,x
+        sta     -1,u
+        leau    -1,u
+        leau    STRIDE+5,u
+        dec     rcount
+        bne     kw5
+        puls    u,pc
+kw6     pshu    d,x,y
+        leau    STRIDE+6,u
+        dec     rcount
+        bne     kw6
+        puls    u,pc
+kw7     pshu    d,x,y
+        sta     -1,u
+        leau    -1,u
+        leau    STRIDE+7,u
+        dec     rcount
+        bne     kw7
+        puls    u,pc
+kw8     pshu    d,x,y
+        pshu    d
+        leau    STRIDE+8,u
+        dec     rcount
+        bne     kw8
+        puls    u,pc
+kw9     pshu    d,x,y
+        pshu    d
+        sta     -1,u
+        leau    -1,u
+        leau    STRIDE+9,u
+        dec     rcount
+        bne     kw9
+        puls    u,pc
+kw10    pshu    d,x,y
+        pshu    d,x
+        leau    STRIDE+10,u
+        dec     rcount
+        bne     kw10
+        puls    u,pc
+kw11    pshu    d,x,y
+        pshu    d,x
+        sta     -1,u
+        leau    -1,u
+        leau    STRIDE+11,u
+        dec     rcount
+        bne     kw11
+        puls    u,pc
 
 * --- wide rows: PSHU 6 bytes at a time ------------------------------
 * Per row: the rw mod 6 odd bytes at the start, then U = row end and
@@ -4115,8 +4426,13 @@ di3_1   sta     rc
 * PutNum2:   A = 0-99, printed as two digits
 ********************************************************************
 SetColors
-        sta     fg
+        cmpd    fg              the same colours as last time: the
+        bne     sc_new          tables are already right
+        tst     scok
+        bne     sc_same
+sc_new  sta     fg
         stb     bg
+        inc     scok
         lda     bg              00: bg bg
         bsr     sc_hi
         ora     bg
@@ -4149,7 +4465,7 @@ sc_lp   pshs    a
         inca
         cmpa    #16
         bne     sc_lp
-        rts
+sc_same rts
 sc_hi   lsla
         lsla
         lsla
@@ -4180,9 +4496,9 @@ pc_1    suba    #$20            font starts at space
         cmpa    #$40
         blo     pc_2
         clra                    anything else prints as a space
-pc_2    ldb     #8
-        mul                     D = glyph * 8
-        addd    #font
+pc_2    ldb     #16
+        mul                     D = glyph * 16 (the split font)
+        addd    #font2
         tfr     d,u
         lda     trow            X = screen address of the cell
         ldb     #STRIDE
@@ -4193,25 +4509,56 @@ pc_2    ldb     #8
         lslb
         lslb
         abx
-        ldy     #ntab
-        lda     #8
-        sta     rowcnt
-pc_row  ldb     ,u+             one font row = 8 pixels = 4 bytes
-        pshs    b
-        lsrb                    left nibble * 2
-        lsrb
-        lsrb
-        andb    #$1E
+        ldy     #ntab           each font row: two nibbles, each a
+*                               word of 4 pixels from ntab
+        ldb     ,u+
         ldd     b,y
         std     ,x
-        puls    b
-        andb    #$0F            right nibble * 2
-        lslb
+        ldb     ,u+
         ldd     b,y
         std     2,x
-        leax    STRIDE,x
-        dec     rowcnt
-        bne     pc_row
+        ldb     ,u+
+        ldd     b,y
+        std     160,x
+        ldb     ,u+
+        ldd     b,y
+        std     162,x
+        ldb     ,u+
+        ldd     b,y
+        std     320,x
+        ldb     ,u+
+        ldd     b,y
+        std     322,x
+        ldb     ,u+
+        ldd     b,y
+        std     480,x
+        ldb     ,u+
+        ldd     b,y
+        std     482,x
+        ldb     ,u+
+        ldd     b,y
+        std     640,x
+        ldb     ,u+
+        ldd     b,y
+        std     642,x
+        ldb     ,u+
+        ldd     b,y
+        std     800,x
+        ldb     ,u+
+        ldd     b,y
+        std     802,x
+        ldb     ,u+
+        ldd     b,y
+        std     960,x
+        ldb     ,u+
+        ldd     b,y
+        std     962,x
+        ldb     ,u+
+        ldd     b,y
+        std     1120,x
+        ldb     ,u+
+        ldd     b,y
+        std     1122,x
         rts
 
 PutStr  lda     ,u+
@@ -4326,19 +4673,23 @@ ls_1    tsta
         std     ldst
         lda     #7
         sta     lrows
-ls_row  ldx     ldst
+        ldb     lpairs          the unrolled copy for that many
+        lslb                    pairs, and how far before the row
+        ldx     #lsqt           its offsets start
+        ldx     b,x
+        stx     lseq
+        lda     #20
+        suba    lpairs
+        ldb     #8
+        mul
+        std     ladj
+ls_row  ldd     ldst
+        tfr     d,x
         leau    8*STRIDE,x      source: one text line lower
-        lda     lpairs
-        sta     lcnt
-ls_cp   pulu    d,y
-        std     ,x
-        sty     2,x
-        pulu    d,y
-        std     4,x
-        sty     6,x
-        leax    8,x
-        dec     lcnt
-        bne     ls_cp
+        subd    ladj
+        tfr     d,x
+        ldy     lseq
+        jsr     ,y
         ldd     ldst
         addd    #STRIDE
         std     ldst
@@ -4872,6 +5223,8 @@ bghtab  fdb     bgh0,bgh1,bgh2,bgh3
 * --- view3d end ---
 
 dirx    fcb     0,1,0,-1            N E S W
+nb8x    fcb     0,1,1,1,0,-1,-1,-1  the 8 squares around
+nb8y    fcb     -1,-1,0,1,1,1,0,-1
 diry    fcb     -1,0,1,0
 dirnames
         fcc     "NORTH"
@@ -5246,6 +5599,9 @@ trow    rmb     1
 fg      rmb     1
 bg      rmb     1
 ctab    rmb     4
+lseq    rmb     2               LogScroll: copy entry
+ladj    rmb     2               LogScroll: offset adjustment
+scok    rmb     1               ctab/ntab are built (for fg/bg)
 rowcnt  rmb     1
 wcount  rmb     1
 fpat    rmb     2
@@ -5382,6 +5738,11 @@ tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
+hmin    rmb     1               FastFace: the shortest column
+ffxs    rmb     1               FastFace: first and last columns
+ffxe    rmb     1
+hsave   rmb     2               FastFace: first column's height
+fwcnt   rmb     1               FastFace: sliver rows
 fsec    rmb     1               search found a secret door
 kheld   rmb     1               the last key is still down
 tsoff   rmb     2               title: letter offset
@@ -5445,6 +5806,9 @@ qmode   rmb     1
 colhs   rmb     VIEWW           half height of each column of a face
 * (varend: first address after the program and its variables)
 varend
+font2   rmb     64*16           the font split for PutChar: per glyph
+*                               row, left nibble*2 and right nibble*2
+ramend
 * 8x8 font, ASCII $20-$5F, bit 7 = leftmost pixel. It loads as a
 * second block at $5C00 (free RAM between the map and the stack),
 * which leaves more room for code below the view buffer at $2800.

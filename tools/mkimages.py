@@ -16,8 +16,8 @@ assert blocks[2][0]==0xE000 and len(blocks[2][1])<=0x1E00, ('view data', hex(blo
 blocks[2]=(0x6000,blocks[2][1])
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)+bytes([0xFF,0,0,exe>>8,exe&255])
 (lo,game),(lo2,game2),(lo3,game3)=blocks
-assert S['varend']<=S['JBUF'], 'program + variables run into the journal: end $%04X'%S['varend']
-print('program + variables end $%04X (journal at $%04X)'%(S['varend'],S['JBUF']))
+assert S['ramend']<=S['JBUF'], 'program + variables run into the journal: end $%04X'%S['ramend']
+print('program + variables end $%04X (journal at $%04X)'%(S['ramend'],S['JBUF']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
 open(OUT+'DUNGEON.BIN','wb').write(binf)
 import lzss
