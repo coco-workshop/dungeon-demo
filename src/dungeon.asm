@@ -1136,6 +1136,21 @@ gn_mc   lda     ,u+
         sta     ,x+
         decb
         bne     gn_mc
+        lda     #5              the hidden room: 3x3 on the maze
+        jsr     RandN           cells, carved first so the maze goes
+        lsla                    round it; x 1-9 (clear of the stairs),
+        inca                    y 5-19 (clear of the start)
+        sta     hidx
+        sta     rmx
+        lda     #8
+        jsr     RandN
+        lsla
+        adda    #5
+        sta     hidy
+        sta     rmy
+        ldd     #3*256+3
+        std     rmw
+        jsr     CarveRm
         lda     #1              start at 1,1
         ldb     #1
         jsr     SetFloor
@@ -1231,6 +1246,14 @@ gn_lp   lda     #MAPW-3
         adda    tx              x+y odd = a wall between two cells
         bita    #1
         beq     gn_lnx
+        lda     tx              (not into the hidden room)
+        sta     rmx
+        lda     ty
+        sta     rmy
+        ldd     #1*256+1
+        std     rmw
+        jsr     InHidR
+        bne     gn_lnx
         lda     tx
         ldb     ty
         jsr     SetFloor
@@ -1266,6 +1289,39 @@ gr_1    lda     #MAPW-1         top left: inside the outer wall
         jsr     RandN
         inca
         sta     rmy
+        jsr     InHidR          not into the hidden room
+        bne     gr_nx
+        bsr     CarveRm
+gr_nx   dec     gcnt
+        bne     gr_lp
+        bra     gr_end
+* InHidR: Z clear if the rectangle rmx,rmy (rmw x rmh) touches the
+* hidden room or the walls round it (hidx-1..hidx+3, likewise y)
+InHidR  lda     rmx             right of it?
+        ldb     hidx
+        addb    #3
+        pshs    b
+        cmpa    ,s+
+        bhi     ih_no
+        adda    rmw             left of it?
+        ldb     hidx
+        cmpa    hidx
+        blo     ih_no
+        lda     rmy             below it?
+        ldb     hidy
+        addb    #3
+        pshs    b
+        cmpa    ,s+
+        bhi     ih_no
+        adda    rmh             above it?
+        cmpa    hidy
+        blo     ih_no
+        lda     #1
+        rts
+ih_no   clra
+        rts
+* CarveRm: open the room rmx,rmy (rmw x rmh)
+CarveRm lda     rmy
         sta     ty
 gr_row  lda     rmx
         sta     tx
@@ -1282,8 +1338,26 @@ gr_col  lda     tx
         suba    rmy
         cmpa    rmh
         blo     gr_row
-        dec     gcnt
-        bne     gr_lp
+        rts
+gr_end
+
+        lda     #2              the hidden room's secret door: on
+        jsr     RandN           its right side, at its top or bottom
+        lsla                    row
+        adda    hidy
+        tfr     a,b
+        lda     hidx
+        adda    #3
+        jsr     CellAddr
+        lda     #O_SECRT
+        sta     OBJ-MAP,x
+        lda     hidx            a spare torch inside
+        inca
+        ldb     hidy
+        incb
+        jsr     CellAddr
+        lda     #O_TORCH
+        sta     OBJ-MAP,x
 
         lda     level           secret doors: 3 + level/3 walls
         ldb     #85             between two cells ((A*85)>>8 = A/3)
@@ -1426,9 +1500,14 @@ gk_done
         ldb     ty
         jsr     SetObj
         lda     level           a weapon from level 2: a sword,
-        cmpa    #2              an axe from level 4
-        blo     gw_done
-        jsr     RandFree
+        cmpa    #2              an axe from level 4; it lies in the
+        blo     gw_done         hidden room
+        lda     hidx
+        adda    #2
+        sta     tx
+        lda     hidy
+        adda    #2
+        sta     ty
         lda     #O_WPN
         sta     oval
         lda     tx
@@ -5788,6 +5867,8 @@ rmx     rmb     1               a room: top left, width, height
 rmy     rmb     1
 rmw     rmb     1
 rmh     rmb     1
+hidx    rmb     1               the hidden room's top left
+hidy    rmb     1
 nx      rmb     1
 ny      rmb     1
 nobj    rmb     1

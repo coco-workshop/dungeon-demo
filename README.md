@@ -22,6 +22,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
 - **Secret doors:** each level has 2 + level/3 of them, in walls between two corridors. They look like wall. Walking into one, "THIS WALL SOUNDS HOLLOW..."; searching (**S**) beside it finds it 3 times in 4, and it becomes an ordinary door.
+- **Hidden room:** every level has a sealed 3×3 room, reached only through a secret door on its right side. A spare torch lies inside, and from level 2 the level's better weapon is in there too.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
 - **Title screen:** DUNGEON in block letters, a doorway between two torches, and "PRESS ANY KEY".
 - **Between levels:** a screen shows the new level number, your kills and hit points, and waits for a key. It appears when you enter the dungeon and each time you go down the stairs.

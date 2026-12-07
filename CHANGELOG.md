@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.14.0] - 2026-12-07
+
+### Added
+- **Hidden room on every level:** a 3×3 room carved before the maze, so the maze goes round it and no corridor, extra opening or other room breaks into it. The only way in is a secret door on its right side (other secret doors may also lead in). Inside: a spare torch, and from level 2 the level's weapon (sword, then axe from level 4), which is no longer left lying in the corridors.
+
 ## [0.13.0] - 2026-12-06
 
 ### Changed
