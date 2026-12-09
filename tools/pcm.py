@@ -178,17 +178,20 @@ def step2():
 
 
 def reveal():
-    """finding a trap or a secret: a faint hiss, and a few small
-    rattles, as of grit or a hidden catch"""
+    """finding a trap or a secret: a soft hiss, as of sand running, with
+    a dry rattle of grit through it (broad clicks, nothing with a
+    pitch, so no trill of beeps)"""
     r = np.random.default_rng(5)
-    t = t_(0.40)
-    hiss = band(r.standard_normal(len(t)), 2200, 3900) * env(t, 0.05, 0.12) * 0.5
-    out = hiss.copy()
-    for k, (at, amt) in enumerate([(0.03, 1.0), (0.07, 0.7), (0.10, 0.9), (0.15, 0.5), (0.19, 0.6), (0.26, 0.35)]):
-        st = int(at * HI); tt = t[: len(t) - st]
-        click = band(r.standard_normal(len(tt)), 900, 3200) * env(tt, 0.0003, 0.004)
-        out[st:] += click * amt * 1.6
-    return out
+    t = t_(0.35)
+    hiss = (band(r.standard_normal(len(t)), 1200, 3900, 2) * 0.8 + band(r.standard_normal(len(t)), 400, 1200) * 0.3)
+    e = np.clip(t / 0.03, 0, 1) * np.exp(-np.maximum(t - 0.03, 0) / 0.11)
+    out = hiss * e
+    at = 0.01
+    while at < 0.25:
+        st = int(at * HI); n = int(0.0015 * HI)
+        out[st:st + n] += r.standard_normal(n) * r.uniform(0.6, 1.4) * (1 - at * 3)
+        at += r.uniform(0.008, 0.03)
+    return low(out, 3800, 2)
 
 
 # --- monsters --------------------------------------------------------
