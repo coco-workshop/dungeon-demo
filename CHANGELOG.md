@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.15.0] - 2026-12-08
+
+### Changed
+- **More detailed monsters.** Each monster is now pixel art (14×36 to 32×16 pixels, square on screen) in [tools/sprites.py](tools/sprites.py), turned into 28-53 rectangles each by a greedy cover (colour by colour; a rectangle may run under parts drawn later). Black outlines, eyes with pupils, teeth and tusks, ribs, armour, belts, weapons, scale and slime detail. The status bar keeps the old small shapes as icons.
+- The monster shapes live in the view data page (they are drawn only in the 3D view). A monster in your square costs 20K-57K cycles to draw (troll the most).
+
+### Added
+- **Room in the pack:** the floor grids are stored as their segments' end points (52 segments, 9 bytes each) and expanded into their dots at start-up (GridGen) in the view data page, instead of 2.5K of precomputed dot offsets. The dots are placed by the same rule as before, with slightly different rounding on a few lines. The pack went from 3 bytes free to about 1.8K free before the new monsters (now 326 free).
+
 ## [0.14.8] - 2026-12-07
 
 ### Changed

@@ -323,41 +323,31 @@ if __name__ == '__main__':
             for rr in lit_bg(thresholds(mode), r):
                 src.append('        fcb     %d,%d,%d,%d,$%02X' % rr)
             src.append('        fcb     $FF')
-    for name, mode in (('gstand', 'STAND'), ('ghalf', 'HALF'), ('gdiag', 'DIAG')):
-        # each segment: band, the two squares it lies between, the
-        # number of dots, two probe dots, then per dot its floor and ceiling screen
-        # offsets (bit 15 set: the right pixel of the byte)
+    gsz = []
+    # the grids are kept as their segments' end points; GridGen (at
+    # start-up) expands each into its dots, every 4 pixels along the
+    # longer axis, into gstand/ghalf/gdiag (RAM in the same page)
+    for name, mode in (('gsstand', 'STAND'), ('gshalf', 'HALF'), ('gsdiag', 'DIAG')):
         g = grid(mode); nd = 0
+        dat.append('* band, the two squares, x0,y0,x1,y1')
         dat.append(name)
         for q in g:
             x0, y0, x1, y1 = q[:4]
-            dx, dy = x1 - x0, y1 - y0
-            n = max(dx, abs(dy))
-            pts = []
-            for i in range(0, n + 1, 4):
-                t = i / n if n else 0
-                pts.append((int(round(x0 + dx * t)), int(round(y0 + dy * t))))
-            words = []
-            for x, y in pts:
-                for row in (y, 127 - y):
-                    off = row * 160 + (x >> 1)
-                    words.append(off | (0x8000 if x & 1 else 0))
-            nd += len(pts)
-            # probes: the first and last dot (screen byte, floor row), to
-            # tell after drawing whether this bit of floor is in view
-            (pxa, pya), (pxb, pyb) = pts[0], pts[-1]
-            dat.append('        fcb     %d,%d,%d,%d,%d,%d,%d,%d,%d,%d' % (q[4:] + (len(pts), pxa >> 1, pya, pxb >> 1, pyb)))
-            for k in range(0, len(words), 8):
-                dat.append('        fdb     ' + ','.join('$%04X' % w for w in words[k:k + 8]))
-            total += 10 + 2 * len(words)
+            n = max(abs(x1 - x0), abs(y1 - y0))
+            nd += n // 4 + 1
+            dat.append('        fcb     %d,%d,%d,%d,%d,%d,%d,%d,%d' % (q[4:] + (x0, y0, x1, y1)))
+            total += 9
         dat.append('        fcb     $FF')
-        print(name, len(g), 'grid segments', nd, 'dots')
+        gsz.append((name[0] + name[2:], 6 * len(g) + 4 * nd + 1))
+        print(name, len(g), 'grid segments', nd, 'dots ->', gsz[-1][1], 'bytes expanded')
     # a monster sharing your square stands in the middle of the part of
     # your square you can see: a quarter square ahead (on the side it came in from)
     zc = 0.25; H = G / (zc + Z0); wid = F / (zc + Z0)
     ft = int(round(CY + G / (zc + 0.5 + Z0))); fn = int(round(CY + G / (max(0.0, zc - 0.5) + Z0)))
     dat.append('sclose  fcb     %d,%d,%d,%d,%d   centre, bottom, width, floor top, height' %
                (48, min(127, int(round(CY + H)) - 1), int(round(wid)), ft, fn - ft))
+    for nm, sz in gsz:                      # sizes of the expanded grids
+        dat.append('%-7s equ     %d' % (nm.upper() + 'SZ', sz))
     # map fog: the squares that can be in view from a square, facing
     # ahead (u ahead, v right), with the lines of sight to them: each
     # line the squares it crosses, all of which must be open

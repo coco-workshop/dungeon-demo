@@ -10,7 +10,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
 - **Graphics:** 320×225, 16 colours. The 3D view is at top left, the info panel at top right, the message log below them, and a graphical status bar along the bottom.
 - **Movement:** step by step through a procedurally generated 24×24 maze with 3-5 rooms (2×3 to 3×5 squares) on each level. You stand in the middle of each square. Each step animates through a half-step frame, and each turn through a true 45° in-between frame.
 - **Light:** the torch lights 3 squares. It burns over time, one unit about every 2 seconds (100 for a fresh torch, so about 3½ minutes), whether you move or not. As it burns down the light shrinks to 2, then 1, then none. Past the light everything is black, with dark-grey dotted outlines so you can still make out the walls.
-- **Monsters:** seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
+- **Monsters:** pixel-art sprites (made in [tools/sprites.py](tools/sprites.py)). seven types — rat, snake, slime, goblin, skeleton, orc and troll — each with its own speed.
   - Asleep, monsters wander near where they started, within 3 squares. Rats and goblins wander a lot, slimes barely move, and skeletons stand guard.
   - A monster wakes when you come within 4 walking steps, or when it comes into your view.
   - Once awake it follows you along the corridors. When it reaches you it comes into your square ("THE GOBLIN IS UPON YOU!") on the side it came from, and attacks from its next turn on.
