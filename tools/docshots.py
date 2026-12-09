@@ -62,7 +62,7 @@ def start_screens():
     st = {'k': False}
     c = CPU(bytearray(65536), lambda col: (0x7F & ~8) if st['k'] and not col & 0x80 else 0x7F, mmu=True)
     for i in range(len(c.phys)): c.phys[i] = random.getrandbits(8)
-    loadgame.start(c, loadgame.game(C.OUT))
+    loadgame.start(c, loadgame.game(C.OUT), open(C.OUT + 'DUNGEON.dsk', 'rb').read())   # with the samples, as on a 512K machine
     shots = []
     for n in range(3):
         while c.pc not in (S['ak_lp'], S['gk_scan']): c.step()
@@ -77,7 +77,7 @@ def start_screens():
 def level_screens():
     shots = []
     for arg, lv, kills, hp in ((0, 1, 0, 30), (1, 3, 7, 22)):
-        c = C.boot()
+        c = C.boot(True)
         for k, v in (('level', lv), ('kills', kills), ('hp', hp)): c.wr(S[k], v)
         c.s = 0x0D00; c.push(0); c.push(0); c.a = arg; c.pc = S['LevelScreen']
         while c.pc != S['ak_lp']: c.step()
@@ -87,7 +87,7 @@ def level_screens():
 
 def game_screen():
     """the numbered game screen of the user guide"""
-    c = C.boot()
+    c = C.boot(True)
     M = corridor(); M[9][7] = '.'
     setup(c, M, {(8, 8): 0x13, (7, 9): 4})
     c.wr(S['MHP'] + 8 * W + 8, 7)
@@ -106,7 +106,7 @@ def game_screen():
 
 def map_screen():
     """the map part-way through a level: what a walk from the start has seen"""
-    c = C.boot(); c.wr(S['level'], 1); C.call(c, S['NewLevel'], 20_000_000)
+    c = C.boot(True); c.wr(S['level'], 1); C.call(c, S['NewLevel'], 20_000_000)
     px, py = c.rd(S['posx']), c.rd(S['posy'])
     Mp = c.peek(S['MAP'], W * W)
     # walk depth-first from the start, looking about as you go, and let the
@@ -224,7 +224,7 @@ def secret():
 
 
 def help_pages():
-    c = C.boot()
+    c = C.boot(True)
     KC = {'?': (7, 0x20), ' ': (7, 0x08), 'x': (2, 0x01)}
     st = {'k': None}
     def kf(col):

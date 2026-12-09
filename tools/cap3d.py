@@ -5,11 +5,13 @@ from emu import CPU
 from asm6809 import assemble
 from PIL import Image, ImageDraw
 _,S,_=assemble(open(SRC+'dungeon.asm').read())
-def boot():
+def boot(snd=False):
+    """start the game to its first key wait; snd: from the disk, with the
+    sampled sounds read as on a 512K machine"""
     import loadgame
     mem=bytearray(65536)
     c=CPU(mem,lambda col:0x7F,mmu=True)
-    loadgame.start(c,loadgame.game(OUT))
+    loadgame.start(c,loadgame.game(OUT),open(OUT+'DUNGEON.dsk','rb').read() if snd else None)
     n=0; st={'k':0}          # press a key at the title and level screens
     c.keyfn=lambda col:0x77 if st['k'] else 0x7F
     while c.pc!=S['gk_scan']:
