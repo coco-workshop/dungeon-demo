@@ -420,15 +420,15 @@ if __name__ == '__main__':
     # map fog: the squares that can be in view from a square, facing
     # ahead (u ahead, v right), with the lines of sight to them: each
     # line the squares it crosses, all of which must be open
-    src.append('* vistab: u, v, number of lines, then each line: its length and')
-    src.append('* the (u,v) squares it crosses; $80 ends')
-    src.append('vistab')
+    dat.append('* vistab: u, v, number of lines, then each line: its length and')
+    dat.append('* the (u,v) squares it crosses; $80 ends')
+    dat.append('vistab')
     for u in range(0, 4):
         for v in range(-2, 3):
             if u == 0 and abs(v) != 1:
                 continue
             if u == 0:                       # beside you: in view if lit
-                src.append('        fcb     0,%d,1,0' % (v & 255))
+                dat.append('        fcb     0,%d,1,0' % (v & 255))
                 continue
             pts = []
             for du in (-0.45, 0.0, 0.45):
@@ -455,10 +455,10 @@ if __name__ == '__main__':
             paths = sorted(paths, key=len)
             # a line that contains another adds nothing
             keep = [p for p in paths if not any(set(q) < set(p) for q in paths if q != p)]
-            src.append('        fcb     %d,%d,%d' % (u, v & 255, len(keep)))
+            dat.append('        fcb     %d,%d,%d' % (u, v & 255, len(keep)))
             for p in keep:
-                src.append('        fcb     %d%s' % (len(p), ''.join(',%d,%d' % (a, b & 255) for a, b in p)))
-    src.append('        fcb     $80')
+                dat.append('        fcb     %d%s' % (len(p), ''.join(',%d,%d' % (a, b & 255) for a, b in p)))
+    dat.append('        fcb     $80')
     src.append('wltab   fdb     wl0,wl1,wl2,wl3')
     src.append('bgstab  fdb     bgs0,bgs1,bgs2,bgs3')
     src.append('bghtab  fdb     bgh0,bgh1,bgh2,bgh3')

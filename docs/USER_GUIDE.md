@@ -1,6 +1,6 @@
 # DUNGEON — User Guide
 
-*For version 0.16. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.20. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
@@ -24,14 +24,16 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as one.
+DUNGEON needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
 
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 with 512K and an RGB monitor: `-machine coco3 -ram 512 -tv-input rgb` |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K) |
 
-The title screen waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
+The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
+
+**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -59,6 +61,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 | **M** | Show or hide the map. |
 | **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
+| **N** | Sound on or off. |
 | **L** | While the map is up: its legend, what each picture on the map means. Any key goes back. |
 
 The title, level and end screens take any key.
@@ -113,7 +116,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 - **You:** a yellow arrow on black, pointing the way you face.
 - **The stairs down.**
-- **A trap you know about:** a magenta cross.
+- **A trap you know about:** a red-rimmed pit of spikes.
 - **Doors:** closed, locked (with a gold lock) and open.
 - **A key, a spare torch and a weapon.**
 - **Monsters,** each in its own colour: shown only while you can see them.
@@ -123,8 +126,8 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 ![Things you will find](images/guide_things.png)
 
 - **Stairs down:** walk onto them to go down to the next level.
-- **Doors:** walk into one to open it.
-- **Locked doors:** "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key and it opens, using up the key. The key is somewhere on the same level.
+- **Doors:** wooden, with a barred window and an iron knob. Walk into one to open it.
+- **Locked doors:** these have a brass padlock on them. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key and it opens, using up the key. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The info panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
@@ -144,7 +147,7 @@ Some walls are really **secret doors**. They look exactly like wall, but walking
 
 ![The monsters, two squares away and in your square](images/monsters_preview.png)
 
-Rats, snakes and slimes, and worse the deeper you go. The monsters live in real time: they keep moving while you stand and think.
+Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think.
 
 - **Asleep,** a monster potters about near where it started. Some wander a lot, some hardly move.
 - **It wakes** when you come close, or when it comes into your torchlight.
@@ -159,7 +162,8 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 
 - Your square has room for **one monster on each of its four sides**. You see the one on the side you face, close up.
 - **Space** attacks the monster on the side you face. Turn to face another.
-- **Your blows always land,** and a better weapon hits harder.
+- **Each blow takes a moment.** Pressing SPACE faster won't make you strike faster.
+- **You can miss,** more often against small, quick things, and a better weapon hits harder and a little more often.
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
 - **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together.
 
@@ -172,7 +176,7 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 
 ![Level screen](images/level_screen.png)
 
-Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
+Going down the stairs gives you a short rest, which heals a little. Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
 
 You have **one life**. If your hit points reach 0, the game is over, and the next game starts again from level 1. Get to the bottom of the dungeon, and find out what's there.
 

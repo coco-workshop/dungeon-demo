@@ -9,18 +9,22 @@ for a in addrs[1:]:
     pv=a
 segs.append((st,pv))
 blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
-assert len(blocks)==3, segs
 # the view data is assembled for $E000 (where it is mapped while the
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
-assert blocks[2][0]==0xE000 and len(blocks[2][1])<=0x1E00, ('view data', hex(blocks[2][0]), len(blocks[2][1]))
-blocks[2]=(0x6000,blocks[2][1])
+assert blocks[-1][0]==0xE000 and len(blocks[-1][1])<=0x1E00, ('view data', hex(blocks[-1][0]), len(blocks[-1][1]))
+assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
+blocks[-1]=(0x6000,blocks[-1][1])
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
 binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
 binf+=bytes([0xFF,0,0,exe>>8,exe&255])
-(lo,game),(lo2,game2),(lo3,game3)=blocks
+game=blocks[0][1]
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
+assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
+assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
+assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S['ramend']
+assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])

@@ -141,19 +141,21 @@ def map_icons():
     import mapicons as MI
     c = C.boot(); P = C.pal(c)
     names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
-             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', '', '']
+             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', 'spider', 'imp', 'wraith', 'vampire', '', '']
     icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
     labels = [n for n in names if n]
     SX, SY, CW = 8, 12, 96
-    im = Image.new('RGB', (CW * len(icons), 5 * SY + 34), (40, 40, 40)); d = ImageDraw.Draw(im)
+    per = 10
+    rows = -(-len(icons) // per)
+    im = Image.new('RGB', (CW * per, rows * (5 * SY + 34)), (40, 40, 40)); d = ImageDraw.Draw(im)
     try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 13)
     except Exception: fnt = ImageFont.load_default()
-    for i, ((_, rows), lab) in enumerate(zip(icons, labels)):
-        x0 = i * CW + (CW - 8 * SX) // 2
-        for y, r in enumerate(rows):
+    for i, ((_, rws), lab) in enumerate(zip(icons, labels)):
+        x0 = (i % per) * CW + (CW - 8 * SX) // 2; y0 = (i // per) * (5 * SY + 34)
+        for y, r in enumerate(rws):
             for x, ch in enumerate(r):
-                d.rectangle((x0 + x * SX, 6 + y * SY, x0 + x * SX + SX - 1, 6 + y * SY + SY - 1), fill=P[MI.P[ch]])
-        d.text((i * CW + CW // 2, 5 * SY + 20), lab, fill=(230, 230, 230), font=fnt, anchor='mm')
+                d.rectangle((x0 + x * SX, y0 + 6 + y * SY, x0 + x * SX + SX - 1, y0 + 6 + y * SY + SY - 1), fill=P[MI.P[ch]])
+        d.text(((i % per) * CW + CW // 2, y0 + 5 * SY + 20), lab, fill=(230, 230, 230), font=fnt, anchor='mm')
     im.save(IMG + 'guide_map_icons.png')
 
 
@@ -168,11 +170,14 @@ def things():
 
 
 def monsters():
-    names = ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', '', '']
+    names = ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', 'spider', 'imp', 'wraith', 'vampire']
+    order = [0, 1, 2, 7, 3, 8, 4, 5, 6, 9, 10]          # weakest first
     c = C.boot(); shots = []; close = []
-    for t, nm in enumerate(names):
+    for t in order:
+        nm = names[t]
         setup(c, corridor(), {(8, 7): 0x10 + t})
-        C.view(c, 8, 9, 0, 'STAND'); shots.append((nm + ' 2 ahead', C.grab(c)))
+        C.view(c, 8, 9, 0, 'STAND')
+        shots.append((nm + ' 2 ahead' + (' (unseen)' if nm == 'wraith' else ''), C.grab(c)))
         setup(c, corridor(), {})
         c.wr(S['foeo'], 0x10 + t); c.wr(S['foeh'], 5)
         C.view(c, 8, 9, 0, 'STAND'); im = C.grab(c)

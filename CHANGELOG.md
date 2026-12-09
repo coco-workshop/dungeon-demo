@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.20.0] - 2026-12-09
+
+### Added
+- **Runs on a 128K CoCo 3.** Everything now lives in the top 128K: screen B moved to pages $3B-$3F, the view data page to $35 (copied there at start from where LOADM puts it) and the work page to $36. The test emulator can act as a 128K machine (pages $00-$2F alias $30-$3F), and plays the same as with 512K.
+- **Rebalanced** with a bot that plays whole games (`tools/balance.py`): one new kind of monster a level instead of two, so the strongest (wraiths, vampires) come on levels 8-9; a breather of +6 HP on the stairs.
+- **A blow takes a moment:** after you strike, you can't strike again for a short while (0.4 s with the dagger, about 0.5 s with the sword or the axe), so tapping SPACE fast no longer outpaces the monsters. A press too soon is ignored.
+- **A chance to miss:** your blows land with a chance in 8 that depends on the monster (7 for a slime or a troll, 4 for a spider or an imp, 3 for a wraith), plus 1 with the sword or the axe. A miss reads YOU MISS THE ... with a swish.
+- **The goal** is told at the start (the log and level 1's screen) and in the help: the way out is ten levels down.
+- **Four new monsters:** spider (fast, black, red eyes), imp, wraith and vampire, eleven kinds in all. One more kind comes in each level, weakest first (mpool); the wraith shows (in the view, on the map and on the Ahead line) only within a square of you. Monster types now use 4 bits and the turn mask 16.
+- **Sound**, after The Long Dusk's player: the GIME timer's FIRQ makes 3,000 samples a second for the 6-bit DAC while something plays (and is off otherwise). Effects made of pitch slides and fades of square waves or noise ([tools/sfx.py](tools/sfx.py)): doors creak and rattle, walls thud and sound hollow, blows, misses, wounds, deaths, pickups, discoveries, and the torch going out. The log's messages pick them (LogPut), so no game code changed.
+- **Title music:** something dreadful in D minor over a bass heartbeat, two voices, looping till a key. The level and end music play once.
+- **Level music:** a falling phrase on each level's screen, a semitone lower each level deeper (the notes table is chromatic, so moving its pointer transposes). **End music:** a dirge when you die, daylight when you get out.
+- **Doors in the dark** get a dotted outline like the walls': dots along the top (a doorway's opening) and down the edges.
+- The title screen's torches burn: their flames flicker through three shapes while it waits (AnyKey can call a hook each 1/60 s).
+- The title screen's doors match the game's: two leaves with barred windows and iron knobs.
+- Music is quieter (its two voices at 40 and 28 of 124), so the sounds stand out.
+- **N turns sound off or on**, as N does for The Long Dusk's music.
+- The player lives in BASIC's old low RAM ($0000-$03FF), copied there at start. A one-shot area from $4C00 holds what is used only at start: the player's image, the title screen and its tune, the font and the sprites (copied to the view work page, at $D000 there, freeing 2K of the view data page). The assembler learnt `phase`/`dephase` and `rti`; the test emulator has the CC flags, `RTI` and the GIME timer's FIRQ.
+
+
+### Changed
+- **Things on the floor are pixel art now**, like the monsters (tools/sprites.py): a found trap is a red-rimmed pit of steel spikes, and the key, the spare torch (with its flame), the stairs and each weapon (dagger, sword or axe, as it really is) are drawn in more detail. They stand on the floor at their own heights, instead of all lying flat.
+- **Doors have more to them:** a barred window near the top and a round iron knob; a locked door also has a brass padlock in the middle (DoorBits, in the view data page; the padlock is pixel art from tools/sprites.py).
+- On the map and the status bar a found trap matches: a red pit with spikes, instead of a magenta cross.
+- Occlude moved to the view data page (it runs only while that page is mapped), freeing program memory.
+
 ## [0.17.0] - 2026-12-09
 
 ### Added

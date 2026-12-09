@@ -4,7 +4,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 
 | | |
 |---|---|
-| Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 512K, no sprites, no blitter |
+| Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 128K (or 512K), no sprites, no blitter |
 | Screen | 320×225, 16 colours; the 3D view is 192×128 |
 | A view | about 180,000 cycles (0.1 s) for a corridor; a monster close up adds 20,000-57,000 |
 | A step or turn | two views (the in-between frame and the new one), the text and the status bar: about 0.22 s; with smooth steps off (**T**), one view |
@@ -12,7 +12,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | Disk | `DUNGEON.BIN`, 20K in four blocks; `LOADM` alone starts it |
 | Source | one 7,000-line assembly file and seventeen Python tools |
 
-**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
+**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 
 ## The 3D view
 
@@ -73,18 +73,18 @@ shgob   fcb     55,21,201,78,$01
 
 ## Memory
 
-The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's 512K.
+The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's memory. Everything fits in the top 128K (pages `$30-$3F`), so a 128K CoCo 3 is enough.
 
 ### What the 6809 sees
 
 | Address | What's there |
 |---|---|
-| `$0000-$03FF` | BASIC's, left alone |
+| `$0000-$03FF` | BASIC's low RAM, free once the game has taken over: the sound player and its variables, copied there at start |
 | `$0400-$07FF` | the font, split into nibbles at start-up (1K) |
 | `$0800-$0BFF` | the text journal (1K) |
 | `$0C00-$0DFF` | the stack |
 | `$0E00-$49DF` | the program and its variables |
-| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. The font loads at `$5C00` and is split before the first level is made over it |
+| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the title screen and its tune, the sprites and the font, all used or copied at start |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
 | `$E000-$FDFF` | while the 3D view is drawn, or the help is shown: **the view data page** instead |
@@ -94,10 +94,11 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's 51
 
 | Pages | What |
 |---|---|
-| `$28-$2C` and `$30-$34` | the two screens, 36,000 bytes each |
+| `$30-$34` and `$3B-$3F` | the two screens, 36,000 bytes each (the second stops short of the constant page in `$3F`) |
+| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the map's icons and code. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
+| `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, and the sprites, copied there |
+| `$37` | free |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
-| `$3B` | **the view data page**: view tables, floor grid end points, monster sprites, the help pages |
-| `$3C` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up |
 
 **Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`: the log's and the status bar's rows) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
 
@@ -107,11 +108,23 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's 51
 
 ## The 6309
 
-The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an interrupt, which doesn't matter here: interrupts are always off.
+The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an interrupt, which doesn't matter here: the only interrupt is the sound's FIRQ, which pushes just PC and CC in either mode.
 
 Where a 6309 instruction does a job better, the game uses it when it can: the message log is scrolled with `TFM X+,Y+`, which copies a row at 3 cycles a byte (the 6809 code takes about 5.5). The big fills stay as they are: pushing 6 bytes with `PSHU` is still faster than `TFM`.
 
 The test emulator can pretend to be a 6309 for those instructions, and the screens it shows come out the same byte for byte either way.
+
+## Sound
+
+**The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a sound plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself and uses nothing else; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
+
+**Sounds as recipes, not recordings.** There's no room for sampled sounds. Each effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+
+**The messages pick the sounds.** Every event already writes a line to the log, so LogPut looks the message up in a table and plays its sound. No game code had to change.
+
+**A tune for the title.** Tunes are written as in The Long Dusk (`D4:4 F4:2 ...`, in eighths) for two voices: a tune and a bass heartbeat, two square waves added together. They're played only on the title screen, before the first level is built over where they load.
+
+**A home in BASIC's old RAM.** The player has to be in memory whatever the MMU is showing, and the program's pages are full. BASIC's low RAM ($0000-$03FF) is free once the game has taken over, so the player loads at $5800, where the level's arrays go later, and is copied down at start-up. The assembler's `phase` lets it be assembled for where it runs.
 
 ## The disk
 

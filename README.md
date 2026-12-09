@@ -26,14 +26,14 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 
 ## Running it
 
-The game needs a **CoCo 3 with 512K**.
+The game needs a **CoCo 3 with 128K** or more.
 
 | File | Use |
 |---|---|
 | [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. |
 | [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary. |
 
-In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -ram 512 -tv-input rgb`).
+In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-ram 128` or `-ram 512` both work).
 
 ### Keys
 
