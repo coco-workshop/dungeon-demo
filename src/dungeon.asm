@@ -239,6 +239,7 @@ k_right lda     facing          turn right
 k_map   lda     mapmode         toggle the map
         eora    #1
         sta     mapmode
+        jsr     PanelEdge       outline the panel while the map is up
         ldx     #m_mapoff
         tst     mapmode
         beq     k_mlog
@@ -637,6 +638,7 @@ kh_end  inc     jfill           put the panel back (journalled, so
         ldu     #rects+10       both screens get it)
         jsr     DrawRects
         clr     jfill
+        jsr     PanelEdge
         jsr     DrawStatic
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
@@ -4843,6 +4845,19 @@ pu_end  ldx     frow            next row
 ********************************************************************
 * DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
 ********************************************************************
+* PanelEdge: outline the info panel while the map is shown (the map
+* would run into it otherwise), and take the outline away again on the
+* 3D view. Journalled, so both screens get it.
+PanelEdge
+        inc     jfill
+        ldu     #pboff
+        tst     mapmode
+        beq     pe_d
+        ldu     #pbon
+pe_d    jsr     DrawRects
+        clr     jfill
+        rts
+
 DrawRects
 dr_lp   lda     ,u
         cmpa    #$FF
@@ -5636,6 +5651,16 @@ rects   fcb     0,0,160,225,$00     clear the screen
         fcb     0,192,160,1,$99     rule above the status bar
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     0,128,160,1,$99     rule above the message log
+        fcb     $FF
+pbon    fcb     96,0,64,1,$99       panel outline, with the map: top
+        fcb     96,127,64,1,$99     bottom
+        fcb     96,0,1,128,$99      left
+        fcb     159,0,1,128,$99     right
+        fcb     $FF
+pboff   fcb     96,0,64,1,$88       ...and without it
+        fcb     96,127,64,1,$88
+        fcb     96,0,1,128,$88
+        fcb     159,0,1,128,$88
         fcb     $FF
 
 * Ceiling and floor bands, band heights and the view tables are made

@@ -17,7 +17,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ### Changed
 - **No ROM pack.** With the help and the new font the game no longer fits a 16K pack; it comes on disk only. The ROM pack build (`cart.asm`, `lzss.py`) and its notes are gone, and the test tools start the game from `DUNGEON.BIN` as `LOADM` would ([tools/loadgame.py](tools/loadgame.py)).
-- **Info panel:** black instead of blue and with no outline, the stats spaced out in two groups. The key reminders are gone (the help pages have them) except `? HELP`; the welcome message also points to `?`.
+- **Info panel:** black instead of blue, outlined only while the map is shown, the stats spaced out in two groups. The key reminders are gone (the help pages have them) except `? HELP`; the welcome message also points to `?`.
 - **Pictures in the docs** all remade from this build ([tools/docshots.py](tools/docshots.py)); the unused `big_map.png` and `end_screens.png` are gone.
 - **Wall heights worked out once.** Each face's column half heights used to be stepped in 8.8 fixed point every time it was drawn. HtGen now works them all out at start-up (1,714 bytes) into a second RAM page (`$3C`), mapped at `$C000` while the view is drawn, with the floor grids; each face record points to its table and holds its shortest column. About 4% fewer cycles per move; the views are byte-for-byte the same.
 

@@ -129,7 +129,7 @@ def map_screen():
     dfs(px, py, c.rd(S['facing']), 0)
     for k, v in (('posx', px), ('posy', py)): c.wr(S[k], v)
     look(px, py, 1)
-    c.wr(S['mapmode'], 1)
+    c.wr(S['mapmode'], 1); C.call(c, S['PanelEdge'], 5_000_000)
     for r in ('DrawMap', 'DrawInfo', 'DrawStatus', 'Present'): C.call(c, S[r], 30_000_000)
     im = full(c, 2)
     im.save(IMG + 'guide_map.png'); im.save(IMG + 'fog_preview.png')
