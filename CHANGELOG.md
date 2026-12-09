@@ -10,6 +10,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - [tools/sfxwav.py](tools/sfxwav.py) saves the synthesized sounds and tunes as WAV files, sample for sample as the player makes them.
 - The test emulator can be given a disk image, with a DSKCON that reads it.
 
+### Fixed
+- The heart, the torch and the Ahead line's icon lost all but their gold parts when the status bar was redrawn just after a dark view (the view's "in the dark" flag was still set).
+
 ### Changed
 - The GIME timer's clock is set once at start, not with each sound.
 - The GIME setup and the palette moved to the one-shot area, and the messages' sound table out of low RAM, to make room.
