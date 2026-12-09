@@ -9,6 +9,8 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **Smooth steps on or off (T).** With them off, a step or turn draws only its new view, not the in-between frame: almost twice as fast.
 - **Help pages (? or H)**, as in The Long Dusk: your keys, then how to stay alive, over the view and the panel. SPACE turns the page; any other key goes back to the game.
 - **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py). The panel's help lines now include `? HELP` and `T STEPS`.
+- **Map icons:** what is on the map is now a little picture per square ([tools/mapicons.py](tools/mapicons.py)): you as a yellow arrow, stairs, known traps, closed, locked and open doors, keys, torches, weapons and each kind of monster. They live in the view data page.
+- **A real compass** on the status bar: a dial whose needle's red end points north, as seen from where you face (it replaces the N/E/S/W letter).
 - **The map is framed** in light blue (top, left and right; the log's rule is below it), so its edges show against the fog.
 - **Help mentions hidden rooms** (without saying where or what they hold), here and in the user guide.
 - **6309 code paths:** on a 6309 the message log is scrolled with `TFM`.

@@ -4074,8 +4074,9 @@ rd_m1   jsr     SetShade
 ********************************************************************
 * DrawMap: the whole 24x24 map, top down, in the 3D view area.
 * Each cell is 4 bytes x 5 rows (8x5 pixels): the map is the view's
-* full width and its top 120 rows; Redraw then frames it. The player is a yellow cell with a
-* black notch on the side they are facing.
+* full width and its top 120 rows; Redraw then frames it. Seen walls
+* are dark grey and floors light grey; what is on a floor, and you,
+* are little pictures (tools/mapicons.py).
 * Seen: A = x, B = y: mark that square seen in this view (SEEN =
 * the stamp of the last view it was seen in; 0 = never)
 Seen    cmpa    #MAPW
@@ -4111,6 +4112,8 @@ mv_0    clra
 
 ********************************************************************
 DrawMap jsr     ToBuffer
+        lda     #DATAPG         the icons: the data page at $E000
+        sta     $FFA7           (the map is in rows 0-119, below it)
         clr     rx              the 8 rows below the map: black
         lda     #MAPW*5
         sta     ry
@@ -4125,114 +4128,80 @@ dm_row  clr     cx
 dm_col  lda     cx              never seen: fog (black)
         ldb     cy
         jsr     CellAddr
-        clr     mt
         ldb     #$00
         tst     SEEN-MAP,x
-        beq     dm_w0
+        beq     dm_fill
         lda     cx
         ldb     cy
         jsr     GetCell
         ldb     #$55            wall: dark grey
         tsta
-        bne     dm_w0
-        lda     cx              floor: show stairs, known traps and
-        ldb     cy              monsters (hidden traps stay hidden)
+        bne     dm_fill
+        lda     cx              floor: what it holds (hidden traps
+        ldb     cy              stay hidden)
         jsr     GetObj
         jsr     MapVis
-        ldb     #$44            open: light grey
-        cmpa    #O_STAIR
-        bne     dm_1
-        ldb     #$CC
-dm_1    cmpa    #O_KTRAP
-        bne     dm_2
-        ldb     #$77
-dm_2    cmpa    #O_DOOR
-        bne     dm_3
-        ldb     #$EE            door: wood
-dm_3    cmpa    #O_LOCK
-        bne     dm_3b
-        ldb     #$EE            locked door: wood, keyhole dot below
-dm_3b   cmpa    #O_OPEN
-        bne     dm_w
-        ldb     #$EE            open door: wood frame (inside below)
-dm_w    sta     mt
-dm_w0   stb     rc
+        cmpa    #O_MON
+        blo     dm_obj
+        anda    #7              a monster: its own icon
+        ldb     #20
+        mul
+        addd    #mi_m0
+        bra     dm_ic
+dm_obj  cmpa    #O_WPN
+        bhi     dm_flr
+        lsla
+        ldx     #mapicn
+        ldd     a,x
+        bne     dm_ic
+dm_flr  ldb     #$44            open: light grey
+dm_fill stb     rc
         jsr     CellXY
         jsr     FillRect
-        lda     mt              open door: floor inside the frame
-        cmpa    #O_OPEN
-        bne     dm_k
-        lda     #$44
-        sta     rc
-        inc     rx
-        inc     ry
-        ldd     #2*256+4
-        std     rw
-        jsr     FillRect
-        ldd     #4*256+5
-        std     rw
         bra     dm_5
-dm_k    lda     mt              monsters, keys and keyholes: a dot
-        cmpa    #O_LOCK
-        beq     dm_kh
-        cmpa    #O_KEY
-        bne     dm_4
-dm_kh   lda     #$BB
-        bra     dm_dot
-dm_4    cmpa    #O_TORCH
-        bne     dm_4b
-        lda     #$DD
-        bra     dm_dot
-dm_4b   cmpa    #O_WPN
-        bne     dm_4c
-        lda     #$AA
-        bra     dm_dot
-dm_4c   cmpa    #O_MON
-        blo     dm_5
-        anda    #7
-        ldx     #mcolor
-        lda     a,x
-dm_dot  sta     rc
-        inc     rx
-        ldd     #2*256+3
-        std     rw
-        inc     ry
-        jsr     FillRect
-        ldd     #4*256+5
-        std     rw
-dm_5
-        inc     cx
+dm_ic   tfr     d,u
+        jsr     CellXY
+        jsr     Icon
+dm_5    inc     cx
         lda     cx
         cmpa    #MAPW
-        lblo    dm_col
+        blo     dm_col
         inc     cy
         lda     cy
         cmpa    #MAPW
         lblo    dm_row
 
-        lda     posx            the player
+        lda     posx            the player: an arrow the way you face
         sta     cx
         lda     posy
         sta     cy
         jsr     CellXY
-        lda     #$BB
-        sta     rc
-        jsr     FillRect
-        ldx     #notch          facing marker on that edge
         lda     facing
-        lsla
-        lsla
-        leax    a,x
-        lda     rx
-        adda    ,x
-        sta     rx
-        lda     ry
-        adda    1,x
-        sta     ry
-        ldd     2,x
-        std     rw
-        clr     rc
-        jmp     FillRect
+        ldb     #20
+        mul
+        addd    #mi_pn
+        tfr     d,u
+        jsr     Icon
+        jmp     MapBack         the screen back at $E000
+
+* Icon: copy the 4x5-byte picture at U (in the data page) to the map
+* cell at rx,ry
+Icon    lda     ry
+        ldb     fstride
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+        ldb     #5
+ic_lp   ldy     ,u++
+        sty     ,x
+        ldy     ,u++
+        sty     2,x
+        leax    STRIDE,x
+        decb
+        bne     ic_lp
+        rts
 
 * CellXY: rx,ry = top-left of map cell (cx,cy)
 CellXY  lda     cx
@@ -4245,10 +4214,9 @@ CellXY  lda     cx
         stb     ry
         rts
 
-notch   fcb     1,0,2,1         N: top middle  (x, y, width, height)
-        fcb     3,1,1,3         E: right
-        fcb     1,4,2,1         S: bottom
-        fcb     0,1,1,3         W: left
+* the icon for each object (0: none, just floor)
+mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp
+
 
 ********************************************************************
 * Page flipping. Two screens: A (pages $30-$33, shown at $60000)
@@ -5266,18 +5234,13 @@ st_b2   lda     #40             "nn/30"
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-        lda     #65             compass letter in its frame
-        ldb     #197
-        std     tcol
-        lda     #11
-        clrb
-        jsr     SetColors
-        ldx     #dirnames
+        ldu     #cdial          the compass: a dial, and a needle
+        jsr     DrawRects       whose red end points north
+        ldx     #cneedle
         lda     facing
-        ldb     #6
-        mul
-        lda     d,x
-        jsr     PutChar
+        lsla
+        ldu     a,x
+        jsr     DrawRects
         ldd     #72*256+195     torch: lit or burnt out
         std     gx
         ldd     #4*256+12
@@ -5498,10 +5461,32 @@ aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
 stclr1  fcb     0,193,160,15,$00    top half of the bar
         fcb     6,196,32,10,$55     HP bar frame
         fcb     7,197,30,8,$00
-        fcb     62,195,8,12,$55     compass frame
-        fcb     63,196,6,10,$00
         fcb     77,198,22,6,$55     torch fuel frame
         fcb     78,199,20,4,$00
+        fcb     $FF
+* the compass dial (a rounded ring) and its needle for each facing:
+* red end north, white end south, as seen from where you face
+cdial   fcb     62,196,8,10,$55
+        fcb     63,195,6,12,$55
+        fcb     63,197,6,8,$00
+        fcb     64,196,4,10,$00
+        fcb     $FF
+cneedle fdb     cn_n,cn_e,cn_s,cn_w
+cn_n    fcb     65,197,1,4,$0D      facing north: north ahead (up)
+        fcb     66,197,1,4,$D0
+        fcb     65,201,1,4,$0A
+        fcb     66,201,1,4,$A0
+        fcb     $FF
+cn_s    fcb     65,201,1,4,$0D      facing south: north behind (down)
+        fcb     66,201,1,4,$D0
+        fcb     65,197,1,4,$0A
+        fcb     66,197,1,4,$A0
+        fcb     $FF
+cn_e    fcb     63,200,3,2,$DD      facing east: north to your left
+        fcb     66,200,3,2,$AA
+        fcb     $FF
+cn_w    fcb     66,200,3,2,$DD      facing west: north to your right
+        fcb     63,200,3,2,$AA
         fcb     $FF
 stclr2  fcb     0,208,160,17,$00    bottom half
         fcb     $FF
@@ -5727,15 +5712,6 @@ dirx    fcb     0,1,0,-1            N E S W
 nb8x    fcb     0,1,1,1,0,-1,-1,-1  the 8 squares around
 nb8y    fcb     -1,-1,0,1,1,1,0,-1
 diry    fcb     -1,0,1,0
-dirnames
-        fcc     "NORTH"
-        fcb     0
-        fcc     "EAST "
-        fcb     0
-        fcc     "SOUTH"
-        fcb     0
-        fcc     "WEST "
-        fcb     0
 
 * Monsters: RAT, GOBLIN, ORC, TROLL
 * Monsters, weakest first: RAT, SNAKE, SLIME, GOBLIN, SKELETON, ORC,
@@ -6916,7 +6892,7 @@ hlp2
         fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. PICK UP"
         fcb     0
         fcb     4,30,10
-        fcc     "SPARE TORCHES: RED DOTS ON THE MAP."
+        fcc     "SPARE TORCHES: TORCHES ON THE MAP."
         fcb     0
         fcb     4,44,10
         fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
@@ -6940,6 +6916,46 @@ hlp2
         fcc     "ANY KEY: BACK TO THE GAME"
         fcb     0
         fcb     $FF
+* --- mapicons begin (generated by tools/mapicons.py) ---
+mi_pn   fcb     $00,$0B,$B0,$00,$00,$BB,$BB,$00,$0B,$BB
+        fcb     $BB,$B0,$00,$0B,$B0,$00,$00,$0B,$B0,$00
+mi_pe   fcb     $00,$00,$B0,$00,$00,$00,$BB,$00,$0B,$BB
+        fcb     $BB,$BB,$00,$00,$BB,$00,$00,$00,$B0,$00
+mi_ps   fcb     $00,$0B,$B0,$00,$00,$0B,$B0,$00,$0B,$BB
+        fcb     $BB,$B0,$00,$BB,$BB,$00,$00,$0B,$B0,$00
+mi_pw   fcb     $00,$0B,$00,$00,$00,$BB,$00,$00,$BB,$BB
+        fcb     $BB,$B0,$00,$BB,$00,$00,$00,$0B,$00,$00
+mi_st   fcb     $CC,$CC,$CC,$CC,$00,$CC,$CC,$CC,$00,$00
+        fcb     $CC,$CC,$00,$00,$00,$CC,$00,$00,$00,$00
+mi_tr   fcb     $77,$44,$44,$77,$44,$74,$47,$44,$44,$47
+        fcb     $74,$44,$44,$74,$47,$44,$77,$44,$44,$77
+mi_dr   fcb     $EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0
+        fcb     $0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE
+mi_lk   fcb     $EE,$E0,$0E,$EE,$EE,$BB,$BB,$EE,$EE,$B0
+        fcb     $0B,$EE,$EE,$BB,$BB,$EE,$EE,$E0,$0E,$EE
+mi_op   fcb     $EE,$EE,$EE,$EE,$E4,$44,$44,$4E,$E4,$44
+        fcb     $44,$4E,$E4,$44,$44,$4E,$EE,$EE,$EE,$EE
+mi_ky   fcb     $44,$44,$44,$44,$4B,$B4,$44,$44,$B4,$4B
+        fcb     $BB,$BB,$4B,$B4,$4B,$4B,$44,$44,$44,$44
+mi_to   fcb     $44,$4D,$B4,$44,$44,$DB,$BD,$44,$44,$4D
+        fcb     $D4,$44,$44,$4E,$E4,$44,$44,$4E,$E4,$44
+mi_wp   fcb     $44,$44,$44,$44,$44,$B4,$44,$44,$EE,$BA
+        fcb     $AA,$AA,$44,$B4,$44,$44,$44,$44,$44,$44
+mi_m0   fcb     $44,$44,$44,$44,$44,$44,$43,$B4,$33,$33
+        fcb     $33,$33,$44,$34,$43,$44,$44,$44,$44,$44
+mi_m1   fcb     $44,$44,$44,$EB,$E4,$44,$EE,$EE,$EE,$4E
+        fcb     $E4,$44,$4E,$EE,$44,$44,$44,$44,$44,$44
+mi_m2   fcb     $44,$44,$44,$44,$44,$CC,$CC,$44,$4C,$0C
+        fcb     $C0,$C4,$CC,$CC,$CC,$CC,$CC,$CC,$CC,$CC
+mi_m3   fcb     $44,$22,$22,$44,$44,$B2,$B2,$44,$42,$22
+        fcb     $22,$24,$44,$22,$22,$44,$44,$24,$42,$44
+mi_m4   fcb     $44,$AA,$AA,$44,$44,$0A,$0A,$44,$44,$4A
+        fcb     $A4,$44,$4A,$AA,$AA,$A4,$44,$A4,$4A,$44
+mi_m5   fcb     $4D,$DD,$DD,$D4,$4D,$BD,$DB,$D4,$DD,$DD
+        fcb     $DD,$DD,$4D,$DD,$DD,$D4,$4D,$D4,$4D,$D4
+mi_m6   fcb     $66,$66,$66,$66,$6B,$66,$66,$B6,$66,$66
+        fcb     $66,$66,$66,$66,$66,$66,$66,$64,$46,$66
+* --- mapicons end ---
 dataend
 
 ********************************************************************

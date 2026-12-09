@@ -43,7 +43,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y) and your step count, and a reminder that **?** brings up the help. Your health and the way you face are on the status bar below.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
-5. **Compass:** the way you face: N, E, S or W.
+5. **Compass:** its needle's red end always points north. Facing north it points straight up; facing east, north is on your left, so it points left.
 6. **Torch:** how much fuel your torch has left.
 7. **Weapon:** what you are holding (dagger, sword or axe).
 8. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
@@ -105,17 +105,16 @@ The map starts blank and fills in as you explore:
 - **Your torchlight:** the squares it reaches go on the map, along with the walls at the edge of the light. Nothing behind a wall is shown until you go and look.
 - **The eight squares around you:** their walls and doors always go on the map, even in total darkness, as if you felt your way.
 
-| On the map | Means |
-|---|---|
-| Yellow square with a black notch | You; the notch is the way you face |
-| Light grey / dark grey | Open floor / wall |
-| Wood colour | A door. A frame with grey inside is an open door; a yellow dot marks a locked one |
-| Bright green square | The stairs down |
-| Magenta square | A trap you know about |
-| Yellow dot | A key |
-| Red dot | A spare torch |
-| White dot | A weapon |
-| A dot in a monster's colour | A monster you can see right now |
+![What the map shows](images/guide_map_icons.png)
+
+Dark grey squares are walls and light grey squares open floor. On the floor, from left to right above:
+
+- **You:** a yellow arrow on black, pointing the way you face.
+- **The stairs down.**
+- **A trap you know about:** a magenta cross.
+- **Doors:** closed, locked (with a gold lock) and open.
+- **A key, a spare torch and a weapon.**
+- **Monsters,** each in its own colour: shown only while you can see them.
 
 ## Things you will find
 

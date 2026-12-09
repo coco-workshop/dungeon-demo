@@ -136,6 +136,27 @@ def map_screen():
     im.save(IMG + 'guide_map.png'); im.save(IMG + 'fog_preview.png')
 
 
+def map_icons():
+    """the map's icons, labelled, in the game's colours"""
+    import mapicons as MI
+    c = C.boot(); P = C.pal(c)
+    names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
+             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll']
+    icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
+    labels = [n for n in names if n]
+    SX, SY, CW = 8, 12, 96
+    im = Image.new('RGB', (CW * len(icons), 5 * SY + 34), (40, 40, 40)); d = ImageDraw.Draw(im)
+    try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 13)
+    except Exception: fnt = ImageFont.load_default()
+    for i, ((_, rows), lab) in enumerate(zip(icons, labels)):
+        x0 = i * CW + (CW - 8 * SX) // 2
+        for y, r in enumerate(rows):
+            for x, ch in enumerate(r):
+                d.rectangle((x0 + x * SX, 6 + y * SY, x0 + x * SX + SX - 1, 6 + y * SY + SY - 1), fill=P[MI.P[ch]])
+        d.text((i * CW + CW // 2, 5 * SY + 20), lab, fill=(230, 230, 230), font=fnt, anchor='mm')
+    im.save(IMG + 'guide_map_icons.png')
+
+
 def things():
     c = C.boot(); shots = []
     for o, nm in ((1, 'stairs down'), (6, 'key'), (8, 'torch'), (9, 'weapon'), (4, 'door'),
@@ -217,7 +238,7 @@ def help_pages():
 
 
 if __name__ == '__main__':
-    for f in (start_screens, level_screens, game_screen, map_screen, things, monsters, attacks, light, secret, help_pages):
+    for f in (start_screens, level_screens, game_screen, map_screen, map_icons, things, monsters, attacks, light, secret, help_pages):
         f(); print(f.__name__, 'done', flush=True)
     import subprocess
     subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capturn.py')], check=True)
