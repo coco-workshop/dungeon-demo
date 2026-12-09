@@ -216,6 +216,8 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_attack
         cmpa    #8              8 T: smooth steps on or off
         lbeq    k_smth
+        cmpa    #11             11 L: the map's legend
+        lbeq    k_legend
         cmpa    #9              9 ? (/) or H: help
         lbhs    k_help
         cmpa    #5
@@ -592,6 +594,17 @@ k_smth  lda     nosmth
         ldx     #m_smoff
 ks_1    lda     #11
         jsr     LogLine
+        jmp     k_fin2
+
+* --- L: the map's legend, over the view (drawn by LegendPg, in the
+* view data page) ----------------------------------------------------
+k_legend
+        lda     #DATAPG
+        sta     $FFA7
+        jmp     LegendPg
+kl_end  jsr     MapBack
+        jsr     Present
+        jsr     AnyKey
         jmp     k_fin2
 
 * --- ? or H: the help pages, over the view and the panel -----------
@@ -1788,6 +1801,7 @@ keytab  fcb     $F7,$08         UP
         fcb     $EF,$04         T (row 2, column 4)
         fcb     $7F,$20         / (and ?) (row 5, column 7)
         fcb     $FE,$02         H (row 1, column 0)
+        fcb     $EF,$02         L (row 1, column 4)
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -4120,111 +4134,10 @@ mv_0    clra
         rts
 
 ********************************************************************
-DrawMap jsr     ToBuffer
-        lda     #DATAPG         the icons: the data page at $E000
-        sta     $FFA7           (the map is in rows 0-119, below it)
-        clr     rx              the 8 rows below the map: black
-        lda     #MAPW*5
-        sta     ry
-        ldd     #VIEWW*256+VIEWH-MAPW*5
-        std     rw
-        clr     rc
-        jsr     FillRect
-        ldd     #4*256+5        every cell is 4 bytes x 5 rows
-        std     rw
-        clr     cy
-dm_row  clr     cx
-dm_col  lda     cx              never seen: fog (black)
-        ldb     cy
-        jsr     CellAddr
-        ldb     #$00
-        tst     SEEN-MAP,x
-        beq     dm_fill
-        lda     cx
-        ldb     cy
-        jsr     GetCell
-        ldb     #$55            wall: dark grey
-        tsta
-        bne     dm_fill
-        lda     cx              floor: what it holds (hidden traps
-        ldb     cy              stay hidden)
-        jsr     GetObj
-        jsr     MapVis
-        cmpa    #O_MON
-        blo     dm_obj
-        anda    #7              a monster: its own icon
-        ldb     #20
-        mul
-        addd    #mi_m0
-        bra     dm_ic
-dm_obj  cmpa    #O_WPN
-        bhi     dm_flr
-        lsla
-        ldx     #mapicn
-        ldd     a,x
-        bne     dm_ic
-dm_flr  ldb     #$44            open: light grey
-dm_fill stb     rc
-        jsr     CellXY
-        jsr     FillRect
-        bra     dm_5
-dm_ic   tfr     d,u
-        jsr     CellXY
-        jsr     Icon
-dm_5    inc     cx
-        lda     cx
-        cmpa    #MAPW
-        blo     dm_col
-        inc     cy
-        lda     cy
-        cmpa    #MAPW
-        lblo    dm_row
+DrawMap lda     #DATAPG         the map is drawn by MapPg, in the
+        sta     $FFA7           view data page (mapped at $E000; the
+        jmp     MapPg           map is in rows 0-127, below it)
 
-        lda     posx            the player: an arrow the way you face
-        sta     cx
-        lda     posy
-        sta     cy
-        jsr     CellXY
-        lda     facing
-        ldb     #20
-        mul
-        addd    #mi_pn
-        tfr     d,u
-        jsr     Icon
-        jmp     MapBack         the screen back at $E000
-
-* Icon: copy the 4x5-byte picture at U (in the data page) to the map
-* cell at rx,ry
-Icon    lda     ry
-        ldb     fstride
-        mul
-        addd    fbase
-        tfr     d,x
-        ldb     rx
-        abx
-        ldb     #5
-ic_lp   ldy     ,u++
-        sty     ,x
-        ldy     ,u++
-        sty     2,x
-        leax    STRIDE,x
-        decb
-        bne     ic_lp
-        rts
-
-* CellXY: rx,ry = top-left of map cell (cx,cy)
-CellXY  lda     cx
-        lsla
-        lsla
-        sta     rx
-        lda     cy
-        ldb     #5
-        mul
-        stb     ry
-        rts
-
-* the icon for each object (0: none, just floor)
-mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp
 
 
 ********************************************************************
@@ -5552,8 +5465,8 @@ DrawStatic
         fcc     "ADVENTURER"
         fcb     0
         jsr     PrintAt
-        fcb     119,112,12,8
-        fcc     "? HELP"
+        fcb     104,112,12,8
+        fcc     "? HELP  L LEGEND"
         fcb     0
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
@@ -6131,6 +6044,10 @@ jrep    fcb     0                   1 = replaying the journal
 jfill   fcb     0                   1 = journal FillRect (status bar)
 ocomp   fcb     $FF                 facing the compass shows
 chead   fcb     0                   Compass: heading in eighths
+mtot    fdb     0                   the map: open squares, those seen,
+mseen   fdb     0
+mstair  fcb     0                   stairs seen,
+mwall   fcb     0                   this square a wall
 swpn    fcb     $FF                 weapon the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left
@@ -6411,7 +6328,7 @@ font
         fcb     $50,$50,$00,$00,$00,$00,$00,$00   '"'
         fcb     $50,$50,$F8,$50,$F8,$50,$50,$00   '#'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '%'
+        fcb     $C0,$C8,$10,$20,$40,$98,$18,$00   '%'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
         fcb     $60,$20,$40,$00,$00,$00,$00,$00   "'"
         fcb     $10,$20,$40,$40,$40,$20,$10,$00   '('
@@ -6958,10 +6875,16 @@ hlp1
         fcb     40,81,12
         fcc     "THIS HELP"
         fcb     0
-        fcb     4,95,10
+        fcb     4,90,7
+        fcc     "L"
+        fcb     0
+        fcb     40,90,12
+        fcc     "WHAT THE MAP SHOWS"
+        fcb     0
+        fcb     4,100,10
         fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A"
         fcb     0
-        fcb     4,104,10
+        fcb     4,109,10
         fcc     "MONSTER'S, OR WAIT FOR ONE TO COME TO YOU."
         fcb     0
         fcb     4,118,11
@@ -6998,6 +6921,320 @@ hlp2
         fcb     0
         fcb     4,118,11
         fcc     "ANY KEY: BACK TO THE GAME"
+        fcb     0
+        fcb     $FF
+* LegendPg: the map's legend over the view. Runs here in the view
+* data page, mapped at $E000 by k_legend; goes back to kl_end.
+LegendPg
+        jsr     ToBuffer
+        clr     rx
+        clr     ry
+        ldd     #VIEWW*256+VIEWH
+        std     rw
+        clr     rc
+        jsr     FillRect
+        inc     jrep            (not journalled: redrawn after)
+        ldu     #legend
+kl_lp   lda     ,u+             x, row, colour, icon (0: none), text
+        cmpa    #$FF
+        beq     kl_sh
+        sta     rx
+        sta     tcol
+        ldd     ,u++
+        sta     ry
+        sta     trow
+        stb     rc              (the text's colour)
+        ldx     ,u++
+        beq     kl_t
+        pshs    u
+        tfr     x,u
+        jsr     Icon
+        puls    u
+        lda     tcol            words to the right of the icon,
+        adda    #6              a row higher
+        sta     tcol
+        dec     trow
+kl_t    lda     rc
+        clrb
+        pshs    u
+        jsr     SetColors
+        puls    u
+        jsr     PutStr
+        bra     kl_lp
+kl_sh   clr     jrep
+        jmp     kl_end
+
+* the icon for each object (0: none, just floor)
+mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp
+
+* MapPg: DrawMap's work, here in the view data page with its icons.
+* Also counts the open squares, and those seen, for the caption.
+MapPg   jsr     ToBuffer
+        clra
+        clrb
+        std     mtot
+        std     mseen
+        sta     mstair
+        clr     rx              the 8 rows below the map: black
+        lda     #MAPW*5
+        sta     ry
+        ldd     #VIEWW*256+VIEWH-MAPW*5
+        std     rw
+        clr     rc
+        jsr     FillRect
+        ldd     #4*256+5        every cell is 4 bytes x 5 rows
+        std     rw
+        clr     cy
+dm_row  clr     cx
+dm_col  lda     cx              wall or open? (open squares are
+        ldb     cy              counted)
+        jsr     GetCell
+        sta     mwall
+        bne     dm_c1
+        ldd     mtot
+        addd    #1
+        std     mtot
+dm_c1   lda     cx              never seen: fog (black)
+        ldb     cy
+        jsr     CellAddr
+        ldb     #$00
+        tst     SEEN-MAP,x
+        beq     dm_fill
+        ldb     #$55            wall: dark grey
+        tst     mwall
+        bne     dm_fill
+        ldd     mseen           an open square seen
+        addd    #1
+        std     mseen
+        lda     cx              floor: what it holds (hidden traps
+        ldb     cy              stay hidden)
+        jsr     GetObj
+        jsr     MapVis
+        cmpa    #O_STAIR
+        bne     dm_c2
+        inc     mstair          (the stairs are on the map)
+dm_c2
+        cmpa    #O_MON
+        blo     dm_obj
+        anda    #7              a monster: its own icon
+        ldb     #20
+        mul
+        addd    #mi_m0
+        bra     dm_ic
+dm_obj  cmpa    #O_WPN
+        bhi     dm_flr
+        lsla
+        ldx     #mapicn
+        ldd     a,x
+        bne     dm_ic
+dm_flr  ldb     #$44            open: light grey
+dm_fill stb     rc
+        jsr     CellXY
+        jsr     FillRect
+        bra     dm_5
+dm_ic   tfr     d,u
+        jsr     CellXY
+        jsr     Icon
+dm_5    inc     cx
+        lda     cx
+        cmpa    #MAPW
+        lblo    dm_col
+        inc     cy
+        lda     cy
+        cmpa    #MAPW
+        lblo    dm_row
+
+        lda     posx            the player: an arrow the way you face
+        sta     cx
+        lda     posy
+        sta     cy
+        jsr     CellXY
+        lda     facing
+        ldb     #20
+        mul
+        addd    #mi_pn
+        tfr     d,u
+        jsr     Icon
+
+        inc     jrep            the caption below the map (not
+        ldd     #3*256+120      journalled: the view is redrawn)
+        std     tcol
+        lda     #10
+        clrb
+        jsr     SetColors
+        ldu     #s_seen
+        jsr     PutStr
+        ldd     mseen           percent seen = seen * 100 / open
+        lslb
+        rola
+        lslb
+        rola
+        pshs    d               4x
+        lslb
+        rola
+        lslb
+        rola
+        lslb
+        rola
+        pshs    d               32x
+        lslb
+        rola
+        addd    ,s++            64x + 32x
+        addd    ,s++            + 4x
+        clr     mt
+        ldx     mtot
+        beq     dm_p1
+dm_pc   cmpd    mtot
+        blo     dm_p1
+        subd    mtot
+        inc     mt
+        bra     dm_pc
+dm_p1   lda     mt
+        cmpa    #100
+        blo     dm_p2
+        ldu     #s_100
+        jsr     PutStr
+        bra     dm_p3
+dm_p2   jsr     PutNum2
+dm_p3   ldu     #s_pct
+        jsr     PutStr
+        lda     #45             the stairs: found or not
+        sta     tcol
+        ldu     #s_stf
+        lda     #12
+        tst     mstair
+        bne     dm_p4
+        ldu     #s_stn
+        lda     #4
+dm_p4   clrb
+        pshs    u
+        jsr     SetColors
+        puls    u
+        jsr     PutStr
+        clr     jrep
+        jmp     MapBack         the screen back at $E000
+
+s_seen  fcc     "SEEN "
+        fcb     0
+s_100   fcc     "100"
+        fcb     0
+s_pct   fcc     "%"
+        fcb     0
+s_stf   fcc     "    STAIRS FOUND"
+        fcb     0
+s_stn   fcc     "STAIRS NOT FOUND"
+        fcb     0
+
+* Icon: copy the 4x5-byte picture at U (in the data page) to the map
+* cell at rx,ry
+Icon    lda     ry
+        ldb     fstride
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     rx
+        abx
+        ldb     #5
+ic_lp   ldy     ,u++
+        sty     ,x
+        ldy     ,u++
+        sty     2,x
+        leax    STRIDE,x
+        decb
+        bne     ic_lp
+        rts
+
+* CellXY: rx,ry = top-left of map cell (cx,cy)
+CellXY  lda     cx
+        lsla
+        lsla
+        sta     rx
+        lda     cy
+        ldb     #5
+        mul
+        stb     ry
+        rts
+
+* the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
+legend  fcb     4,3,14
+        fdb     0
+        fcc     "WHAT THE MAP SHOWS"
+        fcb     0
+        fcb     4,16,10
+        fdb     mi_pn
+        fcc     "YOU"
+        fcb     0
+        fcb     4,26,10
+        fdb     mi_st
+        fcc     "STAIRS DOWN"
+        fcb     0
+        fcb     4,36,10
+        fdb     mi_tr
+        fcc     "TRAP"
+        fcb     0
+        fcb     4,46,10
+        fdb     mi_dr
+        fcc     "DOOR"
+        fcb     0
+        fcb     4,56,10
+        fdb     mi_lk
+        fcc     "LOCKED DOOR"
+        fcb     0
+        fcb     4,66,10
+        fdb     mi_op
+        fcc     "OPEN DOOR"
+        fcb     0
+        fcb     4,76,10
+        fdb     mi_ky
+        fcc     "KEY"
+        fcb     0
+        fcb     4,86,10
+        fdb     mi_to
+        fcc     "TORCH"
+        fcb     0
+        fcb     4,96,10
+        fdb     mi_wp
+        fcc     "WEAPON"
+        fcb     0
+        fcb     52,16,10
+        fdb     mi_wl
+        fcc     "WALL"
+        fcb     0
+        fcb     52,26,10
+        fdb     mi_fl
+        fcc     "FLOOR"
+        fcb     0
+        fcb     52,36,10
+        fdb     mi_m0
+        fcc     "RAT"
+        fcb     0
+        fcb     52,46,10
+        fdb     mi_m1
+        fcc     "SNAKE"
+        fcb     0
+        fcb     52,56,10
+        fdb     mi_m2
+        fcc     "SLIME"
+        fcb     0
+        fcb     52,66,10
+        fdb     mi_m3
+        fcc     "GOBLIN"
+        fcb     0
+        fcb     52,76,10
+        fdb     mi_m4
+        fcc     "SKELETON"
+        fcb     0
+        fcb     52,86,10
+        fdb     mi_m5
+        fcc     "ORC"
+        fcb     0
+        fcb     52,96,10
+        fdb     mi_m6
+        fcc     "TROLL"
+        fcb     0
+        fcb     4,116,11
+        fdb     0
+        fcc     "ANY KEY: BACK"
         fcb     0
         fcb     $FF
 * --- mapicons begin (generated by tools/mapicons.py) ---
@@ -7039,6 +7276,10 @@ mi_m5   fcb     $4D,$DD,$DD,$D4,$4D,$BD,$DB,$D4,$DD,$DD
         fcb     $DD,$DD,$4D,$DD,$DD,$D4,$4D,$D4,$4D,$D4
 mi_m6   fcb     $66,$66,$66,$66,$6B,$66,$66,$B6,$66,$66
         fcb     $66,$66,$66,$66,$66,$66,$66,$64,$46,$66
+mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
+        fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
+mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
+        fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
 dataend
 

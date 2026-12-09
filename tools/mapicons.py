@@ -48,6 +48,9 @@ MSHAPE = [
 ]
 for t, (col, rows) in enumerate(zip(MCOL, MSHAPE)):
     ICONS.append(('mi_m%d' % t, [r.replace('c', col) for r in rows]))
+# plain wall and floor, for the legend
+ICONS.append(('mi_wl', ['########'] * 5))
+ICONS.append(('mi_fl', ['........'] * 5))
 
 
 def nib(ch):

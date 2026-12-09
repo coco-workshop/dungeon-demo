@@ -95,7 +95,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's 51
 | `$3B` | **the view data page**: view tables, floor grid end points, monster sprites, the help pages |
 | `$3C` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up |
 
-**Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`: the log's and the status bar's rows) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page.
+**Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`: the log's and the status bar's rows) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
 
 **Work it out once.** Each wall face's column heights used to be stepped in 8.8 fixed point every time it was drawn. HtGen works them all out at start-up into the work page (1.7K), and each face's record then points to its table and holds its shortest column.
 

@@ -40,7 +40,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder that **?** brings up the help.
+2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder of the **?** (help) and **L** (legend) keys.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left.
@@ -59,6 +59,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 | **M** | Show or hide the map. |
 | **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
+| **L** | The map's legend: what each picture on the map means. Any key goes back. |
 
 The title, level and end screens take any key.
 
@@ -99,6 +100,8 @@ Press **M** to unfold your map; press it again to put it away. The game keeps go
 
 ![The map](images/guide_map.png)
 
+Under the map, **SEEN** tells you how much of the level's open floor you have seen so far, and whether you have found the stairs down. A level's secrets count too, so you may not reach 100% without finding them.
+
 The map starts blank and fills in as you explore:
 
 - **Your torchlight:** the squares it reaches go on the map, along with the walls at the edge of the light. Nothing behind a wall is shown until you go and look.
@@ -106,7 +109,7 @@ The map starts blank and fills in as you explore:
 
 ![What the map shows](images/guide_map_icons.png)
 
-Dark grey squares are walls and light grey squares open floor. On the floor, from left to right above:
+Press **L** at any time for the legend. Dark grey squares are walls and light grey squares open floor. On the floor, from left to right above:
 
 - **You:** a yellow arrow on black, pointing the way you face.
 - **The stairs down.**

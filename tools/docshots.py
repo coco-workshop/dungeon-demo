@@ -141,7 +141,7 @@ def map_icons():
     import mapicons as MI
     c = C.boot(); P = C.pal(c)
     names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
-             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll']
+             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', '', '']
     icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
     labels = [n for n in names if n]
     SX, SY, CW = 8, 12, 96
@@ -168,7 +168,7 @@ def things():
 
 
 def monsters():
-    names = ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll']
+    names = ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', '', '']
     c = C.boot(); shots = []; close = []
     for t, nm in enumerate(names):
         setup(c, corridor(), {(8, 7): 0x10 + t})
