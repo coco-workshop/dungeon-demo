@@ -1930,8 +1930,8 @@ id_2b   lda     itick           monsters in view: every 32 ticks
         eora    #1
         sta     aframe
         inc     ievent
-        jsr     Growl           now and then, a monster near you
-id_3    clr     actm            monsters: count down each type's
+id_3    jsr     Growl           now and then, a monster near you
+        clr     actm            monsters: count down each type's
         clr     actm+1          pace; those due act (a bit each)
         ldx     #mcd
         ldu     #mper
@@ -5663,6 +5663,15 @@ labels  fcb     100,24,10
 ********************************************************************
 * Data
 ********************************************************************
+* Palette, GIME RGB format (bits: R1 G1 B1 R0 G0 B0)
+*  0 black  1 map floor  2 goblin  3 rat (dark olive $06)  4 walls
+*  (light grey)  5 ceiling and floor (dark grey)  6 troll  7 known trap
+*  8 panel  9 border  10 white  11 yellow  12 green  13 red/orc
+*  14 wood (tan $31: doors, frames, torch)  15 cyan
+palette
+        fcb     $00,$01,$10,$06,$38,$07,$15,$2D
+        fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
+
 rects   fcb     0,0,160,225,$00     clear the screen
         fcb     0,192,160,1,$99     rule above the status bar
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
@@ -6611,7 +6620,8 @@ fq_s    stx     sfxp
 fq_x    puls    x,y
         ldd     fsv
         rti
-fq_e    clr     $FF93           all done: no more FIRQs, and the DAC
+fq_e    clr     fvol            (nothing playing: Growl may)
+        clr     $FF93           all done: no more FIRQs, and the DAC
         lda     #$80            back to its middle
         sta     $FF20
         clr     fvol2
@@ -6857,6 +6867,8 @@ PcmPlay pshs    d,x,cc
         sta     $FFA1
         lda     #1
         sta     fpcm
+        clr     fvol            (a sound cut short is over)
+        clr     fvol2
         tfr     x,d
         stb     $FF95
         sta     $FF94
@@ -6865,7 +6877,7 @@ PcmPlay pshs    d,x,cc
         puls    cc,d,x,pc
 
 * Growl: once a VBL (Idle): now and then the nearest monster within
-* 5 steps makes its noise, quieter the farther it is (GrowlD, in the
+* 7 steps makes its noise, quieter the farther it is (GrowlD, in the
 * view data page)
 Growl   dec     gcd
         bne     gr_x
@@ -6984,14 +6996,6 @@ pal_lp  lda     ,x+
         std     $FF9D
         clr     $FF9F           no HVEN, no horizontal offset
         rts
-* Palette, GIME RGB format (bits: R1 G1 B1 R0 G0 B0)
-*  0 black  1 map floor  2 goblin  3 rat (dark olive $06)  4 walls
-*  (light grey)  5 ceiling and floor (dark grey)  6 troll  7 known trap
-*  8 panel  9 border  10 white  11 yellow  12 green  13 red/orc
-*  14 wood (tan $31: doors, frames, torch)  15 cyan
-palette
-        fcb     $00,$01,$10,$06,$38,$07,$15,$2D
-        fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
 
 
 * PcmLoad: read SOUNDS.DAT (the sampled sounds, tools/pcm.py) from the
@@ -9028,7 +9032,7 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
-* GrowlD: the nearest monster within 5 steps (DIST, as the monsters
+* GrowlD: the nearest monster within 7 steps (DIST, as the monsters
 * last measured it) makes its noise, from the samples (10 + type),
 * at a volume by its distance; not while another sound plays
 GrowlD  jsr     Rand            the next in 1.5-3.6 s
@@ -9042,7 +9046,7 @@ GrowlD  jsr     Rand            the next in 1.5-3.6 s
         tst     fvol
         bne     gl_none
         ldx     #OBJ
-        ldd     #$06FF          nearest so far (6: none), its type
+        ldd     #$08FF          nearest so far (8: none), its type
 gl_scan   ldb     ,x
         cmpb    #O_MON
         blo     gl_next
@@ -9054,7 +9058,7 @@ gl_scan   ldb     ,x
 gl_next    leax    1,x
         cmpx    #OBJ+NCELL
         blo     gl_scan
-        cmpa    #6
+        cmpa    #8
         bhs     gl_none
         ldx     #glvol
         lda     a,x
@@ -9063,7 +9067,7 @@ gl_next    leax    1,x
         addb    #11
         jsr     PcmPlay
 gl_none    rts
-glvol   fcb     0,0,1,2,2,3     volume by distance 0-5
+glvol   fcb     0,0,1,1,2,2,3,3 volume by distance 0-7
 gltyp   rmb     1
 dataend
 
