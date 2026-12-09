@@ -56,4 +56,4 @@ How it works (the 3D view, drawing fast, sprites, memory, the disk and the 6309)
 
 ## Licence
 
-Software GPL-3.0-or-later; see [LICENSE](LICENSE). Documentation CC BY-SA 4.0.
+Software GPL-3.0-or-later; see [LICENSE](LICENSE). Documentation CC BY-SA 4.0. One sound, the door's creak, is cut from a recording under the Pixabay Content License, not these licences: see [tools/samples](tools/samples/README.md).

@@ -195,17 +195,17 @@ def reveal():
 
 
 # --- doors -------------------------------------------------------------
-def creak(d=0.26):
-    """a door opening: a short, quiet creak of the hinge, a dry
-    stick-slip squeak with no voice in it"""
-    r = np.random.default_rng(17)
-    t = t_(d)
-    rate = glide(t, 260, 330, 290) * (1 + 0.05 * low(r.standard_normal(len(t)), 25, 2) * 6)
-    ph = np.cumsum(rate) / HI
-    imp = np.diff(np.floor(ph), prepend=0) * (0.5 + 0.5 * r.random(len(t)))
-    squeak = low(band(imp * 40, 1100, 1900) + band(imp * 25, 2200, 3200), 3400, 2)
-    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 2
-    return squeak * e
+def creak():
+    """a door opening: a short cut of a real old door's creak (see
+    tools/samples/README.md), its deep boom and harsh top filtered off,
+    faded in and out"""
+    w = wave.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'samples', 'door-creak-cut.wav'))
+    y = np.frombuffer(w.readframes(w.getnframes()), np.int16) / 32768
+    y = signal.sosfilt(signal.butter(2, 150, 'highpass', fs=HI, output='sos'), y)
+    y = signal.sosfilt(signal.butter(4, 3000, 'lowpass', fs=HI, output='sos'), y)
+    fi, fo = int(0.02 * HI), int(0.08 * HI)
+    y[:fi] *= np.linspace(0, 1, fi); y[-fo:] *= np.linspace(1, 0, fo)
+    return y
 
 
 def unlock():
@@ -601,7 +601,7 @@ def make(name):
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.35, 'unlock': 0.65}[name])
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.18, 'unlock': 0.65}[name])
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
