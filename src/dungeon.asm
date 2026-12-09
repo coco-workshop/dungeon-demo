@@ -5205,12 +5205,12 @@ st_top  lda     hp              --- top half: health and torch
         jsr     DrawShape
         lda     #7              HP bar: one byte per hit point
         sta     rx
-        lda     #197
+        lda     #198
         sta     ry
         lda     hp
         jsr     min1
         sta     rw
-        lda     #8
+        lda     #6
         sta     rh
         ldb     #$CC            green over half, yellow over a
         lda     hp              quarter, red below
@@ -5245,15 +5245,16 @@ st_b2   lda     #40             "nn/30"
         bne     st_t1
         ldu     #shtorch0
 st_t1   jsr     DrawShape
-        lda     #68             fuel bar: 1 byte per 5 units
-        sta     rx
-        lda     #199
+        lda     #68             fuel bar: 30 bytes for a fresh
+        sta     rx              torch (100), like the HP bar
+        lda     #198
         sta     ry
-        lda     #4
+        lda     #6
         sta     rh
         lda     fuel
-        ldb     #51             /5
-        mul
+        ldb     #76             x 76/256, rounded up, so any fuel
+        mul                     left shows
+        addd    #255
         sta     rw
         beq     st_t2
         lda     #$BB
@@ -5440,10 +5441,10 @@ aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
         fdb     s_torch
 stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
 *                                   is right of it)
-        fcb     6,196,32,10,$55     HP bar frame
-        fcb     7,197,30,8,$00
-        fcb     67,198,22,6,$55     torch fuel frame
-        fcb     68,199,20,4,$00
+        fcb     6,197,32,8,$55      HP bar frame
+        fcb     7,198,30,6,$00
+        fcb     67,197,32,8,$55     torch fuel frame, the same size
+        fcb     68,198,30,6,$00
         fcb     $FF
 * Compass: A = heading in eighths of a turn (0 N, 1 NE, 2 E ...).
 * A compass rose at the right of the status bar: N, E, S, W round a
