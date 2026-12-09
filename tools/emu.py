@@ -15,9 +15,12 @@ class CPU:
     @cc.setter
     def cc(s,v):
         s.Ef,s.Fm,s.H,s.Im,s.N,s.Z,s.V,s.C=v>>7&1,v>>6&1,v>>5&1,v>>4&1,v>>3&1,v>>2&1,v>>1&1,v&1
+    ram128=False    # a 128K CoCo 3: pages $00-$2F are the same RAM as $30-$3F
     def tr(s,a):
         if a>=0xFE00: return 0x3F*8192+(a&0x1FFF)
-        return (s.m[0xFFA0+(a>>13)]&0x3F)*8192+(a&0x1FFF)
+        pg=s.m[0xFFA0+(a>>13)]&0x3F
+        if s.ram128: pg|=0x30
+        return pg*8192+(a&0x1FFF)
     def peek(s,a,n=1):
         if not s.mmu: return bytes(s.m[a:a+n])
         return bytes(s.phys[s.tr((a+i)&0xFFFF)] for i in range(n))

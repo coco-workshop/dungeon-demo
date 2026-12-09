@@ -24,12 +24,12 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as one.
+DUNGEON needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
 
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 with 512K and an RGB monitor: `-machine coco3 -ram 512 -tv-input rgb` |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K) |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
@@ -162,7 +162,7 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 
 - Your square has room for **one monster on each of its four sides**. You see the one on the side you face, close up.
 - **Space** attacks the monster on the side you face. Turn to face another.
-- **Your blows always land,** and a better weapon hits harder.
+- **You can miss,** more often against small, quick things, and a better weapon hits harder and a little more often.
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
 - **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together.
 
