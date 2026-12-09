@@ -1,5 +1,5 @@
 ********************************************************************
-* DUNGEON.ASM  -  CoCo 3 dungeon-crawl screen layout demo
+* DUNGEON.ASM  -  Dungeon Escape, a CoCo 3 dungeon crawl
 *
 * 320x192, 16 colours (GIME), laid out as:
 *   3D view     192x128  top left   (bytes 0-95,   rows 0-127)
@@ -6222,6 +6222,13 @@ msgsfx
         fdb     0
         fcb     0
 * --- sfxmsg end ---
+* PcmChk: did PcmLoad read every sample? (plstage 5)
+PcmChk  lda     plstage
+        cmpa    #5
+        bne     pc_x
+        inc     pcmok
+pc_x    rts
+
 * Work variables (rx..rc must stay in this order). Everything from
 * here to varend is cleared at start: RAM holds garbage at power-on.
 rmbbeg
@@ -6953,7 +6960,7 @@ tdread
 * --- tunes end ---
 ********************************************************************
 * TitleScreen: the start screen. DUNGEON in big block letters (with
-* a shadow), a lit doorway between two torches, and a key to begin.
+* a shadow) over E S C A P E, a lit doorway between two torches, and a key to begin.
 * How long you take to press it seeds the dice. It lives in the
 * one-shot area (see the sound player): it is shown only before the
 * first level is built over it.
@@ -7140,12 +7147,6 @@ pl_pg   rmb     1
 plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
-* PcmChk: did PcmLoad read every sample? (plstage 5)
-PcmChk  lda     plstage
-        cmpa    #5
-        bne     pc_x
-        inc     pcmok
-pc_x    rts
 
 TitleScreen
         jsr     ToBuffer
@@ -7163,6 +7164,10 @@ TitleScreen
         ldd     #0              then the letters, tan
         ldx     #$EE00
         jsr     ts_let
+        jsr     PrintAt         under it, ESCAPE
+        fcb     31,40,11,0
+        fcc     "E S C A P E"
+        fcb     0
         ldu     #tsdoor         the doorway and torches
         jsr     DrawRects
         jsr     PrintAt

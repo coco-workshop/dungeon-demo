@@ -1,4 +1,4 @@
-# DUNGEON — a first-person dungeon crawler demo for the Tandy Color Computer 3
+# Dungeon Escape — a first-person dungeon crawler demo for the Tandy Color Computer 3
 
 A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversation with Claude AI.
 

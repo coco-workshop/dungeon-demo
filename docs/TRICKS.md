@@ -1,4 +1,4 @@
-# DUNGEON: technical brief
+# Dungeon Escape: technical brief
 
 How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time monsters and a ten-level game, on one floppy disk. No spoilers. To play, see the [user guide](USER_GUIDE.md); to build or change the game, and for all the numbers, see [TECHNICAL.md](TECHNICAL.md), which has spoilers. Text CC BY-SA 4.0.
 

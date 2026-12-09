@@ -1,4 +1,4 @@
-# DUNGEON: building it, and changing it
+# Dungeon Escape: building it, and changing it
 
 **Spoilers!** This page, the source and the [changelog](../CHANGELOG.md) give away what's hidden in the dungeon and how it all adds up. To play first, go back to the [user guide](USER_GUIDE.md).
 

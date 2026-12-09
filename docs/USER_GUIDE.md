@@ -1,4 +1,4 @@
-# DUNGEON — User Guide
+# Dungeon Escape — User Guide
 
 *For version 0.20. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
@@ -24,7 +24,7 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-DUNGEON needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
+Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
 
 | How | What to do |
 |---|---|
