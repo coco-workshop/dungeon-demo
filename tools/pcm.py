@@ -194,6 +194,40 @@ def reveal():
     return low(out, 3800, 2)
 
 
+# --- doors -------------------------------------------------------------
+def creak(d=0.70):
+    """an old door on its hinges: a stick-slip squeal through the wood,
+    its pitch wandering, and a low groan of the timber"""
+    r = np.random.default_rng(17)
+    t = t_(d)
+    rate = glide(t, 120, 230, 180, 300, 210, 150) * (1 + 0.08 * low(r.standard_normal(len(t)), 20, 2) * 6)
+    ph = np.cumsum(rate) / HI
+    imp = np.diff(np.floor(ph), prepend=0) * (0.6 + 0.4 * r.random(len(t)))
+    squeal = voice(imp * 40, [(850, 1), (1600, 0.8), (2500, 0.35)])
+    groan = band(r.standard_normal(len(t)), 120, 400) * 0.25
+    e = np.clip(t / 0.06, 0, 1) * np.clip((t[-1] - t) / 0.18, 0, 1)
+    return (squeal + groan) * e
+
+
+def unlock():
+    """a key in the lock: it slides in, turns, the bolt clacks back, and
+    the door creaks open"""
+    r = np.random.default_rng(19)
+    t = t_(0.95); out = np.zeros_like(t)
+    def at(sec, x):
+        st = int(sec * HI); out[st:st + len(x)] += x[:len(out) - st]
+    tt = t_(0.08)
+    at(0.0, band(r.standard_normal(len(tt)), 1500, 3800) * np.sin(np.pi * tt / tt[-1]) * 0.35)
+    tt = t_(0.06)
+    at(0.13, band(r.standard_normal(len(tt)), 1000, 3200) * env(tt, 0.0003, 0.003) * 1.5
+       + (sine(tt, 2600) + sine(tt, 3350)) * env(tt, 0.0005, 0.015) * 0.3)
+    tt = t_(0.10)
+    at(0.24, band(r.standard_normal(len(tt)), 400, 1600) * env(tt, 0.0005, 0.008) * 2
+       + sine(tt, 180, 120) * env(tt, 0.001, 0.02) * 0.8)
+    at(0.36, creak(0.58) * 0.8)
+    return out
+
+
 # --- monsters --------------------------------------------------------
 def saw(t, f, jitter=0.0, seed=0):
     """a buzzy voice: a sawtooth whose pitch f (Hz, or an array) wavers"""
@@ -476,7 +510,7 @@ def wav(path, data, rate, up=None):
 # death, then each monster's noise in the order of the monster types
 GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
 ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
-                            'spider', 'imp', 'wraith', 'vampire']
+                            'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock']
 USE = PAGE - 256                          # each page ends in its volume tables
 NPAGES = 12
 
@@ -484,6 +518,8 @@ NPAGES = 12
 def make(name):
     if name == 'death':
         return coco(groanclatter(), 8000, 0.85)
+    if name in ('creak', 'unlock'):
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, 0.75)
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
