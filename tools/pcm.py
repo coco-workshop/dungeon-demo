@@ -291,6 +291,70 @@ def vampire():
     return (hiss + snarl) * e
 
 
+# --- deaths (trials) ---------------------------------------------------
+def fall():
+    """a body hitting the floor: a heavy thump and a short slump"""
+    t = t_(0.45)
+    thump = sine(t, 70, 40) * env(t, 0.003, 0.07) + low(noise(len(t)), 400, 4) * env(t, 0.002, 0.03) * 3
+    st = int(0.09 * HI); tt = t[:len(t) - st]
+    slump = low(noise(len(tt)), 900, 2) * env(tt, 0.01, 0.06) * 0.8
+    out = thump.copy(); out[st:] += slump
+    st2 = int(0.2 * HI); tt2 = t[:len(t) - st2]
+    out[st2:] += low(noise(len(tt2)), 600, 2) * env(tt2, 0.004, 0.025) * 0.5
+    return out
+
+
+def gasp():
+    """a last breath: a falling, breathy groan"""
+    t = t_(0.60)
+    v = voice(saw(t, glide(t, 160, 120, 70), 0.04, 12), [(600, 1), (1000, 0.5)]) * 0.8
+    v += band(noise(len(t)), 500, 2500) * 0.35
+    return v * env(t, 0.02, 0.18)
+
+
+def crumple():
+    """a gasp cut off by the fall"""
+    t = t_(0.60)
+    g = gasp()[:len(t)] * np.clip((0.3 - t) / 0.05, 0, 1)
+    f = fall(); out = g.copy()
+    st = int(0.24 * HI); out[st:] += f[:len(t) - st] * 1.2
+    return out
+
+
+def splat():
+    """a slime bursting: a wet slap and drips"""
+    t = t_(0.45)
+    out = band(noise(len(t)), 200, 1400) * env(t, 0.001, 0.04) * 2 + sine(t, 120, 60) * env(t, 0.002, 0.05)
+    for at, f in ((0.15, 700), (0.24, 900), (0.33, 600)):
+        st = int(at * HI); tt = t[:int(0.04 * HI)]
+        out[st:st + len(tt)] += sine(tt, glide(tt, f, f * 1.8)) * env(tt, 0.002, 0.012) * 0.5
+    return out
+
+
+def collapse():
+    """a skeleton falling apart: bones clattering down"""
+    t = t_(0.60); out = np.zeros_like(t); r = np.random.default_rng(14)
+    at = 0.0
+    while at < 0.5:
+        st = int(at * HI); tt = t[:len(t) - st]
+        f = r.uniform(600, 2400)
+        out[st:] += band(r.standard_normal(len(tt)), f * 0.7, min(3900, f * 1.4)) * env(tt, 0.0005, 0.01) * r.uniform(0.4, 1) * (1 - at)
+        at += r.uniform(0.01, 0.05) * (1 + at * 3)
+    return out + sine(t, 90, 60) * env(t, 0.003, 0.05) * 0.6
+
+
+def fade():
+    """a wraith going: its moan rising away into a hiss"""
+    t = t_(0.70)
+    f = glide(t, 260, 420, 700)
+    v = voice(sine(t, f), [(400, 1), (900, 0.5)]) * np.clip(1 - t / 0.5, 0, 1)
+    v += band(noise(len(t)), 1500, 3900) * np.sin(np.pi * np.clip(t / t[-1], 0, 1)) * 0.5
+    return v * np.clip(t / 0.03, 0, 1)
+
+
+DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade}
+
+
 MONSTERS = {'rat': rat, 'snake': snake, 'slime': slime, 'spider': spider, 'goblin': goblin, 'imp': imp,
             'skeleton': skeleton, 'orc': orc, 'troll': troll, 'wraith': wraith, 'vampire': vampire}
 
@@ -347,6 +411,15 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
+def deaths(out):
+    """previews of death sounds (trials)"""
+    os.makedirs(out, exist_ok=True)
+    for name, fn in DEATHS.items():
+        d = coco(fn(), 8000, 0.85)
+        wav(os.path.join(out, name + '.wav'), d, 8000)
+        print('%-8s %5d samples' % (name, len(d)))
+
+
 def monsters(out):
     """previews of the monsters' noises (not in the game yet)"""
     os.makedirs(out, exist_ok=True)
@@ -359,5 +432,7 @@ def monsters(out):
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == 'monsters':
         monsters(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == 'deaths':
+        deaths(sys.argv[2])
     else:
         main()
