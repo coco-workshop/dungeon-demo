@@ -133,6 +133,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
 - **Traps:** hidden dart traps are scattered about.
+  - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "SOMETHING FEELS WRONG HERE." It doesn't say where. Searching is how to find out.
   - **Spotting:** as you walk you may spot one ahead, in the torchlight: "YOU SPOT A TRAP AHEAD!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
   - **Known traps:** you step around them safely.
@@ -140,7 +141,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ## Secret doors
 
-Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
+Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Now and then, standing next to one, you may also feel "A FAINT DRAFT." without being told where. Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
 
 ![Finding a secret door](images/guide_secret.png)
 

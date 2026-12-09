@@ -480,6 +480,7 @@ k_log   jsr     LogLine
 k_fin   tst     hp              look ahead for traps (if alive)
         beq     k_fin2
         jsr     Spot
+        jsr     Sense           (and maybe a feeling about this place)
 k_fin2  jsr     Redraw
         jsr     DrawInfo
         jsr     DrawStatus
@@ -9113,6 +9114,39 @@ fp_end  lda     #$39            the end: the program's page back, no
         clr     <fpcm
         ldd     <fsv
         rti
+* Sense: now and then (1 in 8 after a move) a hidden trap or a secret
+* door next to you gives itself away as a feeling, without saying
+* where: search to find it.
+Sense   lda     #8
+        jsr     RandN
+        tsta
+        bne     sn_x9
+        clr     gdir
+sn_lp9   ldb     gdir
+        ldx     #dirx
+        lda     b,x
+        adda    posx
+        ldx     #diry
+        ldb     b,x
+        addb    posy
+        jsr     GetObj
+        ldx     #m_draft
+        cmpa    #O_SECRT
+        beq     sn_say9
+        ldx     #m_uneasy
+        cmpa    #O_TRAP
+        beq     sn_say9
+        inc     gdir
+        lda     gdir
+        cmpa    #4
+        blo     sn_lp9
+sn_x9    rts
+sn_say9  lda     #10
+        jmp     LogLine
+m_draft fcc     "YOU FEEL A FAINT DRAFT."
+        fcb     0
+m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
+        fcb     0
 pvol    fcb     0               the next sample's volume (0-3)
 gcd     fcb     120             1/60 s to the next growl
 low2top
