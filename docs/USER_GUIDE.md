@@ -147,7 +147,7 @@ Some walls are really **secret doors**. They look exactly like wall, but walking
 
 ![The monsters, two squares away and in your square](images/monsters_preview.png)
 
-Rats, snakes and slimes, and worse the deeper you go. The monsters live in real time: they keep moving while you stand and think.
+Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think.
 
 - **Asleep,** a monster potters about near where it started. Some wander a lot, some hardly move.
 - **It wakes** when you come close, or when it comes into your torchlight.

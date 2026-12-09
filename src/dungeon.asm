@@ -66,7 +66,9 @@ O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
 O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
-O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
+O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
+NMON    equ     11              monster types
+WRAITH  equ     9               (seen only within a square of you)
 
         org     $0E00
 
@@ -77,6 +79,10 @@ LOWVAR  equ     $0000           sound player's variables ($0000-$001F)
 LOWRUN  equ     $0020           and its code and tables (to $03FF),
 *                               copied there at start from $5300
 *                               (BASIC's low RAM is free by then)
+IMGORG  equ     $4C00           the one-shot area: what's copied or used
+*                               only at start (sound player, sprites,
+*                               title, font), up to $6000
+SPRPG   equ     $D000           sprites, in the view work page
 SNDPER  equ     1193            timer counts between samples (3 kHz)
 STICK   equ     24              samples per sound tick (8 ms)
 fsv     equ     LOWVAR          FIRQ: saved D
@@ -149,6 +155,18 @@ st_lv   clr     ,x+
         cmpx    #LOWRUN
         blo     st_lv
         inc     flfsr
+        lda     $FFA6           the sprites to the view work page
+        pshs    a               (mapped at $C000 a moment)
+        lda     #DATAPG2
+        sta     $FFA6
+        ldx     #sprimg
+        ldu     #SPRPG
+st_spr  lda     ,x+
+        sta     ,u+
+        cmpx    #sprend
+        blo     st_spr
+        puls    a
+        sta     $FFA6
 
 * --- PIA 0: keyboard columns out ($FF02), rows in ($FF00) ---------
         clr     $FF01           select data direction registers
@@ -335,7 +353,7 @@ k_move  stx     msg
         beq     km_ok0
         stb     fside           it blocks the way (space bar fights)
 km_blk  lda     b,x             "THE <MONSTER> BLOCKS YOUR WAY!"
-        anda    #7
+        anda    #$0F
         sta     mtype
 km_bk2  lda     #13
         jsr     LogStart
@@ -748,7 +766,7 @@ ka_ahd  ldx     #m_swing        nothing there: monsters are fought
 k_fslot ldx     #foeo
         ldb     fside
         lda     b,x
-        anda    #7
+        anda    #$0F
         sta     mtype
         ldx     #wdmg           damage by weapon
         ldb     wpn
@@ -1152,7 +1170,7 @@ gn_clr  lda     #1
         clr     foeo+3
         ldx     #mcd            monster pace counters
         ldu     #mper
-        ldb     #7
+        ldb     #NMON
 gn_mc   lda     ,u+
         sta     ,x+
         decb
@@ -1547,13 +1565,15 @@ gw_done
 
         bsr     gn_cnt          monsters: 6 + level, up to 14
 gm_lp   jsr     RandFree
-        lda     level           type 0 .. min(2*level, 6): rats, snakes
-        lsla                    and slimes first; goblins and
-        inca                    skeletons from level 2; orcs and
-        cmpa    #7              trolls from level 3
+        lda     level           the first min(2*level+1, 11) of the
+        lsla                    types, weakest first (mpool): rats,
+        inca                    snakes and slimes on level 1, then
+        cmpa    #NMON           two more each level
         bls     gm_1
-        lda     #7
+        lda     #NMON
 gm_1    jsr     RandN
+        ldx     #mpool
+        lda     a,x
         sta     mtype
         adda    #O_MON
         sta     oval
@@ -1862,23 +1882,28 @@ id_2b   lda     itick           monsters in view: every 32 ticks
         sta     aframe
         inc     ievent
 id_3    clr     actm            monsters: count down each type's
-        ldx     #mcd            pace; those due act
+        clr     actm+1          pace; those due act (a bit each)
+        ldx     #mcd
         ldu     #mper
         clrb
 id_4    dec     ,x
         bne     id_5
         lda     ,u
         sta     ,x
+        pshs    b
+        lslb
         ldy     #bitv
-        lda     b,y
+        ldd     b,y
         ora     actm
-        sta     actm
+        orb     actm+1
+        std     actm
+        puls    b
 id_5    leax    1,x
         leau    1,u
         incb
-        cmpb    #7
+        cmpb    #NMON
         blo     id_4
-        tst     actm
+        ldd     actm
         beq     id_x
         jsr     MonAct
 id_x    rts
@@ -1949,11 +1974,9 @@ MonAct  clrb                    the monsters in your square attack
 ma_sl   ldx     #foeo           on their type's turn
         lda     b,x
         beq     ma_sn
-        anda    #7
+        anda    #$0F
         sta     mtype
-        ldy     #bitv
-        lda     a,y
-        anda    actm
+        jsr     ActBit
         beq     ma_sn
         stb     atkdir
         pshs    b
@@ -1969,10 +1992,8 @@ ma_sn   incb
 mm_sc   lda     ,x
         cmpa    #O_MON
         blo     mm_n
-        anda    #7
-        ldy     #bitv
-        lda     a,y
-        anda    actm
+        anda    #$0F
+        jsr     ActBit
         beq     mm_n
         lda     nmon
         cmpa    #16
@@ -2051,7 +2072,7 @@ mm_fd2  ldb     mfd
         anda    #$9F            (awake)
         ldb     fside           ...into the slot
         sta     b,y
-        anda    #7
+        anda    #$0F
         sta     mtype
         ldy     #foeh
         lda     MHP-MAP,x
@@ -2171,7 +2192,7 @@ hmdy    fcb     1,0,-1,0
 * open floor, keeping within 3 squares of home (or coming back
 * towards it). The view is redrawn only if you can see it.
 Wander  lda     OBJ-MAP,x
-        anda    #7
+        anda    #$0F
         ldy     #wchance
         lda     a,y
         sta     tmp1
@@ -2255,7 +2276,7 @@ hd2_x   rts
 
 * chance in 8 of a wandering step, by type:
 *               rat snake slime goblin skeleton orc troll
-wchance fcb     4,2,1,4,0,2,1
+wchance fcb     4,2,1,4,0,2,1,4,5,3,1
 
 * Eject: you step away; a monster in your square stays in the square
 * you are leaving (a second one goes to the square on its side) and
@@ -2369,10 +2390,20 @@ pf_n    inc     fdir
         bra     pf_lp
 pf_x    rts
 
-bitv    fcb     1,2,4,8,16,32,64
+bitv    fdb     1,2,4,8,16,32,64,128,256,512,1024
+* ActBit: A = monster type: Z clear if its type acts this tick (keeps
+* B, X)
+ActBit  pshs    b,y
+        ldy     #bitv
+        lsla
+        ldd     a,y
+        anda    actm
+        bne     at_x
+        andb    actm+1
+at_x    puls    b,y,pc
 * pace of each monster type: a step every n/60 s
 *               rat snake slime goblin skeleton orc troll
-mper    fcb     30,40,100,50,70,60,90
+mper    fcb     30,40,100,50,70,60,90,25,35,45,50
 
 * MDist: A = x, B = y -> mdx = posx - x, mdy = posy - y (signed),
 * A = |mdx| + |mdy|
@@ -3734,7 +3765,7 @@ DrawFoe ldd     vtbl            seen only standing, facing its side
         inc     cdark
 dfo_1   inc     monvis
         lda     oitem
-        anda    #7
+        anda    #$0F
         jmp     DrawMon
 dfo_x   rts
 
@@ -3813,8 +3844,17 @@ obwpn   fdb     obdagr,obswrd,obaxe
 qsp_mon lda     oitem
         cmpa    #O_MON
         blo     qsp_x
-        inc     monvis
-        anda    #7
+        anda    #$0F
+        cmpa    #WRAITH         a wraith shows only a square away
+        bne     qsp_m1
+        ldu     cptr
+        ldb     1,u
+        bpl     qsp_m0
+        negb
+qsp_m0  addb    ,u
+        cmpb    #1
+        bhi     qsp_x
+qsp_m1  inc     monvis
         jmp     DrawMon
 qsp_x    rts
 
@@ -4092,8 +4132,25 @@ MapVis  pshs    a
         blo     mv_x
         ldb     SEEN-MAP,x
         cmpb    vframe
-        beq     mv_x
-        lda     UNDER-MAP,x
+        bne     mv_u
+        pshs    a               seen now: a wraith only if it is a
+        anda    #$0F            square from you
+        cmpa    #WRAITH
+        puls    a
+        bne     mv_x
+        ldb     cx
+        subb    posx
+        bpl     mv_1
+        negb
+mv_1    pshs    b
+        ldb     cy
+        subb    posy
+        bpl     mv_2
+        negb
+mv_2    addb    ,s+
+        cmpb    #1
+        bls     mv_x
+mv_u    lda     UNDER-MAP,x
 mv_x    rts
 mv_0    clra
         rts
@@ -5282,8 +5339,13 @@ lk_1    lda     cx
         jsr     GetObj
         cmpa    #O_MON
         blo     lk_2
-        anda    #7
-        sta     amon
+        anda    #$0F
+        cmpa    #WRAITH         (a wraith further off goes unseen)
+        bne     lk_m
+        ldb     adist
+        cmpb    #1
+        bhi     lk_nx
+lk_m    sta     amon
         lda     #2
         sta     akind
         lda     cx
@@ -5672,6 +5734,17 @@ diry    fcb     -1,0,1,0
 * Monsters, weakest first: RAT, SNAKE, SLIME, GOBLIN, SKELETON, ORC,
 * TROLL
 mnames  fdb     mn_rat,mn_snk,mn_slm,mn_gob,mn_skl,mn_orc,mn_trl
+        fdb     mn_spd,mn_imp,mn_wrt,mn_vmp
+* the types weakest first, as they come in deeper (mtype order)
+mpool   fcb     0,1,2,7,3,8,4,5,6,9,10
+mn_spd  fcc     "SPIDER"
+        fcb     0
+mn_imp  fcc     "IMP"
+        fcb     0
+mn_wrt  fcc     "WRAITH"
+        fcb     0
+mn_vmp  fcc     "VAMPIRE"
+        fcb     0
 mn_rat  fcc     "RAT"
         fcb     0
 mn_snk  fcc     "SNAKE"
@@ -5686,10 +5759,11 @@ mn_orc  fcc     "ORC"
         fcb     0
 mn_trl  fcc     "TROLL"
         fcb     0
-mhpini  fcb     4,5,6,7,9,11,16     hit points
-mdmg    fcb     2,3,2,3,4,5,7       most damage per hit
-mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66 colour (olive, tan, bright
-*                                   green, green, bone white, red, sage)
+mhpini  fcb     4,5,6,7,9,11,16,5,8,12,18   hit points
+mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
+mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, bright
+*                                   green, green, bone white, red, sage;
+*                                   black, magenta, pale blue, deep blue)
 * Shapes: x0,y0,x1,y1 in 16ths of the box (times 16), colour.
 * $01 = monster colour; $BB parts still show in the dark.
 * Status bar icons (same format as the shapes above)
@@ -5757,6 +5831,14 @@ montab  fcb     7,4
         fdb     shorc
         fcb     8,11
         fdb     shtrl
+        fcb     9,3             spider, imp, wraith, vampire
+        fdb     shspd
+        fcb     5,7
+        fdb     shimp
+        fcb     6,12
+        fdb     shwrt
+        fcb     6,12
+        fdb     shvmp
 * Status bar icons of the monsters (small, so coarse): same format
 icsnk   fcb     0,192,255,255,$01   coils, raised neck and head
         fcb     32,144,224,192,$01
@@ -5842,6 +5924,34 @@ ictrl   fcb     80,0,176,64,$01
         fcb     208,144,255,255,$EE
         fcb     $FF
 micon   fdb     icrat,icsnk,icslm,icgob,icskl,icorc,ictrl
+        fdb     icspd,icimp,icwrt,icvmp
+icspd   fcb     64,64,192,160,$55   a body on eight legs, red eyes
+        fcb     0,96,64,112,$55
+        fcb     192,96,255,112,$55
+        fcb     16,160,64,176,$55
+        fcb     192,160,240,176,$55
+        fcb     96,128,112,144,$DD
+        fcb     144,128,160,144,$DD
+        fcb     $FF
+icimp   fcb     64,32,192,192,$01   horns, yellow eyes, wings
+        fcb     64,0,96,32,$01
+        fcb     160,0,192,32,$01
+        fcb     96,64,112,96,$BB
+        fcb     144,64,160,96,$BB
+        fcb     0,96,64,160,$01
+        fcb     192,96,255,160,$01
+        fcb     $FF
+icwrt   fcb     48,0,208,208,$01    a hood, eyes in the dark, rags
+        fcb     80,32,176,96,$00
+        fcb     96,48,112,64,$BB
+        fcb     144,48,160,64,$BB
+        fcb     $FF
+icvmp   fcb     32,80,224,255,$01   a cape, a pale face, red eyes
+        fcb     80,0,176,80,$AA
+        fcb     80,0,176,16,$00
+        fcb     96,32,112,48,$DD
+        fcb     144,32,160,48,$DD
+        fcb     $FF
 shstair fcb     0,0,255,255,$00
         fcb     16,32,240,80,$44
         fcb     48,112,208,160,$55
@@ -6254,8 +6364,8 @@ idleon  rmb     1               1 once a game is under way
 ievent  rmb     1               the world changed while waiting
 gkidle  rmb     1               GetKey last returned an idle event
 itick   rmb     1               ticks (1/60 s) while waiting
-actm    rmb     1               monster types acting this tick
-mcd     rmb     7               ticks to each type's next step
+actm    rmb     2               monster types acting this tick
+mcd     rmb     NMON            ticks to each type's next step
 mcel    rmb     2               the monster acting: its square,
 mdst    rmb     1               its distance from you, a neighbour
 mdir    rmb     1
@@ -6304,7 +6414,7 @@ ramend
 * volume move on, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
 ********************************************************************
-        org     $5300
+        org     IMGORG
 lowimg
         phase   LOWRUN
 Firq    std     fsv
@@ -6432,7 +6542,7 @@ Sfx     tsta
         ldx     #sfxtab
         ldx     a,x
         bra     sx_go
-* Music: play the tune at X (over and over if it ends with $FF; SndOff
+* Music: play the tune at X, once (over and over if it ends with $FF); SndOff
 * stops it), B semitones lower than written
 Music   tst     fquiet
         bne     sx_x
@@ -6560,7 +6670,7 @@ tdown
         fcb     48,0,15
         fcb     48,255,255
         fcb     0
-* tdeath: parts of ticks, tune note, bass note; $FF: again
+* tdeath: parts of ticks, tune note, bass note; 0: the end
 tdeath
         fcb     72,39,15
         fcb     72,37,255
@@ -6568,8 +6678,8 @@ tdeath
         fcb     72,34,6
         fcb     72,30,255
         fcb     144,27,15
-        fcb     $FF
-* twin: parts of ticks, tune note, bass note; $FF: again
+        fcb     0
+* twin: parts of ticks, tune note, bass note; 0: the end
 twin
         fcb     28,39,15
         fcb     14,43,255
@@ -6581,7 +6691,7 @@ twin
         fcb     14,48,255
         fcb     42,46,17
         fcb     84,51,15
-        fcb     $FF
+        fcb     0
 * messages and the sound each plays (SndMsg); 0 ends
 msgsfx
         fdb     m_open
@@ -6806,306 +6916,11 @@ shtitle
         fcb     $FF
 
 tuneend
-
-* The font (ASCII $20-$5F) loads as a second block at $5C00, where
-* the level goes later: it is split into FONT2 at start-up.
-        org     $5C00
-* --- font begin (generated by tools/genfont.py) ---
-* 5x7 in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7
-font
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ' '
-        fcb     $20,$20,$20,$20,$20,$00,$20,$00   '!'
-        fcb     $50,$50,$00,$00,$00,$00,$00,$00   '"'
-        fcb     $50,$50,$F8,$50,$F8,$50,$50,$00   '#'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
-        fcb     $C0,$C8,$10,$20,$40,$98,$18,$00   '%'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
-        fcb     $60,$20,$40,$00,$00,$00,$00,$00   "'"
-        fcb     $10,$20,$40,$40,$40,$20,$10,$00   '('
-        fcb     $40,$20,$10,$10,$10,$20,$40,$00   ')'
-        fcb     $00,$A8,$70,$F8,$70,$A8,$00,$00   '*'
-        fcb     $00,$20,$20,$F8,$20,$20,$00,$00   '+'
-        fcb     $00,$00,$00,$00,$60,$20,$40,$00   ','
-        fcb     $00,$00,$00,$F8,$00,$00,$00,$00   '-'
-        fcb     $00,$00,$00,$00,$00,$60,$60,$00   '.'
-        fcb     $08,$08,$10,$20,$40,$80,$80,$00   '/'
-        fcb     $70,$88,$98,$A8,$C8,$88,$70,$00   '0'
-        fcb     $20,$60,$20,$20,$20,$20,$70,$00   '1'
-        fcb     $70,$88,$08,$30,$40,$80,$F8,$00   '2'
-        fcb     $F0,$08,$08,$70,$08,$08,$F0,$00   '3'
-        fcb     $10,$30,$50,$90,$F8,$10,$10,$00   '4'
-        fcb     $F8,$80,$F0,$08,$08,$88,$70,$00   '5'
-        fcb     $70,$80,$80,$F0,$88,$88,$70,$00   '6'
-        fcb     $F8,$08,$10,$20,$40,$40,$40,$00   '7'
-        fcb     $70,$88,$88,$70,$88,$88,$70,$00   '8'
-        fcb     $70,$88,$88,$78,$08,$08,$70,$00   '9'
-        fcb     $00,$60,$60,$00,$60,$60,$00,$00   ':'
-        fcb     $00,$60,$60,$00,$60,$20,$40,$00   ';'
-        fcb     $10,$20,$40,$80,$40,$20,$10,$00   '<'
-        fcb     $00,$00,$F8,$00,$F8,$00,$00,$00   '='
-        fcb     $40,$20,$10,$08,$10,$20,$40,$00   '>'
-        fcb     $70,$88,$08,$10,$20,$00,$20,$00   '?'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '@'
-        fcb     $70,$88,$88,$F8,$88,$88,$88,$00   'A'
-        fcb     $F0,$88,$88,$F0,$88,$88,$F0,$00   'B'
-        fcb     $70,$88,$80,$80,$80,$88,$70,$00   'C'
-        fcb     $F0,$88,$88,$88,$88,$88,$F0,$00   'D'
-        fcb     $F8,$80,$80,$F0,$80,$80,$F8,$00   'E'
-        fcb     $F8,$80,$80,$F0,$80,$80,$80,$00   'F'
-        fcb     $70,$88,$80,$B8,$88,$88,$70,$00   'G'
-        fcb     $88,$88,$88,$F8,$88,$88,$88,$00   'H'
-        fcb     $70,$20,$20,$20,$20,$20,$70,$00   'I'
-        fcb     $38,$10,$10,$10,$10,$90,$60,$00   'J'
-        fcb     $88,$90,$A0,$C0,$A0,$90,$88,$00   'K'
-        fcb     $80,$80,$80,$80,$80,$80,$F8,$00   'L'
-        fcb     $88,$D8,$A8,$A8,$88,$88,$88,$00   'M'
-        fcb     $88,$C8,$A8,$98,$88,$88,$88,$00   'N'
-        fcb     $70,$88,$88,$88,$88,$88,$70,$00   'O'
-        fcb     $F0,$88,$88,$F0,$80,$80,$80,$00   'P'
-        fcb     $70,$88,$88,$88,$A8,$90,$68,$00   'Q'
-        fcb     $F0,$88,$88,$F0,$A0,$90,$88,$00   'R'
-        fcb     $78,$80,$80,$70,$08,$08,$F0,$00   'S'
-        fcb     $F8,$20,$20,$20,$20,$20,$20,$00   'T'
-        fcb     $88,$88,$88,$88,$88,$88,$70,$00   'U'
-        fcb     $88,$88,$88,$88,$88,$50,$20,$00   'V'
-        fcb     $88,$88,$88,$A8,$A8,$D8,$88,$00   'W'
-        fcb     $88,$88,$50,$20,$50,$88,$88,$00   'X'
-        fcb     $88,$88,$50,$20,$20,$20,$20,$00   'Y'
-        fcb     $F8,$08,$10,$20,$40,$80,$F8,$00   'Z'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '['
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\\'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
-        fcb     $00,$00,$00,$00,$00,$00,$F8,$00   '_'
-* --- font end ---
-
-********************************************************************
-* View data page. These tables are only read while the 3D view is
-* being drawn, so they live in their own 8K page (physical $3B, which
-* is where they load: the loader and LOADM put them at $6000) and R3D
-* maps that page at $E000-$FDFF while it draws (the rows of the screen
-* there, the status bar, are not touched by the view).
-********************************************************************
-DATAPG  equ     $3B
-        org     $E000
-* --- view3d data begin (generated by tools/gen3d.py) ---
-* generated by tools/gen3d.py -- do not edit
-ocstand
-        fcb     0,$10,$31,$9C,$53,$00,$00
-        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
-        fcb     0,$8A,$08,$02,$08,$00,$00
-        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
-        fcb     1,$00,$30,$9C,$02,$00,$00
-        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
-        fcb     1,$55,$82,$00,$00,$00,$00
-        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
-        fcb     1,$AA,$08,$02,$00,$00,$00
-        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
-        fcb     0,$8A,$08,$02,$00,$00,$00
-        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
-        fcb     2,$00,$30,$14,$00,$00,$00
-        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
-        fcb     0,$41,$80,$00,$00,$00,$00
-        fcb     255,0,255,255,0,255,1,255,1,0,1,1,0,1,255,1
-        fcb     0,$41,$80,$00,$00,$00,$00
-        fcb     0,0,255,0,0,0,0,255,0,0,1,0,0,0,0,1
-        fcb     2,$10,$02,$00,$00,$00,$00
-        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
-        fcb     $7F
-        fdb     ocstand           (its occluders: see Occlude)
-vstand
-        fcb     4,253,0,246,76,19,76,2,4
-        fcb     4,3,0,106,76,19,76,2,4
-        fcb     4,254,1,10,76,19,76,2,4,43,66,0,4,12,171,255,188,0,2,0,255
-        fcb     4,2,1,86,76,19,76,2,4,21,72,92,96,11,222,0,68,94,96,255,255
-        fcb     3,254,1,0,79,24,78,4,3,56,55,0,16,14,57,0,0,0,11,5,1
-        fcb     3,2,1,96,79,24,78,4,3,52,55,80,96,14,57,0,0,85,96,91,86
-        fcb     4,255,1,29,76,19,76,2,4,63,66,16,22,14,0,255,142,18,21,19,18
-        fcb     4,1,1,67,76,19,76,2,4,61,72,74,80,11,199,0,114,75,78,255,255
-        fcb     2,254,1,240,84,32,82,8,2,8,39,0,7,18,73,0,0,7,7,255,255
-        fcb     2,2,1,112,84,32,82,8,2,4,39,89,96,18,73,0,0,96,96,255,255
-        fcb     3,255,2,24,79,24,78,4,3,60,55,16,37,14,57,0,0,21,32,27,22,63,50,7,16,18,0,255,142,10,14,12,10
-        fcb     3,1,2,72,79,24,78,4,3,60,55,59,80,14,57,0,0,64,75,69,65,61,56,80,89,14,114,0,114,82,86,84,255
-        fcb     4,0,2,48,76,19,76,2,4,61,72,57,59,12,171,1,85,57,58,255,255,63,66,37,39,14,0,254,171,38,39,38,38
-        fcb     2,255,2,16,84,32,82,8,2,60,39,7,34,18,73,0,0,14,27,21,15,43,34,0,7,21,28,255,142,0,4,255,255
-        fcb     2,1,2,80,84,32,82,8,2,60,39,62,89,18,73,0,0,69,82,75,70,21,40,89,96,18,114,0,114,92,96,255,255
-        fcb     3,0,3,48,79,24,78,4,3,60,55,37,59,14,57,0,0,43,53,48,44,61,56,59,62,15,85,1,85,59,61,60,255,63,50,34,37,18,0,254,171,35,37,36,35
-        fcb     1,255,1,0,95,48,90,17,1,56,23,0,29,25,154,0,0,0,19,10,2
-        fcb     1,1,1,96,95,48,90,17,1,52,23,67,96,25,154,0,0,77,96,86,79
-        fcb     2,0,3,48,84,32,82,8,2,60,39,34,62,18,73,0,0,41,55,48,43,61,40,62,67,19,85,1,85,63,65,64,255,63,34,29,34,24,171,254,171,31,33,32,31
-        fcb     0,255,1,128,0,0,0,0,0,8,7,0,16,42,171,0,0,16,16,255,255
-        fcb     0,1,1,128,0,0,0,0,0,4,7,80,96,42,171,0,0,96,96,255,255
-        fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
-        fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
-        fcb     $7F
-ochalf
-        fcb     0,$00,$30,$9C,$53,$00,$00
-        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
-        fcb     0,$AA,$08,$02,$08,$00,$00
-        fcb     0,255,1,255,1,0,1,1,0,1,255,1,255,0,255,255
-        fcb     1,$55,$82,$00,$00,$00,$00
-        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
-        fcb     1,$AA,$08,$02,$00,$00,$00
-        fcb     1,254,1,253,2,1,3,1,255,2,255,3,254,255,253,255
-        fcb     0,$AA,$08,$02,$00,$00,$00
-        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
-        fcb     0,$45,$82,$00,$00,$00,$00
-        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
-        fcb     0,$45,$82,$00,$00,$00,$00
-        fcb     0,255,255,255,1,0,1,255,0,1,1,1,255,0,255,1
-        fcb     1,$00,$30,$9C,$02,$00,$00
-        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
-        fcb     2,$00,$30,$14,$00,$00,$00
-        fcb     0,253,0,252,3,0,4,0,0,3,0,4,253,0,252,0
-        fcb     2,$82,$00,$00,$00,$00,$00
-        fcb     1,253,2,253,3,1,3,2,255,3,254,3,253,255,253,254
-        fcb     $7F
-        fdb     ochalf           (its occluders: see Occlude)
-vhalf
-        fcb     5,253,0,252,75,17,75,2,4
-        fcb     5,3,0,100,75,17,75,2,4
-        fcb     4,253,0,240,77,21,77,3,3
-        fcb     4,3,0,112,77,21,77,3,3
-        fcb     5,254,1,13,75,17,75,2,4,63,66,0,8,12,171,255,188,2,6,4,3
-        fcb     5,2,1,83,75,17,75,2,4,61,72,88,96,10,205,0,68,90,94,92,93
-        fcb     4,254,1,5,77,21,77,3,3,60,55,0,19,12,205,0,0,5,14,10,6
-        fcb     4,2,1,91,77,21,77,3,3,60,55,77,96,12,205,0,0,82,91,86,83
-        fcb     5,255,1,31,75,17,75,2,4,63,66,19,24,12,171,255,142,21,23,22,21
-        fcb     5,1,1,65,75,17,75,2,4,61,72,72,77,10,228,0,114,73,75,74,255
-        fcb     3,254,1,249,81,27,80,5,2,40,39,0,12,16,0,0,0,0,6,255,255
-        fcb     3,2,1,103,81,27,80,5,2,20,39,84,96,16,0,0,0,90,96,255,91
-        fcb     4,255,2,27,77,21,77,3,3,60,55,19,38,12,205,0,0,24,34,29,25,63,50,12,19,15,199,255,142,14,18,16,15
-        fcb     4,1,2,69,77,21,77,3,3,60,55,58,77,12,205,0,0,62,72,67,63,61,56,77,84,13,28,0,114,78,82,80,81
-        fcb     5,0,2,48,75,17,75,2,4,61,72,56,58,11,85,1,85,56,57,255,255,63,66,38,40,12,171,254,171,39,40,39,39
-        fcb     2,254,0,227,89,38,85,11,1
-        fcb     2,2,0,125,89,38,85,11,1
-        fcb     3,255,2,21,81,27,80,5,2,60,39,12,36,16,0,0,0,18,30,24,19,63,34,0,12,21,28,255,142,4,10,7,4
-        fcb     3,1,2,75,81,27,80,5,2,60,39,60,84,16,0,0,0,66,78,72,67,61,40,84,96,16,57,0,114,86,92,89,255
-        fcb     4,0,3,48,77,21,77,3,3,60,55,38,58,12,205,0,0,43,53,48,44,61,56,58,60,14,0,1,85,58,59,255,255,63,50,36,38,15,85,254,171,37,38,37,37
-        fcb     2,255,1,10,89,38,85,11,1,60,23,0,32,21,85,0,0,8,24,16,10
-        fcb     2,1,1,86,89,38,85,11,1,60,23,64,96,21,85,0,0,72,88,80,74
-        fcb     3,0,3,48,81,27,80,5,2,60,39,36,60,16,0,0,0,42,54,48,43,61,40,60,64,16,171,1,85,61,63,62,255,63,34,32,36,20,171,254,171,33,35,34,33
-        fcb     1,255,1,240,106,64,96,32,0,40,7,0,24,32,0,0,0,0,12,255,255
-        fcb     1,1,1,112,106,64,96,32,0,20,7,72,96,32,0,0,0,84,96,255,86
-        fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
-        fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
-        fcb     $7F
-ocdiag
-        fcb     0,$2F,$3C,$2C,$C7,$32,$00
-        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
-        fcb     0,$C0,$43,$C3,$28,$4C,$00
-        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
-        fcb     1,$03,$0C,$08,$C1,$00,$00
-        fcb     1,0,2,0,0,1,0,2,255,0,254,0,0,255,0,254
-        fcb     2,$24,$10,$20,$02,$00,$00
-        fcb     1,255,2,255,1,1,1,2,255,1,254,1,255,255,255,254
-        fcb     1,$24,$10,$20,$02,$00,$00
-        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
-        fcb     1,$00,$03,$43,$20,$04,$00
-        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
-        fcb     2,$08,$04,$04,$00,$00,$00
-        fcb     2,255,3,255,1,2,1,3,254,1,253,1,255,254,255,253
-        fcb     3,$03,$0C,$00,$00,$00,$00
-        fcb     3,255,4,255,1,3,1,4,253,1,252,1,255,253,255,252
-        fcb     3,$20,$10,$00,$00,$00,$00
-        fcb     2,254,3,254,2,2,2,3,254,2,253,2,254,254,254,253
-        fcb     2,$20,$10,$00,$00,$00,$00
-        fcb     2,255,2,254,1,2,2,2,254,1,254,2,255,254,254,254
-        fcb     $7F
-        fdb     ocdiag           (its occluders: see Occlude)
-vdiag
-        fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
-        fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
-        fcb     3,3,2,48,75,18,75,2,5,60,87,35,48,12,40,255,227,39,45,42,39,61,88,48,61,10,208,0,29,51,57,54,255
-        fcb     4,2,2,22,75,18,75,2,5,60,87,9,25,12,45,255,233,14,22,18,14,61,88,25,35,10,206,0,38,27,32,30,255
-        fcb     5,1,2,252,75,18,75,2,5,8,87,0,2,10,230,255,237,2,2,255,255,61,88,2,9,10,201,0,55,4,7,255,255
-        fcb     1,4,2,93,77,21,77,3,4,60,71,78,87,13,253,255,201,80,85,83,81,21,72,87,96,12,68,0,23,92,96,255,255
-        fcb     2,3,2,63,77,21,77,3,4,60,71,48,61,14,10,255,218,52,58,55,52,61,72,61,78,12,69,0,29,65,73,69,72
-        fcb     3,2,2,33,77,21,77,3,4,60,71,18,35,14,16,255,227,23,31,27,24,61,72,35,48,12,70,0,38,38,44,41,255
-        fcb     4,1,2,3,77,21,77,3,4,40,71,0,9,12,254,255,233,0,4,255,255,61,72,9,18,12,72,0,55,11,16,13,15
-        fcb     0,4,0,119,80,25,79,4,3
-        fcb     1,3,2,83,80,25,79,4,3,60,55,66,78,16,142,255,201,69,75,72,70,53,56,78,96,14,45,0,29,83,95,89,93
-        fcb     2,2,2,48,80,25,79,4,3,60,55,30,48,16,175,255,218,35,44,40,36,61,56,48,66,14,47,0,38,52,61,56,60
-        fcb     3,1,2,13,80,25,79,4,3,56,55,0,18,16,20,255,227,1,13,7,3,61,56,18,30,14,52,0,55,21,27,24,26
-        fcb     4,0,0,233,80,25,79,4,3
-        fcb     0,3,1,113,84,31,82,6,2,20,39,91,96,20,129,255,156,94,96,255,95
-        fcb     1,2,2,70,84,31,82,6,2,60,39,48,66,20,102,255,201,53,62,58,54,61,40,66,91,16,212,0,38,71,84,77,83
-        fcb     2,1,2,26,84,31,82,6,2,60,39,5,30,20,92,255,218,12,25,19,13,61,40,30,48,16,196,0,55,34,43,38,42
-        fcb     3,0,1,239,84,31,82,6,2,41,40,0,5,18,241,0,100,0,2,255,1
-        fcb     0,2,2,104,90,40,86,11,1,60,39,76,91,26,92,255,156,81,88,85,82,5,40,91,96,20,129,0,38,96,96,255,255
-        fcb     1,1,2,48,90,40,86,11,1,60,39,20,48,26,97,255,201,28,42,36,30,61,40,48,76,20,156,0,55,54,68,60,66
-        fcb     2,0,2,248,90,40,86,11,1,8,39,0,5,21,24,255,218,5,5,255,255,61,40,5,20,20,229,0,100,8,15,11,14
-        fcb     0,1,2,88,100,56,93,24,1,60,23,48,76,37,76,255,156,57,71,64,59,21,24,76,96,26,151,0,55,86,96,255,255
-        fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
-        fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
-        fcb     $7F
-* band, the two squares, x0,y0,x1,y1
-gsstand
-        fcb     2,2,254,2,255,0,84,14,81
-        fcb     0,0,255,0,0,0,127,32,106
-        fcb     1,1,255,1,0,32,106,58,89
-        fcb     2,2,255,2,0,58,89,69,81
-        fcb     0,0,255,1,255,0,106,32,106
-        fcb     0,0,0,1,0,32,106,160,106
-        fcb     0,0,0,0,1,160,106,191,126
-        fcb     0,0,1,1,1,160,106,191,106
-        fcb     1,1,0,1,1,134,89,160,106
-        fcb     2,2,0,2,1,123,81,134,89
-        fcb     1,1,255,2,255,0,89,58,89
-        fcb     1,1,0,2,0,58,89,134,89
-        fcb     1,1,1,2,1,134,89,191,89
-        fcb     2,2,1,2,2,178,81,191,84
-        fcb     $FF
-* band, the two squares, x0,y0,x1,y1
-gshalf
-        fcb     2,3,254,3,255,0,84,24,79
-        fcb     0,1,255,1,0,0,127,48,95
-        fcb     1,2,255,2,0,48,95,64,84
-        fcb     2,3,255,3,0,64,84,72,79
-        fcb     0,1,0,1,1,144,95,191,126
-        fcb     1,2,0,2,1,128,84,144,95
-        fcb     2,3,0,3,1,120,79,128,84
-        fcb     0,1,255,2,255,0,95,48,95
-        fcb     0,1,0,2,0,48,95,144,95
-        fcb     0,1,1,2,1,144,95,191,95
-        fcb     2,3,1,3,2,168,79,191,84
-        fcb     1,2,255,3,255,0,84,64,84
-        fcb     1,2,0,3,0,64,84,128,84
-        fcb     1,2,1,3,1,128,84,191,84
-        fcb     $FF
-* band, the two squares, x0,y0,x1,y1
-gsdiag
-        fcb     0,0,0,1,0,0,119,69,106
-        fcb     1,0,0,1,0,69,106,96,100
-        fcb     0,0,0,0,1,123,106,191,119
-        fcb     1,0,0,0,1,96,100,123,106
-        fcb     1,0,1,1,1,96,100,152,90
-        fcb     1,1,0,1,1,40,90,96,100
-        fcb     1,0,2,1,2,152,90,157,89
-        fcb     2,0,2,1,2,157,89,183,84
-        fcb     1,2,0,2,1,35,89,40,90
-        fcb     2,2,0,2,1,9,84,35,89
-        fcb     2,0,3,1,3,183,84,191,82
-        fcb     2,3,0,3,1,0,82,9,84
-        fcb     1,1,0,2,0,0,94,40,90
-        fcb     1,0,1,0,2,152,90,191,94
-        fcb     1,1,1,2,1,40,90,48,89
-        fcb     2,1,1,2,1,48,89,96,84
-        fcb     1,1,1,1,2,144,89,152,90
-        fcb     2,1,1,1,2,96,84,144,89
-        fcb     2,1,2,2,2,96,84,117,81
-        fcb     2,2,1,2,2,75,81,96,84
-        fcb     2,2,0,3,0,0,84,9,84
-        fcb     2,0,2,0,3,183,84,191,84
-        fcb     2,2,1,3,1,9,84,39,81
-        fcb     2,1,2,1,3,153,81,183,84
-        fcb     $FF
-sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
-GSTANDSZ equ     665
-GHALFSZ equ     701
-GDIAGSZ equ     909
-HTSZ    equ     1714               the faces' column heights (HtGen)
-* --- view3d data end ---
+* The sprites (monsters and things on the floor): loaded here, copied
+* at start to the view work page ($3C, at $C000 while the view is
+* drawn), after the grids and heights, at SPRPG
+sprimg
+        phase   SPRPG
 * --- sprites begin (generated by tools/sprites.py) ---
 * Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
 * a colour; $01 = the monster's colour; $BB parts show in the dark
@@ -7377,6 +7192,164 @@ shtrl   fcb     77,8,179,188,$01
         fcb     77,30,90,38,$BB
         fcb     166,30,179,38,$BB
         fcb     $FF
+shspd   fcb     73,37,183,110,$01
+        fcb     101,24,155,183,$01
+        fcb     64,49,192,98,$01
+        fcb     91,134,165,171,$01
+        fcb     91,24,165,122,$01
+        fcb     82,110,174,122,$01
+        fcb     0,85,9,110,$00
+        fcb     55,85,73,98,$00
+        fcb     183,85,201,98,$00
+        fcb     247,85,255,110,$00
+        fcb     55,122,73,134,$00
+        fcb     183,122,201,134,$00
+        fcb     82,146,91,171,$00
+        fcb     165,146,174,171,$00
+        fcb     101,183,119,195,$00
+        fcb     137,183,155,195,$00
+        fcb     27,49,37,61,$00
+        fcb     219,49,229,61,$00
+        fcb     18,61,27,73,$00
+        fcb     37,61,46,73,$00
+        fcb     210,61,219,73,$00
+        fcb     229,61,238,73,$00
+        fcb     9,73,18,85,$00
+        fcb     46,73,55,85,$00
+        fcb     201,73,210,85,$00
+        fcb     238,73,247,85,$00
+        fcb     46,98,55,110,$00
+        fcb     201,98,210,110,$00
+        fcb     37,110,46,122,$00
+        fcb     210,110,219,122,$00
+        fcb     27,122,37,134,$00
+        fcb     219,122,229,134,$00
+        fcb     18,134,27,146,$00
+        fcb     46,134,55,146,$00
+        fcb     73,134,82,146,$00
+        fcb     174,134,183,146,$00
+        fcb     201,134,210,146,$00
+        fcb     229,134,238,146,$00
+        fcb     9,146,18,158,$00
+        fcb     37,146,46,158,$00
+        fcb     210,146,219,158,$00
+        fcb     238,146,247,158,$00
+        fcb     0,158,9,171,$00
+        fcb     27,158,37,171,$00
+        fcb     219,158,229,171,$00
+        fcb     247,158,255,171,$00
+        fcb     18,171,27,183,$00
+        fcb     73,171,82,183,$00
+        fcb     174,171,183,183,$00
+        fcb     229,171,238,183,$00
+        fcb     9,183,18,195,$00
+        fcb     64,183,73,195,$00
+        fcb     183,183,192,195,$00
+        fcb     238,183,247,195,$00
+        fcb     0,195,9,207,$00
+        fcb     55,195,64,207,$00
+        fcb     192,195,201,207,$00
+        fcb     247,195,255,207,$00
+        fcb     46,207,55,219,$00
+        fcb     201,207,210,219,$00
+        fcb     37,219,46,232,$00
+        fcb     210,219,219,232,$00
+        fcb     27,232,37,244,$00
+        fcb     219,232,229,244,$00
+        fcb     101,146,119,171,$DD
+        fcb     137,146,155,171,$DD
+        fcb     $FF
+shimp   fcb     73,21,165,171,$01
+        fcb     37,32,201,75,$01
+        fcb     55,96,183,160,$01
+        fcb     73,171,110,224,$01
+        fcb     128,171,165,224,$01
+        fcb     0,117,238,128,$01
+        fcb     55,21,183,85,$01
+        fcb     0,96,18,139,$01
+        fcb     219,96,238,139,$01
+        fcb     37,0,55,21,$01
+        fcb     183,0,201,21,$01
+        fcb     37,128,201,139,$01
+        fcb     165,213,201,224,$01
+        fcb     55,11,73,85,$01
+        fcb     165,11,183,85,$01
+        fcb     18,107,37,128,$01
+        fcb     201,107,219,128,$01
+        fcb     238,181,255,192,$01
+        fcb     219,192,238,203,$01
+        fcb     201,203,219,213,$01
+        fcb     55,213,73,235,$01
+        fcb     91,64,146,75,$00
+        fcb     55,224,91,235,$00
+        fcb     146,224,183,235,$00
+        fcb     73,43,91,53,$00
+        fcb     146,43,165,53,$00
+        fcb     73,64,91,75,$AA
+        fcb     110,64,128,75,$AA
+        fcb     146,64,165,75,$AA
+        fcb     55,43,73,53,$BB
+        fcb     165,43,183,53,$BB
+        fcb     $FF
+shwrt   fcb     55,12,201,146,$01
+        fcb     37,18,219,67,$01
+        fcb     91,0,165,152,$01
+        fcb     37,110,219,146,$01
+        fcb     18,55,238,67,$01
+        fcb     0,61,18,98,$01
+        fcb     238,61,255,98,$01
+        fcb     37,146,55,165,$01
+        fcb     201,146,219,165,$01
+        fcb     110,152,128,171,$01
+        fcb     73,6,183,146,$01
+        fcb     146,152,165,165,$01
+        fcb     18,67,37,73,$01
+        fcb     219,67,238,73,$01
+        fcb     55,146,73,152,$01
+        fcb     183,146,201,152,$01
+        fcb     91,152,110,158,$01
+        fcb     91,18,165,49,$00
+        fcb     73,24,183,43,$00
+        fcb     0,85,18,98,$AA
+        fcb     238,85,255,98,$AA
+        fcb     91,30,110,37,$BB
+        fcb     146,30,165,37,$BB
+        fcb     $FF
+shvmp   fcb     0,61,255,158,$01
+        fcb     0,158,91,226,$01
+        fcb     183,158,255,226,$01
+        fcb     55,55,201,158,$01
+        fcb     18,226,55,232,$01
+        fcb     201,226,238,232,$01
+        fcb     91,79,165,158,$00
+        fcb     146,158,183,244,$00
+        fcb     73,165,110,244,$00
+        fcb     73,0,183,49,$00
+        fcb     55,213,73,244,$00
+        fcb     183,213,201,244,$00
+        fcb     55,6,201,43,$00
+        fcb     73,67,91,79,$00
+        fcb     165,67,183,79,$00
+        fcb     91,73,110,244,$00
+        fcb     37,232,55,244,$00
+        fcb     201,232,219,244,$00
+        fcb     146,73,165,244,$00
+        fcb     110,158,128,165,$00
+        fcb     73,12,183,37,$AA
+        fcb     91,43,165,55,$AA
+        fcb     55,18,201,37,$AA
+        fcb     55,37,91,43,$AA
+        fcb     110,37,146,55,$AA
+        fcb     165,37,183,49,$AA
+        fcb     0,116,18,128,$AA
+        fcb     238,116,255,128,$AA
+        fcb     183,37,201,43,$AA
+        fcb     73,43,91,49,$AA
+        fcb     18,49,55,61,$DD
+        fcb     201,49,238,61,$DD
+        fcb     73,24,91,30,$DD
+        fcb     165,24,183,30,$DD
+        fcb     $FF
 obtrap  fcb     0,128,255,255,$DD
         fcb     11,160,245,224,$00
         fcb     11,64,43,128,$AA
@@ -7436,6 +7409,309 @@ obpadlk fcb     0,96,255,255,$BB
         fcb     91,144,165,176,$00
         fcb     $FF
 * --- sprites end ---
+sprtop
+        dephase
+sprend
+
+* The font (ASCII $20-$5F), in the one-shot area too: it is split
+* into FONT2 at start-up.
+* --- font begin (generated by tools/genfont.py) ---
+* 5x7 in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7
+font
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ' '
+        fcb     $20,$20,$20,$20,$20,$00,$20,$00   '!'
+        fcb     $50,$50,$00,$00,$00,$00,$00,$00   '"'
+        fcb     $50,$50,$F8,$50,$F8,$50,$50,$00   '#'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
+        fcb     $C0,$C8,$10,$20,$40,$98,$18,$00   '%'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
+        fcb     $60,$20,$40,$00,$00,$00,$00,$00   "'"
+        fcb     $10,$20,$40,$40,$40,$20,$10,$00   '('
+        fcb     $40,$20,$10,$10,$10,$20,$40,$00   ')'
+        fcb     $00,$A8,$70,$F8,$70,$A8,$00,$00   '*'
+        fcb     $00,$20,$20,$F8,$20,$20,$00,$00   '+'
+        fcb     $00,$00,$00,$00,$60,$20,$40,$00   ','
+        fcb     $00,$00,$00,$F8,$00,$00,$00,$00   '-'
+        fcb     $00,$00,$00,$00,$00,$60,$60,$00   '.'
+        fcb     $08,$08,$10,$20,$40,$80,$80,$00   '/'
+        fcb     $70,$88,$98,$A8,$C8,$88,$70,$00   '0'
+        fcb     $20,$60,$20,$20,$20,$20,$70,$00   '1'
+        fcb     $70,$88,$08,$30,$40,$80,$F8,$00   '2'
+        fcb     $F0,$08,$08,$70,$08,$08,$F0,$00   '3'
+        fcb     $10,$30,$50,$90,$F8,$10,$10,$00   '4'
+        fcb     $F8,$80,$F0,$08,$08,$88,$70,$00   '5'
+        fcb     $70,$80,$80,$F0,$88,$88,$70,$00   '6'
+        fcb     $F8,$08,$10,$20,$40,$40,$40,$00   '7'
+        fcb     $70,$88,$88,$70,$88,$88,$70,$00   '8'
+        fcb     $70,$88,$88,$78,$08,$08,$70,$00   '9'
+        fcb     $00,$60,$60,$00,$60,$60,$00,$00   ':'
+        fcb     $00,$60,$60,$00,$60,$20,$40,$00   ';'
+        fcb     $10,$20,$40,$80,$40,$20,$10,$00   '<'
+        fcb     $00,$00,$F8,$00,$F8,$00,$00,$00   '='
+        fcb     $40,$20,$10,$08,$10,$20,$40,$00   '>'
+        fcb     $70,$88,$08,$10,$20,$00,$20,$00   '?'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '@'
+        fcb     $70,$88,$88,$F8,$88,$88,$88,$00   'A'
+        fcb     $F0,$88,$88,$F0,$88,$88,$F0,$00   'B'
+        fcb     $70,$88,$80,$80,$80,$88,$70,$00   'C'
+        fcb     $F0,$88,$88,$88,$88,$88,$F0,$00   'D'
+        fcb     $F8,$80,$80,$F0,$80,$80,$F8,$00   'E'
+        fcb     $F8,$80,$80,$F0,$80,$80,$80,$00   'F'
+        fcb     $70,$88,$80,$B8,$88,$88,$70,$00   'G'
+        fcb     $88,$88,$88,$F8,$88,$88,$88,$00   'H'
+        fcb     $70,$20,$20,$20,$20,$20,$70,$00   'I'
+        fcb     $38,$10,$10,$10,$10,$90,$60,$00   'J'
+        fcb     $88,$90,$A0,$C0,$A0,$90,$88,$00   'K'
+        fcb     $80,$80,$80,$80,$80,$80,$F8,$00   'L'
+        fcb     $88,$D8,$A8,$A8,$88,$88,$88,$00   'M'
+        fcb     $88,$C8,$A8,$98,$88,$88,$88,$00   'N'
+        fcb     $70,$88,$88,$88,$88,$88,$70,$00   'O'
+        fcb     $F0,$88,$88,$F0,$80,$80,$80,$00   'P'
+        fcb     $70,$88,$88,$88,$A8,$90,$68,$00   'Q'
+        fcb     $F0,$88,$88,$F0,$A0,$90,$88,$00   'R'
+        fcb     $78,$80,$80,$70,$08,$08,$F0,$00   'S'
+        fcb     $F8,$20,$20,$20,$20,$20,$20,$00   'T'
+        fcb     $88,$88,$88,$88,$88,$88,$70,$00   'U'
+        fcb     $88,$88,$88,$88,$88,$50,$20,$00   'V'
+        fcb     $88,$88,$88,$A8,$A8,$D8,$88,$00   'W'
+        fcb     $88,$88,$50,$20,$50,$88,$88,$00   'X'
+        fcb     $88,$88,$50,$20,$20,$20,$20,$00   'Y'
+        fcb     $F8,$08,$10,$20,$40,$80,$F8,$00   'Z'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '['
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\\'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
+        fcb     $00,$00,$00,$00,$00,$00,$F8,$00   '_'
+* --- font end ---
+imgend
+
+********************************************************************
+* View data page. These tables are only read while the 3D view is
+* being drawn, so they live in their own 8K page (physical $3B, which
+* is where they load: the loader and LOADM put them at $6000) and R3D
+* maps that page at $E000-$FDFF while it draws (the rows of the screen
+* there, the status bar, are not touched by the view).
+********************************************************************
+DATAPG  equ     $3B
+        org     $E000
+* --- view3d data begin (generated by tools/gen3d.py) ---
+* generated by tools/gen3d.py -- do not edit
+ocstand
+        fcb     0,$10,$31,$9C,$53,$00,$00
+        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
+        fcb     0,$8A,$08,$02,$08,$00,$00
+        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
+        fcb     1,$00,$30,$9C,$02,$00,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     1,$55,$82,$00,$00,$00,$00
+        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
+        fcb     1,$AA,$08,$02,$00,$00,$00
+        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
+        fcb     0,$8A,$08,$02,$00,$00,$00
+        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
+        fcb     2,$00,$30,$14,$00,$00,$00
+        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
+        fcb     0,$41,$80,$00,$00,$00,$00
+        fcb     255,0,255,255,0,255,1,255,1,0,1,1,0,1,255,1
+        fcb     0,$41,$80,$00,$00,$00,$00
+        fcb     0,0,255,0,0,0,0,255,0,0,1,0,0,0,0,1
+        fcb     2,$10,$02,$00,$00,$00,$00
+        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
+        fcb     $7F
+        fdb     ocstand           (its occluders: see Occlude)
+vstand
+        fcb     4,253,0,246,76,19,76,2,4
+        fcb     4,3,0,106,76,19,76,2,4
+        fcb     4,254,1,10,76,19,76,2,4,43,66,0,4,12,171,255,188,0,2,0,255
+        fcb     4,2,1,86,76,19,76,2,4,21,72,92,96,11,222,0,68,94,96,255,255
+        fcb     3,254,1,0,79,24,78,4,3,56,55,0,16,14,57,0,0,0,11,5,1
+        fcb     3,2,1,96,79,24,78,4,3,52,55,80,96,14,57,0,0,85,96,91,86
+        fcb     4,255,1,29,76,19,76,2,4,63,66,16,22,14,0,255,142,18,21,19,18
+        fcb     4,1,1,67,76,19,76,2,4,61,72,74,80,11,199,0,114,75,78,255,255
+        fcb     2,254,1,240,84,32,82,8,2,8,39,0,7,18,73,0,0,7,7,255,255
+        fcb     2,2,1,112,84,32,82,8,2,4,39,89,96,18,73,0,0,96,96,255,255
+        fcb     3,255,2,24,79,24,78,4,3,60,55,16,37,14,57,0,0,21,32,27,22,63,50,7,16,18,0,255,142,10,14,12,10
+        fcb     3,1,2,72,79,24,78,4,3,60,55,59,80,14,57,0,0,64,75,69,65,61,56,80,89,14,114,0,114,82,86,84,255
+        fcb     4,0,2,48,76,19,76,2,4,61,72,57,59,12,171,1,85,57,58,255,255,63,66,37,39,14,0,254,171,38,39,38,38
+        fcb     2,255,2,16,84,32,82,8,2,60,39,7,34,18,73,0,0,14,27,21,15,43,34,0,7,21,28,255,142,0,4,255,255
+        fcb     2,1,2,80,84,32,82,8,2,60,39,62,89,18,73,0,0,69,82,75,70,21,40,89,96,18,114,0,114,92,96,255,255
+        fcb     3,0,3,48,79,24,78,4,3,60,55,37,59,14,57,0,0,43,53,48,44,61,56,59,62,15,85,1,85,59,61,60,255,63,50,34,37,18,0,254,171,35,37,36,35
+        fcb     1,255,1,0,95,48,90,17,1,56,23,0,29,25,154,0,0,0,19,10,2
+        fcb     1,1,1,96,95,48,90,17,1,52,23,67,96,25,154,0,0,77,96,86,79
+        fcb     2,0,3,48,84,32,82,8,2,60,39,34,62,18,73,0,0,41,55,48,43,61,40,62,67,19,85,1,85,63,65,64,255,63,34,29,34,24,171,254,171,31,33,32,31
+        fcb     0,255,1,128,0,0,0,0,0,8,7,0,16,42,171,0,0,16,16,255,255
+        fcb     0,1,1,128,0,0,0,0,0,4,7,80,96,42,171,0,0,96,96,255,255
+        fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
+        fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
+        fcb     $7F
+ochalf
+        fcb     0,$00,$30,$9C,$53,$00,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     0,$AA,$08,$02,$08,$00,$00
+        fcb     0,255,1,255,1,0,1,1,0,1,255,1,255,0,255,255
+        fcb     1,$55,$82,$00,$00,$00,$00
+        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
+        fcb     1,$AA,$08,$02,$00,$00,$00
+        fcb     1,254,1,253,2,1,3,1,255,2,255,3,254,255,253,255
+        fcb     0,$AA,$08,$02,$00,$00,$00
+        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
+        fcb     0,$45,$82,$00,$00,$00,$00
+        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
+        fcb     0,$45,$82,$00,$00,$00,$00
+        fcb     0,255,255,255,1,0,1,255,0,1,1,1,255,0,255,1
+        fcb     1,$00,$30,$9C,$02,$00,$00
+        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
+        fcb     2,$00,$30,$14,$00,$00,$00
+        fcb     0,253,0,252,3,0,4,0,0,3,0,4,253,0,252,0
+        fcb     2,$82,$00,$00,$00,$00,$00
+        fcb     1,253,2,253,3,1,3,2,255,3,254,3,253,255,253,254
+        fcb     $7F
+        fdb     ochalf           (its occluders: see Occlude)
+vhalf
+        fcb     5,253,0,252,75,17,75,2,4
+        fcb     5,3,0,100,75,17,75,2,4
+        fcb     4,253,0,240,77,21,77,3,3
+        fcb     4,3,0,112,77,21,77,3,3
+        fcb     5,254,1,13,75,17,75,2,4,63,66,0,8,12,171,255,188,2,6,4,3
+        fcb     5,2,1,83,75,17,75,2,4,61,72,88,96,10,205,0,68,90,94,92,93
+        fcb     4,254,1,5,77,21,77,3,3,60,55,0,19,12,205,0,0,5,14,10,6
+        fcb     4,2,1,91,77,21,77,3,3,60,55,77,96,12,205,0,0,82,91,86,83
+        fcb     5,255,1,31,75,17,75,2,4,63,66,19,24,12,171,255,142,21,23,22,21
+        fcb     5,1,1,65,75,17,75,2,4,61,72,72,77,10,228,0,114,73,75,74,255
+        fcb     3,254,1,249,81,27,80,5,2,40,39,0,12,16,0,0,0,0,6,255,255
+        fcb     3,2,1,103,81,27,80,5,2,20,39,84,96,16,0,0,0,90,96,255,91
+        fcb     4,255,2,27,77,21,77,3,3,60,55,19,38,12,205,0,0,24,34,29,25,63,50,12,19,15,199,255,142,14,18,16,15
+        fcb     4,1,2,69,77,21,77,3,3,60,55,58,77,12,205,0,0,62,72,67,63,61,56,77,84,13,28,0,114,78,82,80,81
+        fcb     5,0,2,48,75,17,75,2,4,61,72,56,58,11,85,1,85,56,57,255,255,63,66,38,40,12,171,254,171,39,40,39,39
+        fcb     2,254,0,227,89,38,85,11,1
+        fcb     2,2,0,125,89,38,85,11,1
+        fcb     3,255,2,21,81,27,80,5,2,60,39,12,36,16,0,0,0,18,30,24,19,63,34,0,12,21,28,255,142,4,10,7,4
+        fcb     3,1,2,75,81,27,80,5,2,60,39,60,84,16,0,0,0,66,78,72,67,61,40,84,96,16,57,0,114,86,92,89,255
+        fcb     4,0,3,48,77,21,77,3,3,60,55,38,58,12,205,0,0,43,53,48,44,61,56,58,60,14,0,1,85,58,59,255,255,63,50,36,38,15,85,254,171,37,38,37,37
+        fcb     2,255,1,10,89,38,85,11,1,60,23,0,32,21,85,0,0,8,24,16,10
+        fcb     2,1,1,86,89,38,85,11,1,60,23,64,96,21,85,0,0,72,88,80,74
+        fcb     3,0,3,48,81,27,80,5,2,60,39,36,60,16,0,0,0,42,54,48,43,61,40,60,64,16,171,1,85,61,63,62,255,63,34,32,36,20,171,254,171,33,35,34,33
+        fcb     1,255,1,240,106,64,96,32,0,40,7,0,24,32,0,0,0,0,12,255,255
+        fcb     1,1,1,112,106,64,96,32,0,20,7,72,96,32,0,0,0,84,96,255,86
+        fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
+        fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
+        fcb     $7F
+ocdiag
+        fcb     0,$2F,$3C,$2C,$C7,$32,$00
+        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
+        fcb     0,$C0,$43,$C3,$28,$4C,$00
+        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
+        fcb     1,$03,$0C,$08,$C1,$00,$00
+        fcb     1,0,2,0,0,1,0,2,255,0,254,0,0,255,0,254
+        fcb     2,$24,$10,$20,$02,$00,$00
+        fcb     1,255,2,255,1,1,1,2,255,1,254,1,255,255,255,254
+        fcb     1,$24,$10,$20,$02,$00,$00
+        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
+        fcb     1,$00,$03,$43,$20,$04,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     2,$08,$04,$04,$00,$00,$00
+        fcb     2,255,3,255,1,2,1,3,254,1,253,1,255,254,255,253
+        fcb     3,$03,$0C,$00,$00,$00,$00
+        fcb     3,255,4,255,1,3,1,4,253,1,252,1,255,253,255,252
+        fcb     3,$20,$10,$00,$00,$00,$00
+        fcb     2,254,3,254,2,2,2,3,254,2,253,2,254,254,254,253
+        fcb     2,$20,$10,$00,$00,$00,$00
+        fcb     2,255,2,254,1,2,2,2,254,1,254,2,255,254,254,254
+        fcb     $7F
+        fdb     ocdiag           (its occluders: see Occlude)
+vdiag
+        fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
+        fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
+        fcb     3,3,2,48,75,18,75,2,5,60,87,35,48,12,40,255,227,39,45,42,39,61,88,48,61,10,208,0,29,51,57,54,255
+        fcb     4,2,2,22,75,18,75,2,5,60,87,9,25,12,45,255,233,14,22,18,14,61,88,25,35,10,206,0,38,27,32,30,255
+        fcb     5,1,2,252,75,18,75,2,5,8,87,0,2,10,230,255,237,2,2,255,255,61,88,2,9,10,201,0,55,4,7,255,255
+        fcb     1,4,2,93,77,21,77,3,4,60,71,78,87,13,253,255,201,80,85,83,81,21,72,87,96,12,68,0,23,92,96,255,255
+        fcb     2,3,2,63,77,21,77,3,4,60,71,48,61,14,10,255,218,52,58,55,52,61,72,61,78,12,69,0,29,65,73,69,72
+        fcb     3,2,2,33,77,21,77,3,4,60,71,18,35,14,16,255,227,23,31,27,24,61,72,35,48,12,70,0,38,38,44,41,255
+        fcb     4,1,2,3,77,21,77,3,4,40,71,0,9,12,254,255,233,0,4,255,255,61,72,9,18,12,72,0,55,11,16,13,15
+        fcb     0,4,0,119,80,25,79,4,3
+        fcb     1,3,2,83,80,25,79,4,3,60,55,66,78,16,142,255,201,69,75,72,70,53,56,78,96,14,45,0,29,83,95,89,93
+        fcb     2,2,2,48,80,25,79,4,3,60,55,30,48,16,175,255,218,35,44,40,36,61,56,48,66,14,47,0,38,52,61,56,60
+        fcb     3,1,2,13,80,25,79,4,3,56,55,0,18,16,20,255,227,1,13,7,3,61,56,18,30,14,52,0,55,21,27,24,26
+        fcb     4,0,0,233,80,25,79,4,3
+        fcb     0,3,1,113,84,31,82,6,2,20,39,91,96,20,129,255,156,94,96,255,95
+        fcb     1,2,2,70,84,31,82,6,2,60,39,48,66,20,102,255,201,53,62,58,54,61,40,66,91,16,212,0,38,71,84,77,83
+        fcb     2,1,2,26,84,31,82,6,2,60,39,5,30,20,92,255,218,12,25,19,13,61,40,30,48,16,196,0,55,34,43,38,42
+        fcb     3,0,1,239,84,31,82,6,2,41,40,0,5,18,241,0,100,0,2,255,1
+        fcb     0,2,2,104,90,40,86,11,1,60,39,76,91,26,92,255,156,81,88,85,82,5,40,91,96,20,129,0,38,96,96,255,255
+        fcb     1,1,2,48,90,40,86,11,1,60,39,20,48,26,97,255,201,28,42,36,30,61,40,48,76,20,156,0,55,54,68,60,66
+        fcb     2,0,2,248,90,40,86,11,1,8,39,0,5,21,24,255,218,5,5,255,255,61,40,5,20,20,229,0,100,8,15,11,14
+        fcb     0,1,2,88,100,56,93,24,1,60,23,48,76,37,76,255,156,57,71,64,59,21,24,76,96,26,151,0,55,86,96,255,255
+        fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
+        fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
+        fcb     $7F
+* band, the two squares, x0,y0,x1,y1
+gsstand
+        fcb     2,2,254,2,255,0,84,14,81
+        fcb     0,0,255,0,0,0,127,32,106
+        fcb     1,1,255,1,0,32,106,58,89
+        fcb     2,2,255,2,0,58,89,69,81
+        fcb     0,0,255,1,255,0,106,32,106
+        fcb     0,0,0,1,0,32,106,160,106
+        fcb     0,0,0,0,1,160,106,191,126
+        fcb     0,0,1,1,1,160,106,191,106
+        fcb     1,1,0,1,1,134,89,160,106
+        fcb     2,2,0,2,1,123,81,134,89
+        fcb     1,1,255,2,255,0,89,58,89
+        fcb     1,1,0,2,0,58,89,134,89
+        fcb     1,1,1,2,1,134,89,191,89
+        fcb     2,2,1,2,2,178,81,191,84
+        fcb     $FF
+* band, the two squares, x0,y0,x1,y1
+gshalf
+        fcb     2,3,254,3,255,0,84,24,79
+        fcb     0,1,255,1,0,0,127,48,95
+        fcb     1,2,255,2,0,48,95,64,84
+        fcb     2,3,255,3,0,64,84,72,79
+        fcb     0,1,0,1,1,144,95,191,126
+        fcb     1,2,0,2,1,128,84,144,95
+        fcb     2,3,0,3,1,120,79,128,84
+        fcb     0,1,255,2,255,0,95,48,95
+        fcb     0,1,0,2,0,48,95,144,95
+        fcb     0,1,1,2,1,144,95,191,95
+        fcb     2,3,1,3,2,168,79,191,84
+        fcb     1,2,255,3,255,0,84,64,84
+        fcb     1,2,0,3,0,64,84,128,84
+        fcb     1,2,1,3,1,128,84,191,84
+        fcb     $FF
+* band, the two squares, x0,y0,x1,y1
+gsdiag
+        fcb     0,0,0,1,0,0,119,69,106
+        fcb     1,0,0,1,0,69,106,96,100
+        fcb     0,0,0,0,1,123,106,191,119
+        fcb     1,0,0,0,1,96,100,123,106
+        fcb     1,0,1,1,1,96,100,152,90
+        fcb     1,1,0,1,1,40,90,96,100
+        fcb     1,0,2,1,2,152,90,157,89
+        fcb     2,0,2,1,2,157,89,183,84
+        fcb     1,2,0,2,1,35,89,40,90
+        fcb     2,2,0,2,1,9,84,35,89
+        fcb     2,0,3,1,3,183,84,191,82
+        fcb     2,3,0,3,1,0,82,9,84
+        fcb     1,1,0,2,0,0,94,40,90
+        fcb     1,0,1,0,2,152,90,191,94
+        fcb     1,1,1,2,1,40,90,48,89
+        fcb     2,1,1,2,1,48,89,96,84
+        fcb     1,1,1,1,2,144,89,152,90
+        fcb     2,1,1,1,2,96,84,144,89
+        fcb     2,1,2,2,2,96,84,117,81
+        fcb     2,2,1,2,2,75,81,96,84
+        fcb     2,2,0,3,0,0,84,9,84
+        fcb     2,0,2,0,3,183,84,191,84
+        fcb     2,2,1,3,1,9,84,39,81
+        fcb     2,1,2,1,3,153,81,183,84
+        fcb     $FF
+sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
+GSTANDSZ equ     665
+GHALFSZ equ     701
+GDIAGSZ equ     909
+HTSZ    equ     1714               the faces' column heights (HtGen)
+* --- view3d data end ---
 * (the help pages are here too: they are printed into the view and
 * the panel, rows 0-127, so this page can be at $E000 meanwhile)
 * the help pages: lines of x, row, colour, text; $FF ends a page
@@ -7638,7 +7914,7 @@ dm_c3
         jsr     MapVis
         cmpa    #O_MON
         blo     dm_obj
-        anda    #7              a monster: its own icon
+        anda    #$0F            a monster: its own icon
         ldb     #20
         mul
         addd    #mi_m0
@@ -8160,77 +8436,93 @@ legend  fcb     4,3,14
         fdb     0
         fcc     "WHAT THE MAP SHOWS"
         fcb     0
-        fcb     4,16,10
+        fcb     2,16,10
         fdb     mi_pn
         fcc     "YOU"
         fcb     0
-        fcb     4,26,10
+        fcb     2,26,10
         fdb     mi_st
-        fcc     "STAIRS DOWN"
+        fcc     "STAIRS"
         fcb     0
-        fcb     4,36,10
+        fcb     2,36,10
         fdb     mi_tr
         fcc     "TRAP"
         fcb     0
-        fcb     4,46,10
+        fcb     2,46,10
         fdb     mi_dr
         fcc     "DOOR"
         fcb     0
-        fcb     4,56,10
+        fcb     2,56,10
         fdb     mi_lk
-        fcc     "LOCKED DOOR"
+        fcc     "LOCKED"
         fcb     0
-        fcb     4,66,10
+        fcb     2,66,10
         fdb     mi_op
-        fcc     "OPEN DOOR"
+        fcc     "DOORWAY"
         fcb     0
-        fcb     4,76,10
+        fcb     2,76,10
         fdb     mi_ky
         fcc     "KEY"
         fcb     0
-        fcb     4,86,10
+        fcb     2,86,10
         fdb     mi_to
         fcc     "TORCH"
         fcb     0
-        fcb     4,96,10
+        fcb     2,96,10
         fdb     mi_wp
         fcc     "WEAPON"
         fcb     0
-        fcb     52,16,10
+        fcb     34,16,10
         fdb     mi_wl
         fcc     "WALL"
         fcb     0
-        fcb     52,26,10
+        fcb     34,26,10
         fdb     mi_fl
         fcc     "FLOOR"
         fcb     0
-        fcb     52,36,10
+        fcb     34,36,10
         fdb     mi_m0
         fcc     "RAT"
         fcb     0
-        fcb     52,46,10
+        fcb     34,46,10
         fdb     mi_m1
         fcc     "SNAKE"
         fcb     0
-        fcb     52,56,10
+        fcb     34,56,10
         fdb     mi_m2
         fcc     "SLIME"
         fcb     0
-        fcb     52,66,10
+        fcb     34,66,10
+        fdb     mi_m7
+        fcc     "SPIDER"
+        fcb     0
+        fcb     34,76,10
         fdb     mi_m3
         fcc     "GOBLIN"
         fcb     0
-        fcb     52,76,10
+        fcb     34,86,10
+        fdb     mi_m8
+        fcc     "IMP"
+        fcb     0
+        fcb     34,96,10
         fdb     mi_m4
         fcc     "SKELETON"
         fcb     0
-        fcb     52,86,10
+        fcb     66,16,10
         fdb     mi_m5
         fcc     "ORC"
         fcb     0
-        fcb     52,96,10
+        fcb     66,26,10
+        fdb     mi_m9
+        fcc     "WRAITH"
+        fcb     0
+        fcb     66,36,10
         fdb     mi_m6
         fcc     "TROLL"
+        fcb     0
+        fcb     66,46,10
+        fdb     mi_m10
+        fcc     "VAMPIRE"
         fcb     0
         fcb     4,116,11
         fdb     0
@@ -8277,6 +8569,14 @@ mi_m5   fcb     $4D,$DD,$DD,$D4,$4D,$BD,$DB,$D4,$DD,$DD
         fcb     $DD,$DD,$4D,$DD,$DD,$D4,$4D,$D4,$4D,$D4
 mi_m6   fcb     $66,$66,$66,$66,$6B,$66,$66,$B6,$66,$66
         fcb     $66,$66,$66,$66,$66,$66,$66,$64,$46,$66
+mi_m7   fcb     $04,$04,$40,$40,$40,$00,$00,$04,$00,$D0
+        fcb     $0D,$00,$40,$00,$00,$04,$04,$04,$40,$40
+mi_m8   fcb     $47,$44,$44,$74,$47,$77,$77,$74,$47,$B7
+        fcb     $7B,$74,$77,$77,$77,$77,$44,$74,$47,$44
+mi_m9   fcb     $44,$99,$99,$44,$49,$00,$00,$94,$49,$B0
+        fcb     $0B,$94,$49,$99,$99,$94,$49,$49,$94,$94
+mi_m10  fcb     $44,$00,$00,$44,$44,$AA,$AA,$44,$4D,$AD
+        fcb     $DA,$D4,$11,$11,$11,$11,$11,$11,$11,$11
 mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
         fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44

@@ -14,7 +14,7 @@ ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
 # letters -> palette entries (see the palette in dungeon.asm)
 P = {'k': 0, '.': 4, '#': 5, 'y': 11, 'r': 13, 'w': 14, 'W': 10,
-     'g': 12, 'm': 7, 'o': 3, 't': 14, 'G': 2, 's': 6, 'b': 9}
+     'g': 12, 'm': 7, 'o': 3, 't': 14, 'G': 2, 's': 6, 'b': 9, 'v': 1}
 
 ICONS = [
     # the player, facing N, E, S, W: a yellow arrow on black
@@ -36,7 +36,7 @@ ICONS = [
     ('mi_wp', ['........', '..y.....', 'wwyWWWWW', '..y.....', '........']),
 ]
 # monsters, in their 3D colours (mcolor), eyes yellow
-MCOL = ['o', 't', 'g', 'G', 'W', 'r', 's']
+MCOL = ['o', 't', 'g', 'G', 'W', 'r', 's', 'k', 'm', 'b', 'v']
 MSHAPE = [
     ['........', '.....cy.', 'cccccccc', '..c..c..', '........'],        # rat
     ['......cy', 'c...cccc', 'cc.cc...', '.ccc....', '........'],        # snake
@@ -45,6 +45,10 @@ MSHAPE = [
     ['..cccc..', '..kckc..', '...cc...', '.cccccc.', '..c..c..'],        # skeleton
     ['.cccccc.', '.cyccyc.', 'cccccccc', '.cccccc.', '.cc..cc.'],        # orc
     ['cccccccc', 'cyccccyc', 'cccccccc', 'cccccccc', 'ccc..ccc'],        # troll
+    ['c.c..c.c', '.cccccc.', 'ccrccrcc', '.cccccc.', 'c.c..c.c'],        # spider
+    ['.c....c.', '.cccccc.', '.cyccyc.', 'cccccccc', '..c..c..'],        # imp
+    ['..cccc..', '.ckkkkc.', '.cykkyc.', '.cccccc.', '.c.cc.c.'],        # wraith
+    ['..kkkk..', '..WWWW..', '.rWrrWr.', 'cccccccc', 'cccccccc'],        # vampire
 ]
 for t, (col, rows) in enumerate(zip(MCOL, MSHAPE)):
     ICONS.append(('mi_m%d' % t, [r.replace('c', col) for r in rows]))

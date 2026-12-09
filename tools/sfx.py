@@ -63,10 +63,10 @@ TUNES = {
     # the end: a dirge when you die, and daylight when you get out
     'tdeath': ("D4:3 C4:3 A#3:6  A3:3 F3:3 D3:6",
                "D2:6 A#1:6 F1:6 D2:6",
-               24, True, 'low'),
+               24, False, 'low'),
     'twin':   ("D4:2 F#4:1 A4:3  B4:2 A4:1 D5:3  C#5:2 B4:1 A4:3  D5:6",
                "D2:3 A2:3 G2:3 D2:3 A2:3 E2:3 D2:6",
-               14, True, 'low'),
+               14, False, 'low'),
 }
 NLO = 24                                 # the notes: C1 (MIDI 24) up,
 NHI = 84                                 # to C6, a semitone apart
