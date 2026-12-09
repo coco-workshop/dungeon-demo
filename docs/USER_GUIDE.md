@@ -28,7 +28,7 @@ DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as o
 | How | What to do |
 |---|---|
 | ROM pack | Load [`release/DUNGEON.ccc`](../release/DUNGEON.ccc) as a program pack (in VCC: *Cartridge → Load Cart*). It starts by itself. |
-| Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON":EXEC` |
+| Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself |
 | XRoar | Choose a CoCo 3 with 512K and an RGB monitor: `-machine coco3 -ram 512 -tv-input rgb` |
 
 The title screen waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.

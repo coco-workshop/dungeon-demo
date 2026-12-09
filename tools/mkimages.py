@@ -14,7 +14,11 @@ assert len(blocks)==3, segs
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
 assert blocks[2][0]==0xE000 and len(blocks[2][1])<=0x1E00, ('view data', hex(blocks[2][0]), len(blocks[2][1]))
 blocks[2]=(0x6000,blocks[2][1])
-binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)+bytes([0xFF,0,0,exe>>8,exe&255])
+binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)
+# the last block: a jump to the game at PRHOOK, which BASIC calls when
+# it is about to print OK, so LOADM alone starts it (EXEC still works)
+binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
+binf+=bytes([0xFF,0,0,exe>>8,exe&255])
 (lo,game),(lo2,game2),(lo3,game3)=blocks
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']

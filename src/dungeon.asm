@@ -71,7 +71,12 @@ O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 
         org     $0E00
 
+* LOADM starts the game by itself: the last thing it loads is a jump
+* here at PRHOOK, which BASIC calls when it is about to print OK.
+PRHOOK  equ     $0167
 start   orcc    #$50            interrupts off: we own the machine
+        lda     #$39            (RTS: put BASIC's print hook back)
+        sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
         sta     $FFDF           all-RAM mode (needed when run from a cart)
         sta     $FFD9           1.79 MHz CPU speed
@@ -79,6 +84,15 @@ start   orcc    #$50            interrupts off: we own the machine
 st_clr  clr     ,x+             start at 0)
         cmpx    #varend
         blo     st_clr
+        ldd     #$FFFF          a 6309? there this is CLRD; a 6809
+        fcb     $10,$4F         ignores the $10 and clears only A
+        tstb
+        bne     st_09
+* (interrupts stay off, so native mode's longer interrupt frame
+* never matters)
+        fcb     $11,$3D,$01     LDMD #1: 6309 native mode (faster)
+        inc     is6309
+st_09
         ldx     #font           split the font for PutChar
         ldu     #FONT2
 st_fnt  ldb     ,x+
@@ -159,6 +173,12 @@ ini_lp  jsr     MapBack
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
+        tst     is6309
+        beq     st_n63
+        lda     #11
+        ldx     #m_6309
+        jsr     LogLine
+st_n63
         jsr     GridGen         expand the floor grids
         jsr     TitleScreen     how long this takes seeds the dice
         ldd     tick
@@ -2575,8 +2595,9 @@ ta_x    rts
 * R3D: draw the view from origin cell vx,vy, base direction vf, with
 * table vtbl, band heights thptr, bands bgptr, wall colours wcptr.
 ********************************************************************
-R3D     lda     #DATAPG         the view data page at $E000
-        sta     $FFA7
+R3D     ldd     #DATAPG2*256+DATAPG the view work page at $C000 and
+        sta     $FFA6           the data page at $E000
+        stb     $FFA7
         bsr     R3Db
         jmp     MapBack         (and the screen back)
 R3Db    jsr     KeyPeek
@@ -2754,29 +2775,12 @@ StatDir ldx     #wdx
 * written straight to the screen.
 ********************************************************************
 FastFace
-        lda     2,x             the heights of all its columns
-        sta     ccol
-        ldu     #colhs
-ff_h    jsr     ColH
-        ldb     ccol
-        sta     b,u
-        incb
-        stb     ccol
-        ldx     fptr
-        cmpb    3,x
-        blo     ff_h
         lda     2,x             all of its columns
         sta     ffxs
+        ldb     3,x
         decb
         stb     ffxe
-        lda     #64             hmin: the shortest column of those
-        ldb     ffxs
-ff_mn   cmpa    b,u
-        bls     ff_mn1
-        lda     b,u
-ff_mn1  incb
-        cmpb    ffxe
-        bls     ff_mn
+        lda     6,x             hmin: its shortest column (HtGen)
         sta     hmin
         cmpa    #2              the middle: rows 64-hmin+1 to
         blo     ff_cl           64+hmin-2, one rectangle
@@ -2797,7 +2801,7 @@ ff_mn1  incb
         jsr     FillRect
 ff_cl   lda     ffxs
         sta     ccol
-ff_lp   ldx     #colhs          each column: its slivers
+ff_lp   ldx     colhp           each column: its slivers
         ldb     ccol
         lda     b,x
         sta     colh
@@ -2978,8 +2982,8 @@ df_go   ldx     fptr
         lda     a,y
         sta     wcol
 df_dk
-df_dw   ldd     4,x
-        std     hcur
+df_dw   ldd     4,x             its column heights
+        std     colhp
         lda     2,x
         sta     ccol
         clr     rlen
@@ -2990,10 +2994,6 @@ df_dw   ldd     4,x
         lbne    FastFace
 * 1) the wall, column by column; columns alike are filled together
 fc_lp   jsr     ColH            colh = this column's half height
-        ldx     #colhs          kept for the door and corner passes
-        ldb     ccol
-        lda     colh
-        sta     b,x
         lda     wcol
         sta     qcol
         lda     #64             top row
@@ -3038,7 +3038,7 @@ fd_lp   ldx     fptr
         lda     ccol
         cmpa    9,x
         lbhs    fd_end
-        ldx     #colhs
+        ldx     colhp
         lda     a,x
         sta     colh
         tst     wcol
@@ -3103,7 +3103,7 @@ fd_kh   cmpb    #$FF
         beq     fc_cor
         stb     rx
         stb     ccol
-        ldx     #colhs
+        ldx     colhp
         lda     b,x
         sta     colh
         tst     wcol
@@ -3283,21 +3283,13 @@ fl3_dt  lda     #DASHC          dotted lines
 fl3_d   clr     rlen
 fl3_x   rts
 
-* ColH: colh = half height of this column (1-64), and step hcur on to the next column
-ColH    ldd     hcur
-        addd    #$80
-        cmpa    #64
-        bls     ch_1
-        lda     #64
-ch_1    tsta
-        bne     ch_2
-        inca
-ch_2    sta     colh
+* ColH: A = colh = half height of column ccol (1-64), from the
+* face's table (HtGen); X = fptr
+ColH    ldx     colhp
+        ldb     ccol
+        lda     b,x
+        sta     colh
         ldx     fptr
-        ldd     hcur
-        addd    6,x
-        std     hcur
-        lda     colh
         rts
 
 * DEdge: A = 1 if column ccol is the door's left edge, 2 its right
@@ -3357,7 +3349,7 @@ co_2    stb     asol
 * B of the face: the left pixel of the byte at a face's left end, and
 * of the byte just past its right end (cside 0). Black, or dashed dark grey in the dark.
 CLine   sta     rx              B = the column whose height it takes
-        ldx     #colhs
+        ldx     colhp
         lda     b,x
         sta     colh
         ldb     #64
@@ -3407,7 +3399,7 @@ cl_d2   incb
 * Seam: dotted one-pixel line down the left pixel of column A of
 * this face (where two squares of a flat wall meet): every other row
 Seam    sta     rx
-        ldx     #colhs
+        ldx     colhp
         lda     a,x
         sta     colh
         deca                    (h-1)/2 dots, every 4th row from 65-h
@@ -3431,13 +3423,75 @@ se_lp   lda     ,x
 se_x    rts
 
 ********************************************************************
+* HtGen: at start-up, work out each face's column half heights from
+* its 8.8 first height and step (as ColH once did, every frame) into
+* htbuf, and put in its record (bytes 4-7) instead: the table's
+* address less its first column, and its shortest column.
+********************************************************************
+HtGen   ldy     #htbuf
+        ldu     #vstand
+        bsr     ht_tbl
+        ldu     #vhalf
+        bsr     ht_tbl
+        ldu     #vdiag
+ht_tbl  lda     ,u              each cell: u, v, faces, 6 sprite bytes
+        cmpa    #$7F
+        beq     ht_x
+        lda     2,u
+        sta     htn
+        leau    9,u
+ht_f    tst     htn
+        beq     ht_tbl
+        dec     htn
+        sty     htst            this face: its table starts here
+        ldd     4,u
+        std     hcur
+        lda     #64
+        sta     hmin
+        lda     3,u             its columns
+        suba    2,u
+        sta     htc
+        beq     ht_d
+ht_c    ldd     hcur            (hcur + $80) / 256, 1-64
+        addd    #$80
+        cmpa    #64
+        bls     ht_1
+        lda     #64
+ht_1    tsta
+        bne     ht_2
+        inca
+ht_2    sta     ,y+
+        cmpa    hmin
+        bhs     ht_3
+        sta     hmin
+ht_3    ldd     hcur
+        addd    6,u
+        std     hcur
+        dec     htc
+        bne     ht_c
+ht_d    ldb     2,u             the record: the table less its first
+        clra                    column, and the shortest
+        std     tmpw
+        ldd     htst
+        subd    tmpw
+        std     4,u
+        lda     hmin
+        sta     6,u
+        clr     7,u
+        leau    12,u
+        bra     ht_f
+ht_x    rts
+
+********************************************************************
 * GridGen: at start-up, expand the grids' segments (end points) into
 * their dots, every 4 pixels along the longer axis: per segment band,
 * squares, count, then floor and ceiling screen offsets per dot (bit
 * 15: the right pixel). In the view data page, mapped at $E000 here.
 ********************************************************************
-GridGen lda     #DATAPG
-        sta     $FFA7
+GridGen ldd     #DATAPG2*256+DATAPG
+        sta     $FFA6
+        stb     $FFA7
+        jsr     HtGen
         ldx     #gsstand
         ldy     #gstand
         bsr     gg_one
@@ -5835,6 +5889,8 @@ m_upon  fcc     " IS UPON YOU!"
         fcb     0
 m_block fcc     " BLOCKS YOUR WAY!"
         fcb     0
+m_6309  fcc     "6309 FOUND: NATIVE MODE."
+        fcb     0
 m_swing fcc     "YOU SWING AT EMPTY AIR."
         fcb     0
 m_hits  fcc     " HITS YOU FOR "
@@ -6132,6 +6188,11 @@ tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
+is6309  rmb     1               running on a 6309, in native mode
+htn     rmb     1               HtGen: faces left in a cell
+htst    rmb     2               HtGen: this face's table
+htc     rmb     1               HtGen: columns left
+colhp   rmb     2               this face's column heights (less c0)
 ggz     rmb     1               GridGen: (ggz,ggn = n as 16 bits)
 ggn     rmb     1
 ggdx    rmb     1
@@ -6210,7 +6271,6 @@ qtop    rmb     1               the column to add, the same layout
 qhgt    rmb     1
 qcol    rmb     1
 qmode   rmb     1
-colhs   rmb     VIEWW           half height of each column of a face
 * (varend: first address after the program and its variables)
 varend
 ramend
@@ -6440,6 +6500,7 @@ sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
 GSTANDSZ equ     665
 GHALFSZ equ     701
 GDIAGSZ equ     909
+HTSZ    equ     1714               the faces' column heights (HtGen)
 * --- view3d data end ---
 * --- sprites begin (generated by tools/sprites.py) ---
 * Monster shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
@@ -6713,9 +6774,20 @@ shtrl   fcb     77,8,179,188,$01
         fcb     166,30,179,38,$BB
         fcb     $FF
 * --- sprites end ---
-gstand  rmb     GSTANDSZ        the floor grids, expanded at start-up
-ghalf   rmb     GHALFSZ         (GridGen)
-gdiag   rmb     GDIAGSZ
 dataend
+
+********************************************************************
+* View work page: RAM only (physical $3C), mapped at $C000-$DFFF
+* while the 3D view is drawn (screen rows 153 on: the view, rows 0-127,
+* is below it). Filled at start-up: the floor grids' dots (GridGen)
+* and each face's column half heights (HtGen).
+********************************************************************
+DATAPG2 equ     $3C
+        org     $C000
+gstand  rmb     GSTANDSZ        the floor grids
+ghalf   rmb     GHALFSZ
+gdiag   rmb     GDIAGSZ
+htbuf   rmb     HTSZ            the faces' column heights
+data2end
 
         end     start

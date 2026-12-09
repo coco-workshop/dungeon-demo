@@ -79,6 +79,11 @@ class CPU:
                 t={0x2A:not s.N,0x2B:bool(s.N),0x2C:s.N==s.V,0x2D:s.N!=s.V,0x2E:(not s.Z) and s.N==s.V,0x2F:bool(s.Z) or s.N!=s.V,0x22:not s.C and not s.Z,0x23:bool(s.C or s.Z),0x25:bool(s.C),0x24:not s.C,0x27:bool(s.Z),0x26:not s.Z}[op2]
                 if t: s.pc=(s.pc+o)&0xFFFF
                 return
+            if full==0x104F:            # CLRD on a 6309; a 6809 ignores the
+                if getattr(s,'h6309',False): s.b=0   # prefix: CLRA
+                s.a=0; s.nz8(0); s.V=0; s.C=0; return
+            if full==0x113D and getattr(s,'h6309',False):   # LDMD #n (6309)
+                s.md=s.f8(); return
             if full in(0x10AF,0x10BF):
                 ea=s.ea(2 if full==0x10AF else 3); s.wr16(ea,s.y); s.nz16(s.y); return
             if full in(0x11A3,0x11B3):
