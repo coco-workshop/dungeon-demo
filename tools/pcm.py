@@ -290,34 +290,24 @@ def knock():
 
 
 def ignite():
-    """a fresh torch catching: a soft whoomph of flame, then a few
-    crackles as it takes"""
+    """a fresh torch catching: one soft "woof" of flame"""
     r = np.random.default_rng(47)
-    t = t_(0.45)
-    whoomph = sweep_band(r.standard_normal(len(t)), t, [250, 700, 1200, 900], q=1.0)
-    e = np.clip(t / 0.06, 0, 1) * np.exp(-np.maximum(t - 0.06, 0) / 0.12)
-    out = whoomph * e + sine(t, 70, 55) * env(t, 0.03, 0.08) * 0.5
-    at = 0.1
-    while at < 0.4:
-        st = int(at * HI); n = int(0.002 * HI)
-        out[st:st + n] += band(r.standard_normal(n + 200), 800, 3000)[:n] * r.uniform(0.6, 1.4) * 2 * (1.1 - at * 2)
-        at += r.uniform(0.02, 0.07)
-    return low(out, 3000, 2)
+    t = t_(0.32)
+    woof = sweep_band(r.standard_normal(len(t)), t, [250, 650, 1000, 700], q=1.0)
+    e = np.clip(t / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.05, 0) / 0.08)
+    return low(woof * e + sine(t, 70, 55) * env(t, 0.03, 0.07) * 0.5, 2500, 2)
 
 
 def gutter():
     """the torch burning low: the flame gutters, a soft sputter that
-    dips and catches twice"""
+    dips and catches, with no clicks"""
     r = np.random.default_rng(48)
     t = t_(0.55)
-    flame = band(r.standard_normal(len(t)), 300, 1500)
+    flame = band(r.standard_normal(len(t)), 300, 1400)
     flick = 0.25 + 0.75 * np.abs(np.sin(2 * np.pi * 7 * t)) ** 3
-    e = np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.15, 0, 1)
-    out = flame * flick * e
-    for at in (0.12, 0.31):
-        st = int(at * HI); n = int(0.003 * HI)
-        out[st:st + n] += band(r.standard_normal(n + 200), 900, 2800)[:n] * 2.5
-    return low(out, 2400, 2)
+    flick = low(flick, 60, 2)
+    e = np.clip(t / 0.05, 0, 1) * np.clip((t[-1] - t) / 0.15, 0, 1)
+    return low(flame * flick * e, 2000, 2)
 
 
 def fizzle():
@@ -619,7 +609,7 @@ def wav(path, data, rate, up=None):
 GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
 ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
                             'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock',
-         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light']
+         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light', 'gutter']
 USE = PAGE - 256                          # each page ends in its volume tables
 NPAGES = 16
 
@@ -627,7 +617,7 @@ NPAGES = 16
 def make(name):
     if name == 'death':
         return coco(groanclatter(), 8000, 0.85)
-    late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite}
+    late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
     if name in late:
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
