@@ -118,6 +118,30 @@ def thud():
     return (body + dull) * 0.55          # quieter than a blow
 
 
+def thud_soft():
+    """a muffled bump: a slow-starting low knock, nothing sharp"""
+    t = t_(0.20)
+    body = sine(t, 62, 45) * env(t, 0.012, 0.05)
+    dull = low(noise(len(t)), 160, 4) * env(t, 0.01, 0.04) * 4
+    return body + dull
+
+
+def thud_shoulder():
+    """a shoulder against stone: a soft brush of cloth, then a dull bump"""
+    t = t_(0.22)
+    brush = band(noise(len(t)), 300, 1200) * env(t, 0.006, 0.03) * 0.25
+    st = int(0.02 * HI); tt = t[:len(t) - st]
+    out = brush.copy()
+    out[st:] += sine(tt, 70, 50) * env(tt, 0.008, 0.05) + low(noise(len(tt)), 200, 4) * env(tt, 0.008, 0.035) * 3
+    return out
+
+
+def thud_faint():
+    """the softest: barely more than felt"""
+    t = t_(0.18)
+    return sine(t, 55, 42) * env(t, 0.015, 0.045) + low(noise(len(t)), 120, 4) * env(t, 0.015, 0.03) * 3
+
+
 def tinkle():
     """picking something up: a few small, light bell notes"""
     t = t_(0.42)
@@ -493,6 +517,14 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
+def thuds(out):
+    """previews of softer wall thuds"""
+    os.makedirs(out, exist_ok=True)
+    for name, fn in (('soft', thud_soft), ('shoulder', thud_shoulder), ('faint', thud_faint)):
+        d = coco(fn(), 8000, 0.4)
+        wav(os.path.join(out, name + '.wav'), d, 8000)
+
+
 def deaths(out):
     """previews of death sounds (trials)"""
     os.makedirs(out, exist_ok=True)
@@ -514,6 +546,8 @@ def monsters(out):
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == 'monsters':
         monsters(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == 'thuds':
+        thuds(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'deaths':
         deaths(sys.argv[2])
     else:
