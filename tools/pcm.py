@@ -601,7 +601,7 @@ def make(name):
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.18, 'unlock': 0.65}[name])
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.10, 'unlock': 0.65}[name])
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
