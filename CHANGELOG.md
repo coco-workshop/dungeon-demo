@@ -3,12 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased] (branch `optimize`)
+## [0.16.0] - 2026-12-08
 
 ### Added
 - **Smooth steps on or off (T).** With them off, a step or turn draws only its new view, not the in-between frame: almost twice as fast.
 - **Help pages (? or H)**, as in The Long Dusk: your keys, then how to stay alive, over the view and the panel. SPACE turns the page; any other key goes back to the game.
-- **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py). The panel's help lines now include `? HELP` and `T STEPS`.
+- **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py).
 - **Map icons:** what is on the map is now a little picture per square ([tools/mapicons.py](tools/mapicons.py)): you as a yellow arrow, stairs, known traps, closed, locked and open doors, keys, torches, weapons and each kind of monster. They live in the view data page.
 - **A compass rose** in the bottom right corner of the status bar, over both its rows: N, E, S and W round a cross, with the arm and letter of the way you face in yellow, and small marks for the diagonals. With smooth steps on, a turn swings the compass through the diagonal too, in step with the in-between view. The weapon in your hand moved to the info panel, and the torch moved left to close the gap.
 - **Map caption:** under the map, how much of the level's open floor you have seen (SEEN nn%), and `L LEGEND`.
@@ -21,7 +21,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **LOADM starts the game.** The disk binary's last block puts a jump to the game at BASIC's print hook (`$0167`), so `LOADM"DUNGEON"` alone starts it; `EXEC` still works.
 
 ### Fixed
-- **Turning right showed the wrong in-between view** (on this branch only, since the smooth-steps toggle): the turn's direction was lost before the view was chosen.
+- **Turning right showed the wrong in-between view** (during development only, never released): the turn's direction was lost before the view was chosen.
 
 ### Changed
 - **No ROM pack.** With the help and the new font the game no longer fits a 16K pack; it comes on disk only. The ROM pack build (`cart.asm`, `lzss.py`) and its notes are gone, and the test tools start the game from `DUNGEON.BIN` as `LOADM` would ([tools/loadgame.py](tools/loadgame.py)).
