@@ -104,7 +104,7 @@ def clank():
 
 def whoosh():
     """a blade through air: noise whose pitch rises and falls, swelling"""
-    t = t_(0.30)
+    t = t_(0.18)
     x = sweep_band(noise(len(t)), t, [350, 900, 1900, 1400, 600], q=2.0)
     e = np.sin(np.pi * np.clip(t / t[-1], 0, 1) ** 0.8) ** 2
     return x * e
