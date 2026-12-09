@@ -75,7 +75,7 @@ O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 PRHOOK  equ     $0167
 LOWVAR  equ     $0000           sound player's variables ($0000-$001F)
 LOWRUN  equ     $0020           and its code and tables (to $03FF),
-*                               copied there at start from $5700
+*                               copied there at start from $5300
 *                               (BASIC's low RAM is free by then)
 SNDPER  equ     1193            timer counts between samples (3 kHz)
 STICK   equ     24              samples per sound tick (8 ms)
@@ -908,119 +908,6 @@ ls_lv   jsr     PrintAt
         lda     #1
         sta     idleon
         rts
-
-********************************************************************
-* TitleScreen: the start screen. DUNGEON in big block letters (with
-* a shadow), a lit doorway between two torches, and a key to begin.
-* How long you take to press it seeds the dice.
-********************************************************************
-TitleScreen
-        jsr     ToBuffer
-        clr     rx              a black view
-        clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        ldd     #$0102          the shadow, one byte right, 2 rows down
-        ldx     #$5500
-        bsr     ts_let
-        ldd     #0              then the letters, tan
-        ldx     #$EE00
-        bsr     ts_let
-        ldu     #tsdoor         the doorway and torches
-        jsr     DrawRects
-        jsr     PrintAt
-        fcb     15,98,4,0
-        fcc     "TANDY COLOR COMPUTER 3"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,113,10,0
-        fcc     "PRESS ANY KEY"
-        fcb     0
-        jsr     Present
-        ldx     #tdread         something dreadful, till a key
-        clrb
-        jsr     Music
-        jsr     AnyKey
-        jmp     SndOff
-* draw the letter list at offset A (bytes), B (rows) in colour X high
-ts_let  std     tsoff
-        tfr     x,d
-        sta     tscol
-        ldu     #shtitle
-ts_lp   lda     ,u
-        cmpa    #$FF
-        beq     ts_rts
-        adda    tsoff
-        sta     rx
-        lda     1,u
-        adda    tsoff+1
-        sta     ry
-        ldd     2,u
-        sta     rw
-        stb     rh
-        lda     tscol
-        sta     rc
-        pshs    u
-        jsr     FillRect
-        puls    u
-        leau    4,u
-        bra     ts_lp
-ts_rts  rts
-
-tsdoor  fcb     28,48,40,46,$44     a stone wall
-        fcb     28,48,40,1,$55      its top edge
-        fcb     40,56,16,38,$EE     the door
-        fcb     40,56,16,1,$00
-        fcb     52,74,1,4,$00       knob
-        fcb     47,56,1,38,$33      planks
-        fcb     30,70,2,10,$EE      torch handles
-        fcb     64,70,2,10,$EE
-        fcb     29,62,4,8,$DD       flames
-        fcb     63,62,4,8,$DD
-        fcb     30,64,2,5,$BB
-        fcb     64,64,2,5,$BB
-        fcb     $FF
-shtitle
-        fcb     7,10,8,4
-        fcb     7,14,2,20
-        fcb     15,14,2,20
-        fcb     7,34,8,4
-        fcb     19,10,2,24
-        fcb     27,10,2,24
-        fcb     21,34,6,4
-        fcb     31,10,2,4
-        fcb     39,10,2,12
-        fcb     31,14,4,4
-        fcb     31,18,2,20
-        fcb     35,18,2,4
-        fcb     37,22,4,4
-        fcb     39,26,2,12
-        fcb     45,10,8,4
-        fcb     43,14,2,20
-        fcb     47,22,6,4
-        fcb     51,26,2,8
-        fcb     45,34,8,4
-        fcb     55,10,10,4
-        fcb     55,14,2,8
-        fcb     55,22,8,4
-        fcb     55,26,2,8
-        fcb     55,34,10,4
-        fcb     69,10,6,4
-        fcb     67,14,2,20
-        fcb     75,14,2,20
-        fcb     69,34,6,4
-        fcb     79,10,2,4
-        fcb     87,10,2,12
-        fcb     79,14,4,4
-        fcb     79,18,2,20
-        fcb     83,18,2,4
-        fcb     85,22,4,4
-        fcb     87,26,2,12
-        fcb     $FF
 
 ********************************************************************
 * EndScreen: A = 0 you died, 1 you got out (won). The view shows
@@ -6407,14 +6294,15 @@ qmode   rmb     1
 varend
 ramend
 ********************************************************************
-* The sound player. Loads at $5700 (where the level's arrays go
-* later), runs from low RAM (LOWRUN), copied there at start. The GIME timer's FIRQ, 3,000 times a second while a sound
+* The sound player. Loads at $5300 (where the level's arrays go
+* later), runs from low RAM (LOWRUN), copied there at start. The GIME
+* timer's FIRQ, 3,000 times a second while a sound
 * plays, makes one sample: a square wave or noise at the part's pitch
 * and volume, out to the 6-bit DAC. Every STICK samples the pitch and
 * volume move on, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
 ********************************************************************
-        org     $5700
+        org     $5300
 lowimg
         phase   LOWRUN
 Firq    std     fsv
@@ -6795,6 +6683,121 @@ tdread
         fcb     60,255,255
         fcb     $FF
 * --- tunes end ---
+********************************************************************
+* TitleScreen: the start screen. DUNGEON in big block letters (with
+* a shadow), a lit doorway between two torches, and a key to begin.
+* How long you take to press it seeds the dice. It lives in the
+* one-shot area (see the sound player): it is shown only before the
+* first level is built over it.
+********************************************************************
+TitleScreen
+        jsr     ToBuffer
+        clr     rx              a black view
+        clr     ry
+        lda     #VIEWW
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        ldd     #$0102          the shadow, one byte right, 2 rows down
+        ldx     #$5500
+        bsr     ts_let
+        ldd     #0              then the letters, tan
+        ldx     #$EE00
+        bsr     ts_let
+        ldu     #tsdoor         the doorway and torches
+        jsr     DrawRects
+        jsr     PrintAt
+        fcb     15,98,4,0
+        fcc     "TANDY COLOR COMPUTER 3"
+        fcb     0
+        jsr     PrintAt
+        fcb     28,113,10,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jsr     Present
+        ldx     #tdread         something dreadful, till a key
+        clrb
+        jsr     Music
+        jsr     AnyKey
+        jmp     SndOff
+* draw the letter list at offset A (bytes), B (rows) in colour X high
+ts_let  std     tsoff
+        tfr     x,d
+        sta     tscol
+        ldu     #shtitle
+ts_lp   lda     ,u
+        cmpa    #$FF
+        beq     ts_rts
+        adda    tsoff
+        sta     rx
+        lda     1,u
+        adda    tsoff+1
+        sta     ry
+        ldd     2,u
+        sta     rw
+        stb     rh
+        lda     tscol
+        sta     rc
+        pshs    u
+        jsr     FillRect
+        puls    u
+        leau    4,u
+        bra     ts_lp
+ts_rts  rts
+
+tsdoor  fcb     28,48,40,46,$44     a stone wall
+        fcb     28,48,40,1,$55      its top edge
+        fcb     40,56,16,38,$EE     the door
+        fcb     40,56,16,1,$00
+        fcb     52,74,1,4,$00       knob
+        fcb     47,56,1,38,$33      planks
+        fcb     30,70,2,10,$EE      torch handles
+        fcb     64,70,2,10,$EE
+        fcb     29,62,4,8,$DD       flames
+        fcb     63,62,4,8,$DD
+        fcb     30,64,2,5,$BB
+        fcb     64,64,2,5,$BB
+        fcb     $FF
+shtitle
+        fcb     7,10,8,4
+        fcb     7,14,2,20
+        fcb     15,14,2,20
+        fcb     7,34,8,4
+        fcb     19,10,2,24
+        fcb     27,10,2,24
+        fcb     21,34,6,4
+        fcb     31,10,2,4
+        fcb     39,10,2,12
+        fcb     31,14,4,4
+        fcb     31,18,2,20
+        fcb     35,18,2,4
+        fcb     37,22,4,4
+        fcb     39,26,2,12
+        fcb     45,10,8,4
+        fcb     43,14,2,20
+        fcb     47,22,6,4
+        fcb     51,26,2,8
+        fcb     45,34,8,4
+        fcb     55,10,10,4
+        fcb     55,14,2,8
+        fcb     55,22,8,4
+        fcb     55,26,2,8
+        fcb     55,34,10,4
+        fcb     69,10,6,4
+        fcb     67,14,2,20
+        fcb     75,14,2,20
+        fcb     69,34,6,4
+        fcb     79,10,2,4
+        fcb     87,10,2,12
+        fcb     79,14,4,4
+        fcb     79,18,2,20
+        fcb     83,18,2,4
+        fcb     85,22,4,4
+        fcb     87,26,2,12
+        fcb     $FF
+
 tuneend
 
 * The font (ASCII $20-$5F) loads as a second block at $5C00, where
