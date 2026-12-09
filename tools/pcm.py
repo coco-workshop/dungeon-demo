@@ -264,44 +264,44 @@ def trap_spikes():
 
 
 def rattle():
-    """a locked door: the handle shaken, the latch rattling in its keep"""
+    """a locked door: the handle shaken, three quick jiggles of loose
+    metal, nothing more"""
     r = np.random.default_rng(44)
-    t = t_(0.50); out = np.zeros_like(t)
-    for at in (0.0, 0.09, 0.17, 0.27):
-        for k in range(3):
-            st = int((at + k * 0.012 + r.uniform(0, 0.004)) * HI); tt = t[:len(t) - st]
-            f = r.uniform(900, 2400)
-            out[st:] += band(r.standard_normal(len(tt)), f * 0.6, min(3900, f * 1.5)) * env(tt, 0.0004, 0.006) * r.uniform(0.5, 1)
-            out[st:] += sine(tt, r.uniform(1800, 3200)) * env(tt, 0.0005, 0.012) * 0.2
-        st = int(at * HI); tt = t[:len(t) - st]
-        out[st:] += sine(tt, 140, 110) * env(tt, 0.002, 0.02) * 0.5
+    t = t_(0.42); out = np.zeros_like(t)
+    for at in (0.0, 0.11, 0.22):
+        for k in range(4):
+            st = int((at + k * 0.014 + r.uniform(0, 0.005)) * HI); tt = t[:len(t) - st]
+            f = r.uniform(1400, 3000)
+            out[st:] += band(r.standard_normal(len(tt)), f * 0.7, min(3900, f * 1.3)) * env(tt, 0.0005, 0.005) * r.uniform(0.4, 1)
+            out[st:] += sine(tt, r.uniform(2200, 3600)) * env(tt, 0.0005, 0.01) * 0.15
     return out
 
 
 def knock():
-    """a hollow wall: two knocks with a little boom behind the stone"""
-    t = t_(0.45); out = np.zeros_like(t)
-    for at, amt in ((0.0, 1.0), (0.16, 0.85)):
+    """a hollow wall: two soft knocks like the bump, with a low boom of
+    empty space behind the stone"""
+    t = t_(0.50); out = np.zeros_like(t)
+    for at, amt in ((0.0, 1.0), (0.18, 0.85)):
         st = int(at * HI); tt = t[:len(t) - st]
-        hit = band(noise(len(tt)), 500, 2000) * env(tt, 0.0005, 0.006) * 1.5
-        hollow = (sine(tt, 210) * 0.8 + sine(tt, 330) * 0.4) * env(tt, 0.001, 0.05)
-        out[st:] += (hit + hollow) * amt
+        knk = low(noise(len(tt)), 400, 4) * env(tt, 0.006, 0.02) * 2.5 + sine(tt, 85, 60) * env(tt, 0.006, 0.035)
+        hollow = (sine(tt, 190) * 0.6 + sine(tt, 290) * 0.3) * env(tt, 0.008, 0.07)
+        out[st:] += (knk + hollow) * amt
     return out
 
 
 def fizzle():
-    """the torch dies: a last crackle, a hiss, and it's gone"""
+    """the torch dies, as if plunged in water: a steamy sizzle that
+    sinks away, with a few bubbles"""
     r = np.random.default_rng(45)
-    t = t_(0.70)
-    hiss = band(r.standard_normal(len(t)), 1500, 3900) * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.22) * 0.7
-    out = hiss.copy()
-    at = 0.0
-    while at < 0.35:
-        st = int(at * HI); n = int(0.002 * HI)
-        out[st:st + n] += r.standard_normal(n) * r.uniform(0.5, 1.3) * (1 - at * 2.5)
-        at += r.uniform(0.01, 0.05)
-    tt = t_(0.25); st = int(0.4 * HI)
-    out[st:st + len(tt)] += low(r.standard_normal(len(tt)), 300, 2) * env(tt, 0.03, 0.08) * 0.4
+    t = t_(0.75)
+    crackle = (r.random(len(t)) < 0.06) * r.uniform(0.5, 1.5, len(t))
+    am = low(crackle, 400, 1) * 12 + 0.35
+    hiss = sweep_band(r.standard_normal(len(t)), t, [3200, 2600, 1800, 1200], q=1.2) * am
+    e = np.clip(t / 0.015, 0, 1) * np.exp(-t / 0.25)
+    out = hiss * e
+    for at, f in ((0.18, 380), (0.31, 520), (0.42, 300)):
+        st = int(at * HI); tt = t[:int(0.05 * HI)]
+        out[st:st + len(tt)] += sine(tt, glide(tt, f, f * 2.2)) * env(tt, 0.003, 0.015) * 0.35
     return out
 
 
@@ -591,14 +591,19 @@ def wav(path, data, rate, up=None):
 # death, then each monster's noise in the order of the monster types
 GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
 ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
-                            'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock']
+                            'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock',
+         'hurt', 'trap', 'rattle', 'knock', 'fizzle']
 USE = PAGE - 256                          # each page ends in its volume tables
-NPAGES = 12
+NPAGES = 16
 
 
 def make(name):
     if name == 'death':
         return coco(groanclatter(), 8000, 0.85)
+    late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle}
+    if name in late:
+        key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
+        return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
         return coco({'creak': creak, 'unlock': unlock}[name](), 8000, 0.75)
     if name in SOUNDS:
@@ -637,11 +642,14 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
+RESTPEAK = {'trap_spikes': 0.55, 'knock': 0.45}
+
+
 def rest(out):
     """previews of the remaining sounds (trials)"""
     os.makedirs(out, exist_ok=True)
     for name, fn in REST.items():
-        d = coco(fn(), 8000, 0.8)
+        d = coco(fn(), 8000, RESTPEAK.get(name, 0.8))
         wav(os.path.join(out, name + '.wav'), d, 8000)
         print('%-12s %5d samples' % (name, len(d)))
 

@@ -23,6 +23,7 @@ SQ, NZ = 0, 1
 SFX = {
     'creak':  [(48, 300, 230, 84, 76, SQ), (40, 230, 280, 76, 68, SQ), (96, 280, 150, 68, 0, SQ)],
     'unlock': 'creak',                   # the same parts (a sample of its own)
+    'trap':   'hurt',
     'rattle': [(24, 2400, 2400, 108, 40, NZ), (24, 1, 1, 0, 0, SQ), (24, 2400, 2400, 108, 40, NZ),
                (24, 1, 1, 0, 0, SQ), (40, 2000, 2000, 96, 0, NZ)],
     'thud':   [(96, 90, 45, 120, 0, SQ)],
@@ -39,13 +40,14 @@ SFX = {
 # sounds that have a sample in place of their synthesized one, when
 # SOUNDS.BIN is loaded (tools/pcm.py; its numbers, from 1: chop, clang,
 # clank, whoosh, thud, tinkle, step1, step2, reveal, death, the
-# monsters' noises (11-21), creak, unlock). A hit is a chop, clank or
+# monsters' noises (11-21), creak, unlock, hurt, trap, rattle, knock,
+# fizzle). A hit is a chop, clank or
 # clang by the monster, and a step is either footstep in turn (PcmTry).
-PCM = {'creak': 22, 'unlock': 23, 'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6, 'step': 7, 'found': 9, 'dies': 10}
+PCM = {'creak': 22, 'unlock': 23, 'hurt': 24, 'trap': 25, 'rattle': 26, 'knock': 27, 'fizzle': 28, 'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6, 'step': 7, 'found': 9, 'dies': 10}
 # the message that plays each (see LogPut)
 MSG = [('m_open', 'creak'), ('m_unlock', 'unlock'), ('m_locked', 'rattle'), ('m_bump', 'thud'),
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
-       ('m_hits', 'hurt'), ('m_trap', 'hurt'), ('m_dies', 'dies'), ('m_key', 'pickup'),
+       ('m_hits', 'hurt'), ('m_trap', 'trap'), ('m_dies', 'dies'), ('m_key', 'pickup'),
        ('m_take', 'pickup'), ('m_torch', 'pickup'), ('m_secret', 'found'), ('m_found', 'found'),
        ('m_spot', 'found'), ('m_out', 'fizzle'),
        ('m_fwd', 'step'), ('m_back', 'step'), ('m_avoid', 'step')]
