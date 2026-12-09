@@ -6954,19 +6954,16 @@ hlp2
         fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
         fcb     0
         fcb     4,56,10
-        fcc     "A WALL THAT SOUNDS HOLLOW HIDES A SECRET DOOR:"
+        fcc     "A WALL THAT SOUNDS HOLLOW MAY HIDE A SECRET"
         fcb     0
         fcb     4,66,10
-        fcc     "SEARCH NEXT TO IT. EVERY LEVEL HAS A HIDDEN"
+        fcc     "DOOR: SEARCH NEXT TO IT, PERHAPS MORE THAN ONCE."
         fcb     0
-        fcb     4,76,10
-        fcc     "ROOM, WITH A TORCH AND OFTEN A BETTER WEAPON."
+        fcb     4,82,10
+        fcc     "YOU HEAL SLOWLY AS YOU WALK. ON EACH LEVEL,"
         fcb     0
         fcb     4,92,10
-        fcc     "YOU HEAL 1 HP EVERY 8 STEPS. FIND THE STAIRS"
-        fcb     0
-        fcb     4,102,10
-        fcc     "DOWN: THOSE ON LEVEL 10 LEAD OUT."
+        fcc     "FIND THE STAIRS DOWN."
         fcb     0
         fcb     4,118,11
         fcc     "ANY KEY: BACK TO THE GAME"

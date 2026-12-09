@@ -10,6 +10,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **Help pages (? or H)**, as in The Long Dusk: your keys, then how to stay alive, over the view and the panel. SPACE turns the page; any other key goes back to the game.
 - **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py). The panel's help lines now include `? HELP` and `T STEPS`.
 - **6309 code paths:** on a 6309 the message log is scrolled with `TFM`.
+- **Docs split as in The Long Dusk:** the [user guide](docs/USER_GUIDE.md) and the [README](README.md) have no spoilers and nothing technical; the [technical brief](docs/TRICKS.md) (was `TECHNICAL.md`) has no spoilers; [docs/TECHNICAL.md](docs/TECHNICAL.md) is now building, changing and all the numbers, with spoilers. The in-game help no longer gives away the hidden room or the way out.
 - **6309 native mode.** At start-up the game checks for a 6309 (`CLRD` clears B only on a 6309) and, if it finds one, switches it to native mode (`LDMD #1`), where the same code runs in fewer cycles. The log says "6309 FOUND: NATIVE MODE." A 6809 runs exactly as before.
 - **LOADM starts the game.** The disk binary's last block puts a jump to the game at BASIC's print hook (`$0167`), so `LOADM"DUNGEON"` alone starts it; `EXEC` still works.
 
