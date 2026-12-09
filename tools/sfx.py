@@ -36,7 +36,7 @@ SFX = {
 }
 # the message that plays each (see LogPut)
 MSG = [('m_open', 'creak'), ('m_unlock', 'creak'), ('m_locked', 'rattle'), ('m_bump', 'thud'),
-       ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_miss', 'swish'),
+       ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
        ('m_hits', 'hurt'), ('m_trap', 'hurt'), ('m_dies', 'dies'), ('m_key', 'pickup'),
        ('m_take', 'pickup'), ('m_torch', 'pickup'), ('m_secret', 'found'), ('m_found', 'found'),
        ('m_spot', 'found'), ('m_out', 'fizzle')]

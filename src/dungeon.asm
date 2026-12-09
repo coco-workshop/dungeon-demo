@@ -768,7 +768,26 @@ k_fslot ldx     #foeo
         lda     b,x
         anda    #$0F
         sta     mtype
-        ldx     #wdmg           damage by weapon
+        jsr     Rand            to hit: a chance in 8 by the monster
+        andb    #7              (mhit), plus the weapon's (whit)
+        pshs    b
+        ldx     #mhit
+        ldb     mtype
+        lda     b,x
+        ldx     #whit
+        ldb     wpn
+        adda    b,x
+        cmpa    ,s+
+        bhi     k_fhit
+        lda     #11             "YOU MISS THE <MONSTER>."
+        jsr     LogStart
+        ldx     #m_ymiss
+        jsr     LogPut
+        jsr     PutMName
+        ldx     #m_dot
+        jsr     LogPut
+        jmp     k_fin
+k_fhit  ldx     #wdmg           damage by weapon
         ldb     wpn
         lslb
         abx
@@ -875,6 +894,10 @@ LevelScreen
         fcb     16,10,10,0
         fcc     "YOU ENTER THE DUNGEON"
         fcb     0
+        jsr     PrintAt
+        fcb     6,98,11,0
+        fcc     "THE WAY OUT: TEN LEVELS DOWN"
+        fcb     0
         bra     ls_lv
 ls_dn   jsr     PrintAt
         fcb     15,10,10,0
@@ -914,7 +937,7 @@ ls_lv   jsr     PrintAt
         fcc     "/30"
         fcb     0
         jsr     PrintAt
-        fcb     28,110,15,0
+        fcb     28,114,15,0
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
@@ -2976,7 +2999,9 @@ ff_lp   ldx     colhp           each column: its slivers
 * the light that has a clear line of sight: every square on one of
 * its lines is open (floor or an open doorway). Walls block the view.
 ********************************************************************
-VisMark lda     posx            you see your own square
+VisMark lda     #DATAPG         (vistab is in the view data page)
+        sta     $FFA7
+        lda     posx            you see your own square
         ldb     posy
         jsr     Seen
         ldb     #7              and the walls and doors all round you
@@ -3070,7 +3095,7 @@ vm_s1   lda     ,u+
         bne     vm_s1
         stu     vmp
         lbra    vm_lp
-vm_x    rts
+vm_x    jmp     MapBack         (the screen back at $E000)
 
 ********************************************************************
 * DoFace: face record fptr of cell bwx,bwy
@@ -5681,51 +5706,6 @@ bgh3
         fcb     0,48,96,32,$00
         fcb     0,80,96,48,$55
         fcb     $FF
-* vistab: u, v, number of lines, then each line: its length and
-* the (u,v) squares it crosses; $80 ends
-vistab
-        fcb     0,255,1,0
-        fcb     0,1,1,0
-        fcb     1,255,2
-        fcb     1,0,255
-        fcb     1,1,0
-        fcb     1,0,1
-        fcb     0
-        fcb     1,1,2
-        fcb     1,0,1
-        fcb     1,1,0
-        fcb     2,254,1
-        fcb     3,0,255,1,255,2,255
-        fcb     2,255,3
-        fcb     2,0,255,1,255
-        fcb     2,1,0,1,255
-        fcb     2,1,0,2,0
-        fcb     2,0,1
-        fcb     1,1,0
-        fcb     2,1,2
-        fcb     1,1,1
-        fcb     2,1,0,2,0
-        fcb     2,2,1
-        fcb     3,0,1,1,1,2,1
-        fcb     3,254,2
-        fcb     4,0,255,1,255,2,255,2,254
-        fcb     4,0,255,1,255,2,255,3,255
-        fcb     3,255,4
-        fcb     3,1,0,2,0,2,255
-        fcb     3,1,0,2,0,3,0
-        fcb     3,1,0,1,255,2,255
-        fcb     3,0,255,1,255,2,255
-        fcb     3,0,1
-        fcb     2,1,0,2,0
-        fcb     3,1,4
-        fcb     3,0,1,1,1,2,1
-        fcb     3,1,0,1,1,2,1
-        fcb     3,1,0,2,0,3,0
-        fcb     3,1,0,2,0,2,1
-        fcb     3,2,2
-        fcb     4,0,1,1,1,2,1,3,1
-        fcb     4,0,1,1,1,2,1,2,2
-        fcb     $80
 wltab   fdb     wl0,wl1,wl2,wl3
 bgstab  fdb     bgs0,bgs1,bgs2,bgs3
 bghtab  fdb     bgh0,bgh1,bgh2,bgh3
@@ -5767,6 +5747,7 @@ mn_trl  fcc     "TROLL"
         fcb     0
 mhpini  fcb     4,5,6,7,9,11,16,5,8,12,18   hit points
 mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
+mhit    fcb     6,5,7,6,6,6,7,4,4,3,5       your chance in 8 to hit it
 mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, bright
 *                                   green, green, bone white, red, sage;
 *                                   black, magenta, pale blue, deep blue)
@@ -5983,13 +5964,15 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
-m_hello1 fcc    "WELCOME TO THE DUNGEON."
+m_hello1 fcc    "WELCOME. THE WAY OUT IS TEN LEVELS DOWN."
         fcb     0
 m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
         fcb     0
 m_avoid fcc     "YOU STEP AROUND THE TRAP."
         fcb     0
 m_youhit fcc    "YOU HIT THE "
+        fcb     0
+m_ymiss fcc     "YOU MISS THE "
         fcb     0
 m_the   fcc     "THE "
         fcb     0
@@ -6074,6 +6057,7 @@ wn_swd  fcc     "SWORD"
 wn_axe  fcc     "AXE"
         fcb     0
 wdmg    fcb     5,2,6,3,7,4         damage: range, least
+whit    fcb     0,1,1               to hit: what each weapon adds
 wshape  fdb     shdagger,shsword,shaxe
 m_open  fcc     "YOU OPEN THE DOOR."
         fcb     0
@@ -6715,6 +6699,8 @@ msgsfx
         fdb     m_youhit
         fcb     5
         fdb     m_swing
+        fcb     6
+        fdb     m_ymiss
         fcb     6
         fdb     m_miss
         fcb     6
@@ -7779,6 +7765,51 @@ GSTANDSZ equ     665
 GHALFSZ equ     701
 GDIAGSZ equ     909
 HTSZ    equ     1714               the faces' column heights (HtGen)
+* vistab: u, v, number of lines, then each line: its length and
+* the (u,v) squares it crosses; $80 ends
+vistab
+        fcb     0,255,1,0
+        fcb     0,1,1,0
+        fcb     1,255,2
+        fcb     1,0,255
+        fcb     1,1,0
+        fcb     1,0,1
+        fcb     0
+        fcb     1,1,2
+        fcb     1,0,1
+        fcb     1,1,0
+        fcb     2,254,1
+        fcb     3,0,255,1,255,2,255
+        fcb     2,255,3
+        fcb     2,0,255,1,255
+        fcb     2,1,0,1,255
+        fcb     2,1,0,2,0
+        fcb     2,0,1
+        fcb     1,1,0
+        fcb     2,1,2
+        fcb     1,1,1
+        fcb     2,1,0,2,0
+        fcb     2,2,1
+        fcb     3,0,1,1,1,2,1
+        fcb     3,254,2
+        fcb     4,0,255,1,255,2,255,2,254
+        fcb     4,0,255,1,255,2,255,3,255
+        fcb     3,255,4
+        fcb     3,1,0,2,0,2,255
+        fcb     3,1,0,2,0,3,0
+        fcb     3,1,0,1,255,2,255
+        fcb     3,0,255,1,255,2,255
+        fcb     3,0,1
+        fcb     2,1,0,2,0
+        fcb     3,1,4
+        fcb     3,0,1,1,1,2,1
+        fcb     3,1,0,1,1,2,1
+        fcb     3,1,0,2,0,3,0
+        fcb     3,1,0,2,0,2,1
+        fcb     3,2,2
+        fcb     4,0,1,1,1,2,1,3,1
+        fcb     4,0,1,1,1,2,1,2,2
+        fcb     $80
 * --- view3d data end ---
 * (the help pages are here too: they are printed into the view and
 * the panel, rows 0-127, so this page can be at $E000 meanwhile)
@@ -7881,7 +7912,7 @@ hlp2
         fcc     "YOU HEAL SLOWLY AS YOU WALK. ON EACH LEVEL,"
         fcb     0
         fcb     4,98,10
-        fcc     "FIND THE STAIRS DOWN."
+        fcc     "FIND THE STAIRS DOWN. THE WAY OUT IS ON LEVEL 10."
         fcb     0
         fcb     4,118,11
         fcc     "ANY KEY: BACK TO THE GAME"
