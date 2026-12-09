@@ -200,20 +200,20 @@ def creak(d=0.70):
     its pitch wandering, and a low groan of the timber"""
     r = np.random.default_rng(17)
     t = t_(d)
-    rate = glide(t, 80, 140, 110, 170, 125, 90) * (1 + 0.08 * low(r.standard_normal(len(t)), 20, 2) * 6)
+    rate = glide(t, 85, 125, 140, 120, 95) * (1 + 0.06 * low(r.standard_normal(len(t)), 20, 2) * 6)
     ph = np.cumsum(rate) / HI
     imp = np.diff(np.floor(ph), prepend=0) * (0.6 + 0.4 * r.random(len(t)))
     squeal = low(voice(imp * 40, [(500, 1), (900, 0.6), (1500, 0.2)]), 1800, 2)
     groan = band(r.standard_normal(len(t)), 100, 350) * 0.3
-    e = np.clip(t / 0.08, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
+    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 1.5      # one swell
     return (squeal + groan) * e
 
 
 def unlock():
-    """a key in the lock: it slides in, turns, the bolt clacks back, and
-    the door creaks open"""
+    """a key in the lock: it slides in, turns, and the bolt clacks back
+    (the door stays shut: walking into it again opens it)"""
     r = np.random.default_rng(19)
-    t = t_(0.95); out = np.zeros_like(t)
+    t = t_(0.40); out = np.zeros_like(t)
     def at(sec, x):
         st = int(sec * HI); out[st:st + len(x)] += x[:len(out) - st]
     tt = t_(0.08)
@@ -224,7 +224,6 @@ def unlock():
     tt = t_(0.10)
     at(0.24, band(r.standard_normal(len(tt)), 400, 1600) * env(tt, 0.0005, 0.008) * 2
        + sine(tt, 180, 120) * env(tt, 0.001, 0.02) * 0.8)
-    at(0.36, creak(0.58) * 0.8)
     return out
 
 
@@ -601,7 +600,7 @@ def make(name):
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, 0.65)
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.5, 'unlock': 0.65}[name])
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
@@ -638,7 +637,7 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
-RESTPEAK = {'trap_spikes': 0.55, 'knock': 0.45, 'fizzle': 0.55}
+RESTPEAK = {'trap_spikes': 0.55, 'knock': 0.45, 'fizzle': 0.35, 'rattle': 0.5}
 
 
 def rest(out):

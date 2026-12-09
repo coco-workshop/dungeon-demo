@@ -506,8 +506,8 @@ k_lock  ldx     #m_locked
         tst     keys
         lbeq    k_log           no key: it stays shut
         dec     keys
-        lda     #O_OPEN
-        sta     oval
+        lda     #O_DOOR         unlocked, but still shut: walk into
+        sta     oval            it again to open it
         lda     tx
         ldb     ty
         jsr     SetObj
