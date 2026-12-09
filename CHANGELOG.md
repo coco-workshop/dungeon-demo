@@ -17,6 +17,8 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - The heart, the torch and the Ahead line's icon lost all but their gold parts when the status bar was redrawn just after a dark view (the view's "in the dark" flag was still set).
 
 ### Changed
+- **You see as far as your torch shows, and one square more:** past the lit squares, one square of dotted outline (and glowing eyes), then nothing. The Ahead line reports only what you can see, and says DARKNESS beyond.
+- **Traps are harder to find:** spotting one as you walk needs the torchlight and is 1 in 4 next to you, 1 in 6 two squares away (was 1 in 2, 3 or 4, up to 3 squares, even in the dark); a search finds a trap 1 time in 2 (was 3 in 4).
 - **Samples cost less CPU:** a FIRQ of their own (FirqP, below the stack) with the sample's address and volume-table entry patched into its instructions and a $80 end marker, about 80 cycles a sample instead of 115; and the sounds with nothing much above 2-2.5 kHz (thud, whoosh, knock, the guttering torch, the creak, the torch lighting and going out, the slime, wraith, orc and troll) play at 5,000-6,000 samples a second instead of 8,000. A sample now takes about a third of a 6809's time while it plays, a quarter for the slower ones. The synthesizer's FIRQ lost its sample test too.
 - The assembler takes `<` for direct-page addressing; the test emulator runs direct-page instructions.
 - **Unlocking and opening are two steps:** walking into a locked door with a key unlocks it (the padlock goes) but leaves it shut; walk into it again to open it.

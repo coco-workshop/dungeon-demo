@@ -46,7 +46,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
-6. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
+6. **Ahead:** what is straight in front of you and how far, as far as you can see. A monster is shown with its hit points.
 7. **Compass:** N, E, S and W round a cross, with small marks between them; the way you face is the yellow arm and letter. As you turn, it swings through the diagonal with the view.
 
 ## Keys
@@ -91,7 +91,8 @@ Your torch lights the way, and it burns whether you move or not.
 - A fresh torch lights your square and the two ahead. The gauge in the status bar shows how much is left: a fresh torch lasts a few minutes.
 - "YOUR TORCH BURNS LOWER.": it lights one square less.
 - "YOUR TORCH IS FLICKERING.": only your own square is lit, and the walls start to flicker.
-- "YOUR TORCH BURNS OUT. IT IS DARK!": nothing is lit. Dotted outlines still show where the walls are, and monsters' eyes still glow.
+- "YOUR TORCH BURNS OUT. IT IS DARK!": nothing is lit.
+- Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **DARKNESS**.
 
 ![The torch burning down](images/light_preview.png)
 
@@ -132,7 +133,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
 - **Traps:** hidden dart traps are scattered about.
-  - **Spotting:** as you walk you may spot one ahead: "YOU SPOT A TRAP AHEAD!". The nearer it is, the better your chance.
+  - **Spotting:** as you walk you may spot one ahead, in the torchlight: "YOU SPOT A TRAP AHEAD!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
   - **Known traps:** you step around them safely.
   - **Unknown traps:** stepping on one hurts.

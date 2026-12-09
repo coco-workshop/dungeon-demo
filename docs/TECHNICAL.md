@@ -73,7 +73,7 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
 
 - **How monsters behave:** a monster in your square hits half the time. Asleep, it wanders within 3 squares of home. It wakes within 4 walking steps of you, or when it's in your torchlight, and gives up beyond 8.
 - **The torch:** 100 units, one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 3 squares down to 51, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
-- **Traps:** a dart costs 2-5 hit points. As you walk you may spot one up to 3 squares ahead, with a chance of 1 in 2, 1 in 3 or 1 in 4 by distance. Searching finds traps and secret doors next to you 3 times in 4.
+- **Traps:** a dart costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4.
 - **A level:**
   - a 24×24 maze of 11×11 cells, with 30 extra openings and 3 to 5 rooms of 2×3 to 3×5 squares;
   - 6 + the level number of monsters and of traps, up to 14 each;
