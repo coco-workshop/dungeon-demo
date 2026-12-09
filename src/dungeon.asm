@@ -7104,7 +7104,10 @@ pl_s1   tfr     y,x
 pl_end  leas    2,s
 pl_dn   lda     #$39
         sta     $FFA1
-pl_x    rts
+pl_x    clr     $FF40           the disk controller quiet: motor off,
+        lda     #$3B            no NMI from it; and should one come,
+        sta     $FEFD           it returns at once (RTI), as Disk
+        rts                     BASIC's handler won't be there
 pl_ne   puls    x
 pl_nx   leax    32,x
         cmpx    #$0800
@@ -7113,7 +7116,7 @@ pl_nx   leax    32,x
         incb
         cmpb    #12
         lblo    pl_dir
-        rts
+        bra     pl_x
 * read sector B of track 17 (pl_rd) or of DCTRK (pl_rd1) to X; Z set if
 * all went well
 pl_rd   lda     #17
