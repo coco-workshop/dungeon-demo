@@ -614,18 +614,26 @@ USE = PAGE - 256                          # each page ends in its volume tables
 NPAGES = 16
 
 
+# sounds with nothing much above 2-2.5 kHz play slower: less CPU,
+# less memory, the same sound
+SLOW = {'thud': 5000, 'whoosh': 5000, 'knock': 5000, 'gutter': 5000, 'creak': 6000,
+        'light': 6000, 'fizzle': 6000, 'slime': 5000, 'wraith': 5000, 'orc': 6000, 'troll': 6000}
+RATES.update(SLOW)
+
+
 def make(name):
+    rate = RATES.get(name, 8000)
     if name == 'death':
-        return coco(groanclatter(), 8000, 0.85)
+        return coco(groanclatter(), rate, 0.85)
     late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
     if name in late:
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
-        return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
+        return coco(late[name](), rate, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.10, 'unlock': 0.65}[name])
+        return coco({'creak': creak, 'unlock': unlock}[name](), rate, {'creak': 0.10, 'unlock': 0.65}[name])
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
-    return coco(MONSTERS[name](), 8000, 0.85)
+    return coco(MONSTERS[name](), rate, 0.85)
 
 
 def main():
@@ -639,11 +647,11 @@ def main():
     where = {}
     for name in sorted(ORDER, key=lambda n: -len(data[n])):
         d = data[name]
-        assert len(d) <= USE, name
-        k = next((k for k, p in enumerate(pages) if len(p) + len(d) <= USE), None)
+        assert len(d) + 1 <= USE, name
+        k = next((k for k, p in enumerate(pages) if len(p) + len(d) + 1 <= USE), None)
         if k is None:
             pages.append(bytearray()); k = len(pages) - 1
-        where[name] = (k, 0x2000 + len(pages[k])); pages[k] += d
+        where[name] = (k, 0x2000 + len(pages[k])); pages[k] += d + b'\x80'   # $80 ends it
     table = b'SND1'
     for name in ORDER:
         d = data[name]; k, start = where[name]; rate = RATES.get(name, 8000)

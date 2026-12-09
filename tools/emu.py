@@ -69,8 +69,8 @@ class CPU:
         if t==8: o=s.f8(); return (R+(o-256 if o>127 else o))&0xFFFF
         if t==9: o=s.f16(); return (R+o)&0xFFFF
         raise Exception('idx %02x'%pb)
-    def ea(s,mode):
-        return s.ea_idx() if mode==2 else s.f16()
+    def ea(s,mode):     # 1 direct (DP is 0 here), 2 indexed, 3 extended
+        return s.ea_idx() if mode==2 else (s.f8() if mode==1 else s.f16())
     def sub8(s,a,b):
         r=a-b; s.C=int(r<0); s.V=int(((a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
     def add8(s,a,b):
@@ -242,8 +242,8 @@ class CPU:
             elif lo==0xF: r=0; s.nz8(0); s.C=0
             else: raise Exception('op %02x'%op)
             setattr(s,reg,r); return
-        if hi in(6,7):
-            e=s.ea(2 if hi==6 else 3)
+        if hi in(0,6,7):
+            e=s.ea({0:1,6:2,7:3}[hi])
             if lo==0xE: s.pc=e; return
             v=s.rd(e)
             if lo==0xF: s.wr(e,0); s.nz8(0); s.C=0

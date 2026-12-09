@@ -104,8 +104,8 @@ floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (N)
-fpcm    equ     LOWVAR+29       playing a sample (fph: the next byte,
-*                               fstep: the end, in page fpg at $2000)
+fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
+fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
 pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
 fpg     equ     LOWVAR+31       the page of the sample playing
 PCMPG   equ     $00             the samples' first page (and up: on a
@@ -6499,32 +6499,7 @@ lowimg
         phase   LOWRUN
 Firq    std     fsv
         lda     $FF93           acknowledge the timer
-        tst     fpcm
-        beq     fq_syn
-* a sample: its page is put at $2000 a moment (the program there
-* is never what was interrupted: this runs from low RAM)
-        lda     fpg
-        sta     $FFA1
-        pshs    x
-        ldx     fph
-        ldb     ,x+             its level, through the volume table
-        stx     fph
-        ldx     fvt
-        lda     b,x
-        sta     $FF20
-        lda     #$39
-        sta     $FFA1
-        ldx     fph
-        cmpx    fstep
-        puls    x
-        blo     fq_px
-        clr     fpcm            the last one: stop
-        clr     $FF93
-        lda     #$80
-        sta     $FF20
-fq_px   ldd     fsv
-        rti
-fq_syn  ldd     fph
+        ldd     fph
         addd    fstep
         std     fph
         bcc     fq_1
@@ -6675,6 +6650,8 @@ Music   tst     fquiet
         sta     fdvol2
 sx_go   stx     sfxp
         clr     fpcm
+        ldd     #Firq           the synthesizer's FIRQ (PcmPlay points
+        std     $FEF5           it at FirqP)
         lda     #1              (its first part starts at the first
         sta     fseg            sample)
         sta     fcnt
@@ -9035,10 +9012,9 @@ pt_no   puls    cc,d,x
 * PcmPlay: play sample B (from 1) at volume pvol (0 loudest-3)
 PcmPlay pshs    d,x,cc
         lda     pvol            its volume table, at the page's end
-        ldb     #64
+        ldb     #64             ($3F00 + 64 x volume)
         mul
-        addd    #$3F00
-        std     fvt
+        stb     <fvlo
         ldb     2,s             (B, as it came)
         orcc    #$50
         lda     #PCMPG          its page, start, end and timer period,
@@ -9049,10 +9025,8 @@ PcmPlay pshs    d,x,cc
         tfr     d,x
         lda     ,x+
         sta     fpg
-        ldd     ,x
-        std     fph
-        ldd     2,x
-        std     fstep
+        ldd     ,x              its start, patched into FirqP
+        std     fp_ld+1
         ldx     4,x
         lda     #$39
         sta     $FFA1
@@ -9060,6 +9034,8 @@ PcmPlay pshs    d,x,cc
         sta     fpcm
         clr     fvol            (a sound cut short is over)
         clr     fvol2
+        ldd     #FirqP          the FIRQ for samples
+        std     $FEF5
         tfr     x,d
         stb     $FF95
         sta     $FF94
@@ -9089,7 +9065,36 @@ WakeSnd tst     pcmok
         jsr     PcmPlay
         puls    d
 ws_x    rts
-fvt     fdb     $3F00           the volume table playing (FIRQ)
+* FirqP: the FIRQ while a sample plays, one level each time. The
+* sample's page goes in at $2000 for a moment (this is never what was
+* interrupted: it runs below the stack); its address and its volume
+* table entry are patched into the instructions themselves, so only D
+* is used. A level is 0-63; $80 ends the sample.
+FirqP   std     <fsv
+        lda     $FF93           acknowledge the timer
+        lda     <fpg
+        sta     $FFA1
+fp_ld   ldb     $2000           the next level (address patched)
+        bmi     fp_end
+        addb    <fvlo           through the volume table
+        stb     fp_tb+2
+fp_tb   lda     $3F00           (low byte patched)
+        sta     $FF20
+        lda     #$39
+        sta     $FFA1
+        inc     fp_ld+2         on to the next
+        bne     fp_x
+        inc     fp_ld+1
+fp_x    ldd     <fsv
+        rti
+fp_end  lda     #$39            the end: the program's page back, no
+        sta     $FFA1           more FIRQs, the DAC to its middle
+        clr     $FF93
+        lda     #$80
+        sta     $FF20
+        clr     <fpcm
+        ldd     <fsv
+        rti
 pvol    fcb     0               the next sample's volume (0-3)
 gcd     fcb     120             1/60 s to the next growl
 low2top
