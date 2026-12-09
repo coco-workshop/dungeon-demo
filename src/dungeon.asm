@@ -9045,7 +9045,6 @@ PcmPlay pshs    d,x,cc
         sta     fpg
         ldd     ,x              its start, patched into FirqP
         std     fp_ld+1
-        std     f6_ld+2         (and into FirqP6)
         ldx     4,x
         lda     #$39
         sta     $FFA1
@@ -9054,10 +9053,7 @@ PcmPlay pshs    d,x,cc
         clr     fvol            (a sound cut short is over)
         clr     fvol2
         ldd     #FirqP          the FIRQ for samples
-        tst     is6309
-        beq     pp_2
-        ldd     #FirqP6
-pp_2    std     $FEF5
+        std     $FEF5
         tfr     x,d
         stb     $FF95
         sta     $FF94
@@ -9108,33 +9104,6 @@ fp_tb   lda     $3F00           (low byte patched)
         bne     fp_x
         inc     fp_ld+1
 fp_x    ldd     <fsv
-        rti
-* FirqP6: the same on a 6309, which works in E and F (the game never
-* uses them), so it saves nothing at all. Not W: the text journal's
-* TFM counts in W, and a FIRQ can come in the middle of one. (Written
-* as bytes: the assembler knows only the 6809.)
-FirqP6  tst     $FF93           acknowledge the timer
-        fcb     $11,$96,fpg     LDE <fpg
-        fcb     $11,$B7,$FF,$A1 STE $FFA1
-f6_ld   fcb     $11,$F6,$20,$00 LDF $2000: the next level (patched)
-        bmi     f6_end
-        fcb     $11,$DB,fvlo    ADDF <fvlo
-        fcb     $11,$F7         STF f6_tb+3
-        fdb     f6_tb+3
-f6_tb   fcb     $11,$B6,$3F,$00 LDE $3F00 (low byte patched)
-        fcb     $11,$B7,$FF,$20 STE $FF20
-        fcb     $11,$86,$39     LDE #$39
-        fcb     $11,$B7,$FF,$A1 STE $FFA1
-        inc     f6_ld+3         on to the next
-        bne     f6_x
-        inc     f6_ld+2
-f6_x    rti
-f6_end  fcb     $11,$86,$39     LDE #$39
-        fcb     $11,$B7,$FF,$A1 STE $FFA1
-        clr     $FF93
-        fcb     $11,$86,$80     LDE #$80
-        fcb     $11,$B7,$FF,$20 STE $FF20
-        clr     <fpcm
         rti
 fp_end  lda     #$39            the end: the program's page back, no
         sta     $FFA1           more FIRQs, the DAC to its middle
