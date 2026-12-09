@@ -5197,6 +5197,8 @@ st_top  lda     hp              --- top half: health and torch
         lbeq    st_bot
         ldu     #stclr1         clear, frames
         jsr     DrawRects
+        clr     cdark           (the view may have left it set: the
+*                               icons would lose all but their gold)
         ldd     #1*256+196      heart
         std     gx
         ldd     #4*256+10

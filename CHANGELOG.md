@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.20.1] - 2026-12-09
+
+### Fixed
+- The heart, the torch and the Ahead line's icon lost all but their gold parts when the status bar was redrawn just after a dark view (the view's "in the dark" flag was still set).
+
 ## [0.20.0] - 2026-12-09
 
 ### Added
