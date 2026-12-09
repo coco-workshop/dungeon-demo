@@ -40,7 +40,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your hit points, level, kills and keys, which way you face, your position (X, Y) and your step count, and a reminder that **?** brings up the help.
+2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y) and your step count, and a reminder that **?** brings up the help. Your health and the way you face are on the status bar below.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Compass:** the way you face: N, E, S or W.

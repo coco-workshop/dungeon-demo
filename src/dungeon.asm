@@ -239,7 +239,6 @@ k_right lda     facing          turn right
 k_map   lda     mapmode         toggle the map
         eora    #1
         sta     mapmode
-        jsr     PanelEdge       outline the panel while the map is up
         ldx     #m_mapoff
         tst     mapmode
         beq     k_mlog
@@ -638,7 +637,6 @@ kh_end  inc     jfill           put the panel back (journalled, so
         ldu     #rects+10       both screens get it)
         jsr     DrawRects
         clr     jfill
-        jsr     PanelEdge
         jsr     DrawStatic
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
@@ -4069,12 +4067,14 @@ rd_m1   jsr     SetShade
         sta     vf
         jsr     SetWd
         jsr     VisMark
-        jmp     DrawMap
+        jsr     DrawMap
+        ldu     #mapedge        then frame it
+        jmp     DrawRects
 
 ********************************************************************
-* DrawMap: the whole 16x16 map, top down, in the 3D view area.
-* Each cell is 6 bytes x 8 rows (12x8 pixels), so the map fills
-* the 96x128-byte view exactly. The player is a yellow cell with a
+* DrawMap: the whole 24x24 map, top down, in the 3D view area.
+* Each cell is 4 bytes x 5 rows (8x5 pixels): the map is the view's
+* full width and its top 120 rows; Redraw then frames it. The player is a yellow cell with a
 * black notch on the side they are facing.
 * Seen: A = x, B = y: mark that square seen in this view (SEEN =
 * the stamp of the last view it was seen in; 0 = never)
@@ -4845,19 +4845,6 @@ pu_end  ldx     frow            next row
 ********************************************************************
 * DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
 ********************************************************************
-* PanelEdge: outline the info panel while the map is shown (the map
-* would run into it otherwise), and take the outline away again on the
-* 3D view. Journalled, so both screens get it.
-PanelEdge
-        inc     jfill
-        ldu     #pboff
-        tst     mapmode
-        beq     pe_d
-        ldu     #pbon
-pe_d    jsr     DrawRects
-        clr     jfill
-        rts
-
 DrawRects
 dr_lp   lda     ,u
         cmpa    #$FF
@@ -5550,7 +5537,7 @@ ds_x    rts
 * DrawInfo: print the panel values that changed since last time
 * (each has a shadow copy), so a move usually prints a few digits.
 * infotab: value, shadow, column, row, colour, kind
-*   kind 0 = two digits, 1 = one digit, 2 = facing name
+*   kind 0 = two digits, 1 = one digit
 ********************************************************************
 DrawInfo jsr     KeyPeek
         ldu     #infotab
@@ -5571,66 +5558,45 @@ di_lp   ldx     ,u
         puls    a,u
         pshs    u
         ldb     7,u
-        cmpb    #1
-        beq     di_1
-        bhi     di_f
+        bne     di_1
         jsr     PutNum2
         bra     di_d
 di_1    jsr     PutNum
-        bra     di_d
-di_f    ldb     #6              facing: names are 6 bytes each
-        mul
-        addd    #dirnames
-        tfr     d,u
-        jsr     PutStr
 di_d    puls    u
 di_nx   leau    8,u
         bra     di_lp
 di_x    rts
 
-infotab fdb     hp,shp
-        fcb     137,24,10,0
-        fdb     level,slev
-        fcb     146,34,10,0
+infotab fdb     level,slev
+        fcb     146,24,10,0
+        fdb     keys,skey
+        fcb     149,34,11,1
         fdb     kills,skil
         fcb     146,44,10,0
-        fdb     keys,skey
-        fcb     149,54,11,1
-        fdb     facing,sfac
-        fcb     121,70,15,2
         fdb     posx,spx
-        fcb     118,80,15,0
+        fcb     118,60,15,0
         fdb     posy,spy
-        fcb     130,80,15,0
+        fcb     130,60,15,0
         fdb     steps,sstp
-        fcb     146,90,15,0
+        fcb     146,70,15,0
         fdb     0
 
 labels  fcb     100,24,10
-        fcc     "HP"
-        fcb     0
-        fcb     143,24,10
-        fcc     "/30"
-        fcb     0
-        fcb     100,34,10
         fcc     "LEVEL"
+        fcb     0
+        fcb     100,34,11
+        fcc     "KEYS"
         fcb     0
         fcb     100,44,10
         fcc     "KILLS"
         fcb     0
-        fcb     100,54,11
-        fcc     "KEYS"
-        fcb     0
-        fcb     100,70,15
-        fcc     "FACING"
-        fcb     0
-        fcb     100,80,15
+        fcb     100,60,15
         fcc     "POS  X"
         fcb     0
-        fcb     124,80,15
+        fcb     124,60,15
         fcc     " Y"
         fcb     0
-        fcb     100,90,15
+        fcb     100,70,15
         fcc     "STEPS"
         fcb     0
         fcb     0
@@ -5652,15 +5618,9 @@ rects   fcb     0,0,160,225,$00     clear the screen
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     0,128,160,1,$99     rule above the message log
         fcb     $FF
-pbon    fcb     96,0,64,1,$99       panel outline, with the map: top
-        fcb     96,127,64,1,$99     bottom
-        fcb     96,0,1,128,$99      left
-        fcb     159,0,1,128,$99     right
-        fcb     $FF
-pboff   fcb     96,0,64,1,$88       ...and without it
-        fcb     96,127,64,1,$88
-        fcb     96,0,1,128,$88
-        fcb     159,0,1,128,$88
+mapedge fcb     0,0,96,1,$99        a frame round the map: top
+        fcb     0,0,1,128,$99       left
+        fcb     95,0,1,128,$99      right (the log's rule is below)
         fcb     $FF
 
 * Ceiling and floor bands, band heights and the view tables are made
