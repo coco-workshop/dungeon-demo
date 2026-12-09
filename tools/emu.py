@@ -84,6 +84,16 @@ class CPU:
                 s.a=0; s.nz8(0); s.V=0; s.C=0; return
             if full==0x113D and getattr(s,'h6309',False):   # LDMD #n (6309)
                 s.md=s.f8(); return
+            if full==0x10B6 and getattr(s,'h6309',False):   # LDW ext (6309)
+                s.w=s.rd16(s.f16()); s.nz16(s.w); return
+            if full==0x1138 and getattr(s,'h6309',False):   # TFM r0+,r1+ (6309)
+                pb=s.f8(); regs={1:'x',2:'y',3:'u'}
+                r0,r1=regs[pb>>4],regs[pb&15]
+                while s.w:
+                    s.wr(getattr(s,r1),s.rd(getattr(s,r0)))
+                    setattr(s,r0,(getattr(s,r0)+1)&0xFFFF); setattr(s,r1,(getattr(s,r1)+1)&0xFFFF)
+                    s.w-=1
+                return
             if full in(0x10AF,0x10BF):
                 ea=s.ea(2 if full==0x10AF else 3); s.wr16(ea,s.y); s.nz16(s.y); return
             if full in(0x11A3,0x11B3):

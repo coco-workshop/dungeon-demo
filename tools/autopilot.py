@@ -38,7 +38,6 @@ def check(W,O):
     assert bfs(W,O,(1,1),True,lambda p:p==st[0]),'stairs unreachable'
     return locks,sum(1 for v in O if v==4)
 def run(seedwait,maxkeys,want_frames=False):
-    r=open(OUT+'DUNGEON.ccc','rb').read()
     class M:            # logical memory through the MMU
         def __getitem__(self,i):
             if isinstance(i,slice): return c.peek(i.start,i.stop-i.start)
@@ -49,13 +48,13 @@ def run(seedwait,maxkeys,want_frames=False):
         k=st['k']
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
-    c=CPU(bytearray(65536),keyfn,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
-    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
+    import loadgame
+    c=CPU(bytearray(65536),keyfn,mmu=True)
+    loadgame.start(c,loadgame.game(OUT))
     n=0;info=[];levels={};frames=[]
     while n<maxkeys:
         c.step()
-        if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x5300): raise SystemExit('PC wild %04x'%c.pc)
+        if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x5300 or c.pc==0x0167): raise SystemExit('PC wild %04x'%c.pc)
         if c.pc==S['ak_lp'] and st['k'] is None: st['k']=1   # title, level, end screens
         if c.pc==S['ak_got']: st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:

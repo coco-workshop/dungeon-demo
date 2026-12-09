@@ -6,10 +6,15 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased] (branch `optimize`)
 
 ### Added
+- **Smooth steps on or off (T).** With them off, a step or turn draws only its new view, not the in-between frame: almost twice as fast.
+- **Help pages (? or H)**, as in The Long Dusk: your keys, then how to stay alive, over the view and the panel. SPACE turns the page; any other key goes back to the game.
+- **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py). The panel's help lines now include `? HELP` and `T STEPS`.
+- **6309 code paths:** on a 6309 the message log is scrolled with `TFM`.
 - **6309 native mode.** At start-up the game checks for a 6309 (`CLRD` clears B only on a 6309) and, if it finds one, switches it to native mode (`LDMD #1`), where the same code runs in fewer cycles. The log says "6309 FOUND: NATIVE MODE." A 6809 runs exactly as before.
 - **LOADM starts the game.** The disk binary's last block puts a jump to the game at BASIC's print hook (`$0167`), so `LOADM"DUNGEON"` alone starts it; `EXEC` still works.
 
 ### Changed
+- **No ROM pack.** With the help and the new font the game packs to 16.8K, more than a 16K pack holds; it comes on disk only. (The build still makes a `.ccc` if it ever fits again.) The test tools start the game from `DUNGEON.BIN` as `LOADM` would ([tools/loadgame.py](tools/loadgame.py)).
 - **Wall heights worked out once.** Each face's column half heights used to be stepped in 8.8 fixed point every time it was drawn. HtGen now works them all out at start-up (1,714 bytes) into a second RAM page (`$3C`), mapped at `$C000` while the view is drawn, with the floor grids; each face record points to its table and holds its shortest column. About 4% fewer cycles per move; the views are byte-for-byte the same.
 
 ## [0.15.1] - 2026-12-08

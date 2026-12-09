@@ -34,10 +34,13 @@ loader=bytes(cm[a] for a in range(0xC000,max(cm)+1)); assert 0xC000+len(loader)=
 rom=loader+z1+z2+z3
 print('packed: program %d -> %d, font %d -> %d, view data %d -> %d'%(len(game),len(z1),len(game2),len(z2),len(game3),len(z3)))
 size=8192 if len(rom)<=8192 else 16384      # 16K pack if it outgrows 8K
-assert len(rom)<=16128, len(rom)            # cart window $C000-$FEFF
-rom=rom+b'\xFF'*(size-len(rom))
-print('cart image',len(rom),'bytes; used',len(loader)+len(z1)+len(z2)+len(z3),'of 16128')
-open(OUT+'DUNGEON.ccc','wb').write(rom)
+if len(rom)<=16128:                         # cart window $C000-$FEFF
+    used=len(rom); rom=rom+b'\xFF'*(size-len(rom))
+    print('cart image',len(rom),'bytes; used',used,'of 16128')
+    open(OUT+'DUNGEON.ccc','wb').write(rom)
+else:                                       # the game has outgrown a ROM pack:
+    print('NO ROM PACK: the game packs to %d bytes, more than 16128'%len(rom))
+    if os.path.exists(OUT+'DUNGEON.ccc'): os.remove(OUT+'DUNGEON.ccc')
 # RS-DOS disk: 35 tracks x 18 sectors x 256
 dsk=bytearray(b'\xFF'*35*18*256)
 def sec(t,s): return (t*18+s-1)*256

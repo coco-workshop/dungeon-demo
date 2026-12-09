@@ -1,6 +1,6 @@
 # DUNGEON — User Guide
 
-*For version 0.15. Text CC BY-SA 4.0. How it works inside: the [technical brief](TECHNICAL.md).*
+*For version 0.16. Text CC BY-SA 4.0. How it works inside: the [technical brief](TECHNICAL.md).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down. The stairs on level 10 lead out to daylight. Find them before your torch, or your luck, runs out.
 
@@ -23,13 +23,14 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as one.
+DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as one. On a CoCo 3 with a **6309** it runs faster: it finds the 6309 and switches it to native mode ("6309 FOUND: NATIVE MODE." in the log).
 
 | How | What to do |
 |---|---|
-| ROM pack | Load [`release/DUNGEON.ccc`](../release/DUNGEON.ccc) as a program pack (in VCC: *Cartridge → Load Cart*). It starts by itself. |
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself |
 | XRoar | Choose a CoCo 3 with 512K and an RGB monitor: `-machine coco3 -ram 512 -tv-input rgb` |
+
+The game has outgrown a 16K ROM pack, so it now comes on disk only.
 
 The title screen waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
@@ -58,14 +59,22 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 | **Space** | Attack the monster on the side of your square that you face. |
 | **S** | Search the four squares around you for traps and secret doors. |
 | **M** | Show or hide the map. |
+| **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
+| **?** or **H** | The help pages (below). |
 
 The title, level and end screens take any key.
+
+### Help
+
+Press **?** (the **/** key, with or without SHIFT) or **H** for two pages of help over the view and the panel: your keys, then how to stay alive. **SPACE** turns the page; any other key takes you back to the game.
+
+![The help pages](images/guide_help.png)
 
 A key you press while the game is still drawing your last move is not lost: it is done as soon as that move is finished. Holding a key down does not repeat it.
 
 ## Moving around
 
-Each level is a maze of 24 × 24 squares, with narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going.
+Each level is a maze of 24 × 24 squares, with narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Press **T** to switch these off ("SMOOTH STEPS OFF: ONE FRAME A MOVE."): each move then draws only its new view, almost twice as fast. **T** again switches them back on.
 
 ![Walking and turning](images/turn45_preview.png)
 

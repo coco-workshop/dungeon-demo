@@ -48,7 +48,6 @@ The game needs a **CoCo 3 with 512K**: the two 320×225 screens sit in the upper
 
 | File | Use |
 |---|---|
-| [release/DUNGEON.ccc](release/DUNGEON.ccc) | ROM pack image (16K). In VCC, load it as a program pack; it starts by itself. |
 | [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. |
 | [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary. |
 
@@ -62,6 +61,8 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
 | ← / → | turn left / right |
 | Space | attack the monster on the side of your square you face |
 | M | map on/off |
+| T | smooth steps (in-between frames) on/off |
+| ? or H | help |
 | S | search for traps and secret doors |
 
 ## How it works
@@ -77,7 +78,8 @@ In XRoar, select a CoCo 3 with 512K of RAM and an RGB monitor (`-machine coco3 -
   - At run time the 6809 only looks up the map, adds, compares and shifts. Walls are drawn column by column, with matching columns merged into rectangles.
   - Painter's order on a grid comes from sorting cells by Manhattan distance from the eye.
 - **Monsters:** each type has its own pace. When a type's turn comes, a breadth-first flood fill measures the walking distance from you to every square within 9 steps, and each awake monster steps to a neighbouring square nearer to you. A sleeping monster may instead take a random step (its type's chance in 8), staying within 3 squares of its home square.
-- **ROM pack:** [src/cart.asm](src/cart.asm) unpacks the program with LZSS ([tools/lzss.py](tools/lzss.py)), so the 13K program fits in about 11K of the 16K pack.
+- **ROM pack:** up to 0.15, [src/cart.asm](src/cart.asm) unpacked the program with LZSS ([tools/lzss.py](tools/lzss.py)) from a 16K pack. The game has since outgrown it and comes on disk only.
+- **6309:** on a 6309 the game switches to native mode, and copies the message log with `TFM`.
 
 ## Building
 
@@ -94,7 +96,7 @@ python3 tools/capturn.py        # render a walk-and-turn sequence to docs/images
 | [tools/asm6809.py](tools/asm6809.py) | a small two-pass 6809 assembler (the subset this game uses) |
 | [tools/emu.py](tools/emu.py) | a minimal 6809 emulator with GIME MMU, used for testing |
 | [tools/gen3d.py](tools/gen3d.py) | view tables, spliced into [src/dungeon.asm](src/dungeon.asm) |
-| [tools/mkimages.py](tools/mkimages.py) | assembles and writes the `.BIN`, packed `.ccc` and `.dsk` |
+| [tools/mkimages.py](tools/mkimages.py) | assembles and writes the `.BIN` and `.dsk` (and a packed `.ccc` ROM pack, while the game still fits 16K: it no longer does) |
 | [tools/cmpcycles.py](tools/cmpcycles.py) | rough cycle count per key press |
 
 ## Licence

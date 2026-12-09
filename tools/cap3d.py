@@ -6,10 +6,10 @@ from asm6809 import assemble
 from PIL import Image, ImageDraw
 _,S,_=assemble(open(SRC+'dungeon.asm').read())
 def boot():
-    mem=bytearray(65536); r=open(OUT+'DUNGEON.ccc','rb').read()
-    c=CPU(mem,lambda col:0x7F,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
-    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
+    import loadgame
+    mem=bytearray(65536)
+    c=CPU(mem,lambda col:0x7F,mmu=True)
+    loadgame.start(c,loadgame.game(OUT))
     n=0; st={'k':0}          # press a key at the title and level screens
     c.keyfn=lambda col:0x77 if st['k'] else 0x7F
     while c.pc!=S['gk_scan']:

@@ -8,15 +8,14 @@ MW=A.MW
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
 def measure(asmfile,ccc,nkeys=120):
     _,S,_=assemble(open(asmfile).read())
-    rng=random.Random(4); r=open(ccc,'rb').read(); mem=bytearray(65536)
+    rng=random.Random(4); mem=bytearray(65536)
     st={'k':None,'wait':29}
     def keyfn(col):
         k=st['k']
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
-    c=CPU(mem,keyfn,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
-    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
+    import loadgame
+    c=CPU(mem,keyfn,mmu=True); loadgame.start(c,ccc)
     n=0; cyc=0; counting=False
     while n<nkeys:
         if counting and not(S['GetKey']<=c.pc<S['gk_hit']+3): cyc+=cost(c.rd,c.pc)

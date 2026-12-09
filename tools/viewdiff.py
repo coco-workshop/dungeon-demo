@@ -1,17 +1,16 @@
 """Compare the 3D view drawn by two builds over many random views of
 generated levels (all light levels, all three viewpoints, with the
 monsters and objects of the level). Usage:
-  python3 tools/viewdiff.py OLD.ccc OLD.asm NEW.ccc NEW.asm [views]"""
+  python3 tools/viewdiff.py OLD.ccc|.BIN OLD.asm NEW.ccc|.BIN NEW.asm [views]"""
 import sys, os, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
 from asm6809 import assemble
 MW=24
 def booted(ccc, asm):
-    _,S,_=assemble(open(asm).read()); r=open(ccc,'rb').read()
+    _,S,_=assemble(open(asm).read())
     st={'k':0}
-    c=CPU(bytearray(65536),lambda col:0x77 if st['k'] else 0x7F,mmu=True); c.pc=0xC000
-    for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
-    c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC   # the pack's last page: ROM only with MC3 off
+    import loadgame
+    c=CPU(bytearray(65536),lambda col:0x77 if st['k'] else 0x7F,mmu=True); loadgame.start(c,ccc)
     while c.pc!=S['gk_scan']:
         if c.pc==S.get('ak_lp',-1): st['k']=1
         if c.pc==S.get('ak_got',-1): st['k']=0

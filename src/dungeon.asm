@@ -95,14 +95,16 @@ st_clr  clr     ,x+             start at 0)
 st_09
         ldx     #font           split the font for PutChar
         ldu     #FONT2
-st_fnt  ldb     ,x+
-        tfr     b,a
-        lsra
-        lsra
+st_fnt  ldb     ,x+             per row: the left 4 pixels as an
+        tfr     b,a             index into ntab (nibble*2), then the
+        lsra                    next 2 as one back into ctab (which
+        lsra                    is just before ntab: -4 + 0..3)
         lsra
         anda    #$1E
-        andb    #$0F
-        lslb
+        lsrb
+        lsrb
+        andb    #3
+        subb    #4
         std     ,u++
         cmpx    #font+512
         blo     st_fnt
@@ -213,6 +215,10 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_search
         cmpa    #7              7 space: attack
         lbeq    k_attack
+        cmpa    #8              8 T: smooth steps on or off
+        lbeq    k_smth
+        cmpa    #9              9 ? (/) or H: help
+        lbhs    k_help
         cmpa    #5
         beq     k_map
         cmpa    #1
@@ -303,8 +309,9 @@ km_ok0  sta     kmdir
         cmpa    #O_MON          a monster there: you step into its
         blo     km_go           square, where it stands on the side
         inc     kmon            you came in towards
-km_go   tst     mapmode         animate the step: a frame from half
-        bne     k_nomid         way, seen from the rear cell of the
+km_go   lda     mapmode         animate the step (unless the map is
+        ora     nosmth          up, or smooth steps are off): a frame
+        bne     k_nomid         from half way, seen from the rear cell of the
         lda     posx            two (old cell walking forward, new
         ldb     posy            cell stepping back)
         tst     isback
@@ -576,7 +583,71 @@ sp_nx   lda     dep
 sp_x    rts
 
 * --- fight the monster at tx,ty -----------------------------------
-* --- space bar: attack the monster on the side of your square you
+* --- T: smooth steps (the in-between frames) on or off -------------
+k_smth  lda     nosmth
+        eora    #1
+        sta     nosmth
+        ldx     #m_smon
+        tsta
+        beq     ks_1
+        ldx     #m_smoff
+ks_1    lda     #11
+        jsr     LogLine
+        jmp     k_fin2
+
+* --- ? or H: the help pages, over the view and the panel -----------
+k_help  ldx     #hlpgs          each page in turn: SPACE for the
+kh_pg   jsr     ToBuffer        next, any other key to stop
+        lda     #DATAPG         (the pages are in the view data page)
+        sta     $FFA7
+        ldu     ,x++
+        lbeq    kh_end0
+        pshs    x
+        clr     rx              clear the view and the panel
+        clr     ry
+        ldd     #160*256+128
+        std     rw
+        clr     rc
+        jsr     FillRect
+        inc     jrep            (not journalled: redrawn after)
+kh_ln   lda     ,u+             lines: x, row, colour, text, 0;
+        cmpa    #$FF            $FF ends the page
+        beq     kh_sh
+        sta     tcol
+        ldd     ,u++
+        sta     trow
+        tfr     b,a
+        clrb
+        pshs    u
+        jsr     SetColors
+        puls    u
+        jsr     PutStr
+        bra     kh_ln
+kh_sh   clr     jrep
+        jsr     MapBack
+        jsr     Present
+        jsr     AnyKey
+        puls    x
+        lda     #$7F            SPACE still down: the next page
+        sta     $FF02
+        lda     $FF00
+        bita    #$08
+        beq     kh_pg
+kh_end0 jsr     MapBack
+kh_end  inc     jfill           put the panel back (journalled, so
+        ldu     #rects+10       both screens get it)
+        jsr     DrawRects
+        clr     jfill
+        jsr     DrawStatic
+        ldx     #shp            (every value shown afresh)
+        ldd     #$FFFF
+        std     ,x
+        std     2,x
+        std     4,x
+        std     6,x
+        jmp     k_fin2
+
+
 * face (step into a monster's square to fight it) ------------------
 k_attack
         ldb     facing
@@ -699,16 +770,16 @@ LevelScreen
         tsta
         bne     ls_dn
         jsr     PrintAt
-        fcb     1,10,10,0
+        fcb     16,10,10,0
         fcc     "YOU ENTER THE DUNGEON"
         fcb     0
         bra     ls_lv
 ls_dn   jsr     PrintAt
-        fcb     1,10,10,0
+        fcb     15,10,10,0
         fcc     "YOU DESCEND THE STAIRS"
         fcb     0
 ls_lv   jsr     PrintAt
-        fcb     8,28,11,0
+        fcb     36,28,11,0
         fcc     "LEVEL "
         fcb     0
         lda     level
@@ -721,27 +792,27 @@ ls_lv   jsr     PrintAt
         std     gw
         jsr     DrawShape
         jsr     PrintAt
-        fcb     3,86,12,0
+        fcb     18,86,12,0
         fcc     "KILLS"
         fcb     0
-        lda     #9
+        lda     #36
         sta     tcol
         lda     kills
         jsr     PutNum2
         jsr     PrintAt
-        fcb     12,86,12,0
+        fcb     54,86,12,0
         fcc     "HP"
         fcb     0
-        lda     #15
+        lda     #63
         sta     tcol
         lda     hp
         jsr     PutNum2
         jsr     PrintAt
-        fcb     17,86,12,0
+        fcb     69,86,12,0
         fcc     "/30"
         fcb     0
         jsr     PrintAt
-        fcb     5,110,15,0
+        fcb     28,110,15,0
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
@@ -774,11 +845,11 @@ TitleScreen
         ldu     #tsdoor         the doorway and torches
         jsr     DrawRects
         jsr     PrintAt
-        fcb     1,98,4,0
+        fcb     15,98,4,0
         fcc     "TANDY COLOR COMPUTER 3"
         fcb     0
         jsr     PrintAt
-        fcb     5,113,10,0
+        fcb     28,113,10,0
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
@@ -880,21 +951,21 @@ EndScreen
         tsta
         bne     es_win
         jsr     PrintAt
-        fcb     5,10,13,0
+        fcb     28,10,13,0
         fcc     "YOU HAVE DIED"
         fcb     0
         jsr     PrintAt
-        fcb     6,26,10,0
+        fcb     31,26,10,0
         fcc     "ON LEVEL "
         fcb     0
         ldx     #shskull
         bra     es_com
 es_win  jsr     PrintAt
-        fcb     1,10,11,0
+        fcb     15,10,11,0
         fcc     "YOU ESCAPED THE DEPTHS"
         fcb     0
         jsr     PrintAt
-        fcb     6,26,10,0
+        fcb     28,26,10,0
         fcc     "ALL LEVELS "
         fcb     0
         ldx     #shchest
@@ -909,27 +980,27 @@ es_com  stx     esshp
         ldu     esshp
         jsr     DrawShape
         jsr     PrintAt
-        fcb     3,86,12,0
+        fcb     18,86,12,0
         fcc     "KILLS"
         fcb     0
-        lda     #9
+        lda     #36
         sta     tcol
         lda     kills
         jsr     PutNum2
         jsr     PrintAt
-        fcb     12,86,12,0
+        fcb     54,86,12,0
         fcc     "HP"
         fcb     0
-        lda     #15
+        lda     #63
         sta     tcol
         lda     hp
         jsr     PutNum2
         jsr     PrintAt
-        fcb     17,86,12,0
+        fcb     69,86,12,0
         fcc     "/30"
         fcb     0
         jsr     PrintAt
-        fcb     2,110,15,0
+        fcb     19,110,15,0
         fcc     "PRESS A KEY TO PLAY"
         fcb     0
         jsr     Present
@@ -1713,6 +1784,9 @@ keytab  fcb     $F7,$08         UP
         fcb     $DF,$02         M
         fcb     $F7,$04         S (row 2, column 3)
         fcb     $7F,$08         SPACE (row 3, column 7)
+        fcb     $EF,$04         T (row 2, column 4)
+        fcb     $7F,$20         / (and ?) (row 5, column 7)
+        fcb     $FE,$02         H (row 1, column 0)
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -2567,7 +2641,8 @@ ss_1    stb     light           (squares lit, for the map's fog)
 * turned 45 degrees: half way between the old and the new facing.
 ********************************************************************
 TurnAnim
-        tst     mapmode
+        lda     mapmode         (not on the map, nor with smooth
+        ora     nosmth          steps off)
         bne     ta_x
         pshs    a
         jsr     SetShade
@@ -4815,8 +4890,9 @@ di3_1   sta     rc
         rts
 
 ********************************************************************
-* Text. Characters are 8x8 cells on a 40x24 grid of 4-byte columns.
-*   tcol = character column (0-39), trow = pixel row (any)
+* Text. Characters are 5x7 in 6x8 cells (3 bytes wide).
+*   tcol = byte column (0-157), trow = pixel row (any); PutChar
+*   moves tcol on by 3
 * SetColors: A = foreground, B = background (0-15)
 * PutChar:   A = ASCII character, drawn at tcol/trow
 * PutStr:    U -> zero-terminated string; advances tcol
@@ -4903,60 +4979,61 @@ pc_2    ldb     #16
         mul
         addd    #SCREEN
         tfr     d,x
-        ldb     tcol
-        lslb
-        lslb
+        ldb     tcol            (tcol: the byte column)
         abx
-        ldy     #ntab           each font row: two nibbles, each a
-*                               word of 4 pixels from ntab
+        ldy     #ntab           each font row: 4 pixels (2 bytes)
+*                               from ntab, then 2 (1 byte) from ctab
         ldb     ,u+
         ldd     b,y
         std     ,x
         ldb     ,u+
-        ldd     b,y
-        std     2,x
+        lda     b,y
+        sta     2,x
         ldb     ,u+
         ldd     b,y
         std     160,x
         ldb     ,u+
-        ldd     b,y
-        std     162,x
+        lda     b,y
+        sta     162,x
         ldb     ,u+
         ldd     b,y
         std     320,x
         ldb     ,u+
-        ldd     b,y
-        std     322,x
+        lda     b,y
+        sta     322,x
         ldb     ,u+
         ldd     b,y
         std     480,x
         ldb     ,u+
-        ldd     b,y
-        std     482,x
+        lda     b,y
+        sta     482,x
         ldb     ,u+
         ldd     b,y
         std     640,x
         ldb     ,u+
-        ldd     b,y
-        std     642,x
+        lda     b,y
+        sta     642,x
         ldb     ,u+
         ldd     b,y
         std     800,x
         ldb     ,u+
-        ldd     b,y
-        std     802,x
+        lda     b,y
+        sta     802,x
         ldb     ,u+
         ldd     b,y
         std     960,x
         ldb     ,u+
-        ldd     b,y
-        std     962,x
+        lda     b,y
+        sta     962,x
         ldb     ,u+
         ldd     b,y
         std     1120,x
         ldb     ,u+
-        ldd     b,y
-        std     1122,x
+        lda     b,y
+        sta     1122,x
+        lda     tcol            on to the next cell
+        adda    #3
+        sta     tcol
         rts
 
 PutStr  lda     ,u+
@@ -4964,7 +5041,6 @@ PutStr  lda     ,u+
         pshs    u
         jsr     PutChar
         puls    u
-        inc     tcol
         bra     PutStr
 ps_done rts
 
@@ -4981,9 +5057,7 @@ PrintAt puls    u               U -> inline data after the jsr
 PutNum  cmpa    #10             A = 0-99, no leading zero
         bhs     PutNum2
         adda    #$30
-        jsr     PutChar
-        inc     tcol
-        rts
+        jmp     PutChar
 
 PutNum2 clrb                    B = tens
 pn_lp   cmpa    #10
@@ -4995,12 +5069,9 @@ pn_1    pshs    a
         tfr     b,a
         adda    #$30
         jsr     PutChar
-        inc     tcol
         puls    a
         adda    #$30
-        jsr     PutChar
-        inc     tcol
-        rts
+        jmp     PutChar
 
 ********************************************************************
 * LogLine: A = colour, X -> zero-terminated message.
@@ -5034,7 +5105,7 @@ ls_jl   lda     ,u+
         bne     ls_jl
         stx     jptr
 ls_j    bsr     LogScroll
-        lda     #1
+        lda     #4
         sta     tcol
         lda     #LOGBOT
         sta     trow
@@ -5056,8 +5127,10 @@ ls_lp   ldx     #loglen         copy only as wide as the longer of
         bhs     ls_1
         tfr     b,a
 ls_1    tsta
-        beq     ls_nx           both empty: nothing to move
-        inca                    characters -> pairs (8 bytes each)
+        lbeq    ls_nx           both empty: nothing to move
+        adda    #7              bytes -> groups of 8
+        lsra
+        lsra
         lsra
         sta     lpairs
         lda     li              destination row address
@@ -5081,6 +5154,8 @@ ls_1    tsta
         ldb     #8
         mul
         std     ladj
+        tst     is6309          a 6309 copies each row with TFM
+        bne     ls_r63
 ls_row  ldd     ldst
         tfr     d,x
         leau    8*STRIDE,x      source: one text line lower
@@ -5093,14 +5168,29 @@ ls_row  ldd     ldst
         std     ldst
         dec     lrows
         bne     ls_row
+        bra     ls_nx
+* 6309: TFM X+,Y+ moves W bytes at 3 cycles each (the unrolled copy
+* above takes about 5.5)
+ls_r63  lda     lpairs          bytes = groups * 8
+        ldb     #8
+        mul
+        std     lbytes
+ls_r6   ldy     ldst            to: this row
+        leax    8*STRIDE,y      from: a text line lower
+        fcb     $10,$B6         LDW lbytes
+        fdb     lbytes
+        fcb     $11,$38,$12     TFM X+,Y+
+        ldd     ldst
+        addd    #STRIDE
+        std     ldst
+        dec     lrows
+        bne     ls_r6
 ls_nx   inc     li
         lda     li
         cmpa    #6
-        blo     ls_lp
+        lblo    ls_lp
         lda     loglen+6        clear what the bottom line held
         beq     ls_c
-        lsla
-        lsla
         sta     rw
         clr     rx
         lda     #LOGBOT
@@ -5165,7 +5255,7 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #10             "nn/30"
+st_b2   lda     #40             "nn/30"
         ldb     #198
         std     tcol
         lda     #10
@@ -5175,7 +5265,7 @@ st_b2   lda     #10             "nn/30"
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-        lda     #16             compass letter in its frame
+        lda     #65             compass letter in its frame
         ldb     #197
         std     tcol
         lda     #11
@@ -5223,7 +5313,7 @@ st_t2   ldd     #102*256+195    weapon icon and name
         lsla
         ldu     a,x
         jsr     DrawShape
-        lda     #27
+        lda     #108
         ldb     #198
         std     tcol
         lda     #10
@@ -5273,7 +5363,7 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   lda     #3              the words
+st_i3   lda     #12             the words
         ldb     #213
         std     tcol
         lda     #15
@@ -5292,7 +5382,9 @@ st_i3   lda     #3              the words
         lsla
         ldu     a,x
         jsr     PutStr
-        inc     tcol
+        lda     tcol            (a space)
+        adda    #3
+        sta     tcol
         lda     ahp
         jsr     PutNum
         ldu     #s_hp
@@ -5418,24 +5510,24 @@ stclr2  fcb     0,208,160,17,$00    bottom half
 ********************************************************************
 DrawStatic
         jsr     PrintAt
-        fcb     26,6,11,8
+        fcb     113,6,11,8
         fcc     "ADVENTURER"
         fcb     0
         jsr     PrintAt
-        fcb     25,88,12,8
-        fcc     "UP/DN  WALK"
+        fcb     100,88,12,8
+        fcc     "ARROWS MOVE"
         fcb     0
         jsr     PrintAt
-        fcb     25,98,12,8
-        fcc     "LT/RT  TURN"
-        fcb     0
-        jsr     PrintAt
-        fcb     25,108,12,8
+        fcb     100,98,12,8
         fcc     "SPACE  FIGHT"
         fcb     0
         jsr     PrintAt
-        fcb     25,118,12,8
-        fcc     "M MAP S SEARCH"
+        fcb     100,108,12,8
+        fcc     "M MAP  S SEARCH"
+        fcb     0
+        jsr     PrintAt
+        fcb     100,118,12,8
+        fcc     "? HELP  T STEPS"
         fcb     0
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
@@ -5495,48 +5587,48 @@ di_nx   leau    8,u
 di_x    rts
 
 infotab fdb     hp,shp
-        fcb     31,22,10,0
+        fcb     137,22,10,0
         fdb     level,slev
-        fcb     34,32,10,0
+        fcb     146,32,10,0
         fdb     kills,skil
-        fcb     34,42,10,0
+        fcb     146,42,10,0
         fdb     keys,skey
-        fcb     35,51,11,1
+        fcb     149,51,11,1
         fdb     facing,sfac
-        fcb     32,60,15,2
+        fcb     121,60,15,2
         fdb     posx,spx
-        fcb     31,70,15,0
+        fcb     118,70,15,0
         fdb     posy,spy
-        fcb     35,70,15,0
+        fcb     130,70,15,0
         fdb     steps,sstp
-        fcb     34,80,15,0
+        fcb     146,80,15,0
         fdb     0
 
-labels  fcb     25,22,10
+labels  fcb     100,22,10
         fcc     "HP"
         fcb     0
-        fcb     33,22,10
+        fcb     143,22,10
         fcc     "/30"
         fcb     0
-        fcb     25,32,10
+        fcb     100,32,10
         fcc     "LEVEL"
         fcb     0
-        fcb     25,42,10
+        fcb     100,42,10
         fcc     "KILLS"
         fcb     0
-        fcb     25,51,11
+        fcb     100,51,11
         fcc     "KEYS"
         fcb     0
-        fcb     25,60,15
+        fcb     100,60,15
         fcc     "FACING"
         fcb     0
-        fcb     25,70,15
+        fcb     100,70,15
         fcc     "POS  X"
         fcb     0
-        fcb     33,70,15
+        fcb     124,70,15
         fcc     " Y"
         fcb     0
-        fcb     25,80,15
+        fcb     100,80,15
         fcc     "STEPS"
         fcb     0
         fcb     0
@@ -5889,6 +5981,10 @@ m_upon  fcc     " IS UPON YOU!"
         fcb     0
 m_block fcc     " BLOCKS YOUR WAY!"
         fcb     0
+m_smon  fcc     "SMOOTH STEPS ON."
+        fcb     0
+m_smoff fcc     "SMOOTH STEPS OFF: ONE FRAME A MOVE."
+        fcb     0
 m_6309  fcc     "6309 FOUND: NATIVE MODE."
         fcb     0
 m_swing fcc     "YOU SWING AT EMPTY AIR."
@@ -6037,7 +6133,6 @@ tcol    rmb     1
 trow    rmb     1
 fg      rmb     1
 bg      rmb     1
-ctab    rmb     4
 lseq    rmb     2               LogScroll: copy entry
 ladj    rmb     2               LogScroll: offset adjustment
 scok    rmb     1               ctab/ntab are built (for fg/bg)
@@ -6058,7 +6153,8 @@ frow    rmb     2
 fentry  rmb     2
 fbase   rmb     2
 fstride rmb     1
-ntab    rmb     32
+ctab    rmb     4               (just before ntab: PutChar reaches it
+ntab    rmb     32              with negative offsets)
 cx      rmb     1
 cy      rmb     1
 tx      rmb     1
@@ -6188,6 +6284,8 @@ tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
+nosmth  rmb     1               1: no in-between frames (T)
+lbytes  rmb     2               LogScroll (6309): bytes a row
 is6309  rmb     1               running on a 6309, in native mode
 htn     rmb     1               HtGen: faces left in a cell
 htst    rmb     2               HtGen: this face's table
@@ -6274,75 +6372,77 @@ qmode   rmb     1
 * (varend: first address after the program and its variables)
 varend
 ramend
-* 8x8 font, ASCII $20-$5F, bit 7 = leftmost pixel. It loads as a
-* second block at $5C00 (free RAM between the map and the stack),
-* which leaves more room for code below the view buffer at $2800.
+* The font (ASCII $20-$5F) loads as a second block at $5C00, where
+* the level goes later: it is split into FONT2 at start-up.
         org     $5C00
+* --- font begin (generated by tools/genfont.py) ---
+* 5x7 in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7
 font
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   space
-        fcb     $10,$10,$10,$10,$10,$00,$10,$00   '!'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '"'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '#'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ' '
+        fcb     $20,$20,$20,$20,$20,$00,$20,$00   '!'
+        fcb     $50,$50,$00,$00,$00,$00,$00,$00   '"'
+        fcb     $50,$50,$F8,$50,$F8,$50,$50,$00   '#'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '%'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
-        fcb     $10,$10,$20,$00,$00,$00,$00,$00   '''
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '('
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ')'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '*'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '+'
-        fcb     $00,$00,$00,$00,$30,$10,$20,$00   ','
-        fcb     $00,$00,$00,$7C,$00,$00,$00,$00   '-'
-        fcb     $00,$00,$00,$00,$00,$30,$30,$00   '.'
-        fcb     $00,$04,$08,$10,$20,$40,$00,$00   '/'
-        fcb     $38,$44,$4C,$54,$64,$44,$38,$00   '0'
-        fcb     $10,$30,$10,$10,$10,$10,$38,$00   '1'
-        fcb     $38,$44,$04,$08,$10,$20,$7C,$00   '2'
-        fcb     $7C,$08,$10,$08,$04,$44,$38,$00   '3'
-        fcb     $08,$18,$28,$48,$7C,$08,$08,$00   '4'
-        fcb     $7C,$40,$78,$04,$04,$44,$38,$00   '5'
-        fcb     $18,$20,$40,$78,$44,$44,$38,$00   '6'
-        fcb     $7C,$04,$08,$10,$20,$20,$20,$00   '7'
-        fcb     $38,$44,$44,$38,$44,$44,$38,$00   '8'
-        fcb     $38,$44,$44,$3C,$04,$08,$30,$00   '9'
-        fcb     $00,$30,$30,$00,$30,$30,$00,$00   ':'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ';'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '<'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '='
-        fcb     $20,$10,$08,$04,$08,$10,$20,$00   '>'
-        fcb     $38,$44,$04,$08,$10,$00,$10,$00   '?'
+        fcb     $60,$20,$40,$00,$00,$00,$00,$00   "'"
+        fcb     $10,$20,$40,$40,$40,$20,$10,$00   '('
+        fcb     $40,$20,$10,$10,$10,$20,$40,$00   ')'
+        fcb     $00,$A8,$70,$F8,$70,$A8,$00,$00   '*'
+        fcb     $00,$20,$20,$F8,$20,$20,$00,$00   '+'
+        fcb     $00,$00,$00,$00,$60,$20,$40,$00   ','
+        fcb     $00,$00,$00,$F8,$00,$00,$00,$00   '-'
+        fcb     $00,$00,$00,$00,$00,$60,$60,$00   '.'
+        fcb     $08,$08,$10,$20,$40,$80,$80,$00   '/'
+        fcb     $70,$88,$98,$A8,$C8,$88,$70,$00   '0'
+        fcb     $20,$60,$20,$20,$20,$20,$70,$00   '1'
+        fcb     $70,$88,$08,$30,$40,$80,$F8,$00   '2'
+        fcb     $F0,$08,$08,$70,$08,$08,$F0,$00   '3'
+        fcb     $10,$30,$50,$90,$F8,$10,$10,$00   '4'
+        fcb     $F8,$80,$F0,$08,$08,$88,$70,$00   '5'
+        fcb     $70,$80,$80,$F0,$88,$88,$70,$00   '6'
+        fcb     $F8,$08,$10,$20,$40,$40,$40,$00   '7'
+        fcb     $70,$88,$88,$70,$88,$88,$70,$00   '8'
+        fcb     $70,$88,$88,$78,$08,$08,$70,$00   '9'
+        fcb     $00,$60,$60,$00,$60,$60,$00,$00   ':'
+        fcb     $00,$60,$60,$00,$60,$20,$40,$00   ';'
+        fcb     $10,$20,$40,$80,$40,$20,$10,$00   '<'
+        fcb     $00,$00,$F8,$00,$F8,$00,$00,$00   '='
+        fcb     $40,$20,$10,$08,$10,$20,$40,$00   '>'
+        fcb     $70,$88,$08,$10,$20,$00,$20,$00   '?'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '@'
-        fcb     $38,$44,$44,$7C,$44,$44,$44,$00   'A'
-        fcb     $78,$44,$44,$78,$44,$44,$78,$00   'B'
-        fcb     $38,$44,$40,$40,$40,$44,$38,$00   'C'
-        fcb     $78,$44,$44,$44,$44,$44,$78,$00   'D'
-        fcb     $7C,$40,$40,$78,$40,$40,$7C,$00   'E'
-        fcb     $7C,$40,$40,$78,$40,$40,$40,$00   'F'
-        fcb     $38,$44,$40,$5C,$44,$44,$3C,$00   'G'
-        fcb     $44,$44,$44,$7C,$44,$44,$44,$00   'H'
-        fcb     $38,$10,$10,$10,$10,$10,$38,$00   'I'
-        fcb     $1C,$08,$08,$08,$08,$48,$30,$00   'J'
-        fcb     $44,$48,$50,$60,$50,$48,$44,$00   'K'
-        fcb     $40,$40,$40,$40,$40,$40,$7C,$00   'L'
-        fcb     $44,$6C,$54,$54,$44,$44,$44,$00   'M'
-        fcb     $44,$44,$64,$54,$4C,$44,$44,$00   'N'
-        fcb     $38,$44,$44,$44,$44,$44,$38,$00   'O'
-        fcb     $78,$44,$44,$78,$40,$40,$40,$00   'P'
-        fcb     $38,$44,$44,$44,$54,$48,$34,$00   'Q'
-        fcb     $78,$44,$44,$78,$50,$48,$44,$00   'R'
-        fcb     $3C,$40,$40,$38,$04,$04,$78,$00   'S'
-        fcb     $7C,$10,$10,$10,$10,$10,$10,$00   'T'
-        fcb     $44,$44,$44,$44,$44,$44,$38,$00   'U'
-        fcb     $44,$44,$44,$44,$44,$28,$10,$00   'V'
-        fcb     $44,$44,$44,$54,$54,$54,$28,$00   'W'
-        fcb     $44,$44,$28,$10,$28,$44,$44,$00   'X'
-        fcb     $44,$44,$28,$10,$10,$10,$10,$00   'Y'
-        fcb     $7C,$04,$08,$10,$20,$40,$7C,$00   'Z'
+        fcb     $70,$88,$88,$F8,$88,$88,$88,$00   'A'
+        fcb     $F0,$88,$88,$F0,$88,$88,$F0,$00   'B'
+        fcb     $70,$88,$80,$80,$80,$88,$70,$00   'C'
+        fcb     $F0,$88,$88,$88,$88,$88,$F0,$00   'D'
+        fcb     $F8,$80,$80,$F0,$80,$80,$F8,$00   'E'
+        fcb     $F8,$80,$80,$F0,$80,$80,$80,$00   'F'
+        fcb     $70,$88,$80,$B8,$88,$88,$70,$00   'G'
+        fcb     $88,$88,$88,$F8,$88,$88,$88,$00   'H'
+        fcb     $70,$20,$20,$20,$20,$20,$70,$00   'I'
+        fcb     $38,$10,$10,$10,$10,$90,$60,$00   'J'
+        fcb     $88,$90,$A0,$C0,$A0,$90,$88,$00   'K'
+        fcb     $80,$80,$80,$80,$80,$80,$F8,$00   'L'
+        fcb     $88,$D8,$A8,$A8,$88,$88,$88,$00   'M'
+        fcb     $88,$C8,$A8,$98,$88,$88,$88,$00   'N'
+        fcb     $70,$88,$88,$88,$88,$88,$70,$00   'O'
+        fcb     $F0,$88,$88,$F0,$80,$80,$80,$00   'P'
+        fcb     $70,$88,$88,$88,$A8,$90,$68,$00   'Q'
+        fcb     $F0,$88,$88,$F0,$A0,$90,$88,$00   'R'
+        fcb     $78,$80,$80,$70,$08,$08,$F0,$00   'S'
+        fcb     $F8,$20,$20,$20,$20,$20,$20,$00   'T'
+        fcb     $88,$88,$88,$88,$88,$88,$70,$00   'U'
+        fcb     $88,$88,$88,$88,$88,$50,$20,$00   'V'
+        fcb     $88,$88,$88,$A8,$A8,$D8,$88,$00   'W'
+        fcb     $88,$88,$50,$20,$50,$88,$88,$00   'X'
+        fcb     $88,$88,$50,$20,$20,$20,$20,$00   'Y'
+        fcb     $F8,$08,$10,$20,$40,$80,$F8,$00   'Z'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '['
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\'
+        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\\'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
-        fcb     $00,$00,$00,$00,$00,$00,$7C,$00   '_'
+        fcb     $00,$00,$00,$00,$00,$00,$F8,$00   '_'
+* --- font end ---
 
 ********************************************************************
 * View data page. These tables are only read while the 3D view is
@@ -6774,6 +6874,104 @@ shtrl   fcb     77,8,179,188,$01
         fcb     166,30,179,38,$BB
         fcb     $FF
 * --- sprites end ---
+* (the help pages are here too: they are printed into the view and
+* the panel, rows 0-127, so this page can be at $E000 meanwhile)
+* the help pages: lines of x, row, colour, text; $FF ends a page
+hlpgs   fdb     hlp1,hlp2,0
+hlp1
+        fcb     4,4,14
+        fcc     "HELP: YOUR KEYS"
+        fcb     0
+        fcb     4,18,7
+        fcc     "UP"
+        fcb     0
+        fcb     40,18,12
+        fcc     "WALK, OR OPEN THE DOOR AHEAD"
+        fcb     0
+        fcb     4,27,7
+        fcc     "DOWN"
+        fcb     0
+        fcb     40,27,12
+        fcc     "STEP BACK"
+        fcb     0
+        fcb     4,36,7
+        fcc     "LEFT RIGHT"
+        fcb     0
+        fcb     40,36,12
+        fcc     "TURN"
+        fcb     0
+        fcb     4,45,7
+        fcc     "SPACE"
+        fcb     0
+        fcb     40,45,12
+        fcc     "ATTACK THE MONSTER YOU FACE"
+        fcb     0
+        fcb     4,54,7
+        fcc     "S"
+        fcb     0
+        fcb     40,54,12
+        fcc     "SEARCH FOR TRAPS AND SECRET DOORS"
+        fcb     0
+        fcb     4,63,7
+        fcc     "M"
+        fcb     0
+        fcb     40,63,12
+        fcc     "MAP ON OR OFF"
+        fcb     0
+        fcb     4,72,7
+        fcc     "T"
+        fcb     0
+        fcb     40,72,12
+        fcc     "SMOOTH STEPS ON OR OFF"
+        fcb     0
+        fcb     4,81,7
+        fcc     "? OR H"
+        fcb     0
+        fcb     40,81,12
+        fcc     "THIS HELP"
+        fcb     0
+        fcb     4,95,10
+        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A"
+        fcb     0
+        fcb     4,104,10
+        fcc     "MONSTER'S, OR WAIT FOR ONE TO COME TO YOU."
+        fcb     0
+        fcb     4,118,11
+        fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
+        fcb     0
+        fcb     $FF
+hlp2
+        fcb     4,4,14
+        fcc     "HELP: STAYING ALIVE"
+        fcb     0
+        fcb     4,20,10
+        fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. PICK UP"
+        fcb     0
+        fcb     4,30,10
+        fcc     "SPARE TORCHES: RED DOTS ON THE MAP."
+        fcb     0
+        fcb     4,46,10
+        fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
+        fcb     0
+        fcb     4,56,10
+        fcc     "A WALL THAT SOUNDS HOLLOW HIDES A SECRET DOOR:"
+        fcb     0
+        fcb     4,66,10
+        fcc     "SEARCH NEXT TO IT. EVERY LEVEL HAS A HIDDEN"
+        fcb     0
+        fcb     4,76,10
+        fcc     "ROOM, WITH A TORCH AND OFTEN A BETTER WEAPON."
+        fcb     0
+        fcb     4,92,10
+        fcc     "YOU HEAL 1 HP EVERY 8 STEPS. FIND THE STAIRS"
+        fcb     0
+        fcb     4,102,10
+        fcc     "DOWN: THOSE ON LEVEL 10 LEAD OUT."
+        fcb     0
+        fcb     4,118,11
+        fcc     "ANY KEY: BACK TO THE GAME"
+        fcb     0
+        fcb     $FF
 dataend
 
 ********************************************************************

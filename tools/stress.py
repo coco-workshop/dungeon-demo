@@ -11,16 +11,15 @@ labs=sorted((v,k) for k,v in S.items() if 0xE00<=v<0x6000); AD=[a for a,_ in lab
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
 seed=int(sys.argv[1]); nk=int(sys.argv[2])
 rng=random.Random(seed)
-r=open(A.OUT+'DUNGEON.ccc','rb').read()
 st={'k':None}
 def keyfn(col):
     k=st['k']
     if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
     return 0x7F
-c=CPU(bytearray(65536),keyfn,mmu=True); c.pc=0xC000
+c=CPU(bytearray(65536),keyfn,mmu=True)
 for i in range(len(c.phys)): c.phys[i]=rng.getrandbits(8)
-for i,b in enumerate(r[:0x3E00]): c.wr(0xC000+i,b)
-c.rom_fe=r[0x3E00:0x3F00]; c.m[0xFF90]=0xCC     # as BASIC leaves it: constant page on
+import loadgame
+loadgame.start(c,loadgame.game(A.OUT))
 n=0; since=0; hold=0
 while n<nk:
     c.step(); since+=1
@@ -37,7 +36,7 @@ while n<nk:
         for _ in range(3000):
             i=bisect.bisect_right(AD,c.pc)-1; tr.append(labs[i][1]); c.step()
         print(' '.join(dict.fromkeys(tr))); print('pc %04x s %04x'%(c.pc,c.s)); break
-    if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x4BC0): print('WILD pc %04x after %d keys'%(c.pc,n)); break
+    if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x4BC0 or c.pc==0x0167): print('WILD pc %04x after %d keys'%(c.pc,n)); break
 else: print('ok',n)
 from PIL import Image
 import cap3d as C

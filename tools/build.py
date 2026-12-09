@@ -4,5 +4,5 @@ then assemble and write release/DUNGEON.BIN, .ccc (ROM pack) and .dsk.
 Usage: python3 tools/build.py"""
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
-for step in ('gen3d.py', 'sprites.py', 'mkimages.py'):
+for step in ('gen3d.py', 'sprites.py', 'genfont.py', 'mkimages.py'):
     subprocess.run([sys.executable, os.path.join(here, step)], check=True)
