@@ -11,6 +11,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **Title music:** something dreadful in D minor over a bass heartbeat, two voices, looping till a key. The level and end music play once.
 - **Level music:** a falling phrase on each level's screen, a semitone lower each level deeper (the notes table is chromatic, so moving its pointer transposes). **End music:** a dirge when you die, daylight when you get out.
 - **Doors in the dark** get a dotted outline like the walls': dots along the top (a doorway's opening) and down the edges.
+- The title screen's torches burn: their flames flicker through three shapes while it waits (AnyKey can call a hook each 1/60 s).
 - The title screen's doors match the game's: two leaves with barred windows and iron knobs.
 - Music is quieter (its two voices at 40 and 28 of 124), so the sounds stand out.
 - **N turns sound off or on**, as N does for The Long Dusk's music.

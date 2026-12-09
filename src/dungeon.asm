@@ -1811,7 +1811,13 @@ ak_dly  leax    -1,x
 ak_lp   ldd     tick
         addd    #1
         std     tick
-        clr     $FF02
+        lda     $FF03           each 1/60 s: akhook, if set (the
+        bpl     ak_k            title's torches)
+        lda     $FF02
+        ldx     akhook
+        beq     ak_k
+        jsr     ,x
+ak_k    clr     $FF02
         lda     $FF00
         ora     #$80
         inca
@@ -6128,6 +6134,8 @@ mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
 fihgt   fcb     0                   FloorItem: height, 16ths of the strip
 endwin  fcb     0                   EndScreen: 1 you got out, 0 you died
+akhook  fdb     0                   AnyKey: called each 1/60 s (0: none)
+tsfc    fcb     0                   the title's torches: frames
 wstep   fcb     0                   DoorBits: the window's bar spacing,
 wx      fcb     0                   and the next column,
 wcnt    fcb     0                   and the columns left
@@ -6814,10 +6822,10 @@ TitleScreen
         jsr     FillRect
         ldd     #$0102          the shadow, one byte right, 2 rows down
         ldx     #$5500
-        bsr     ts_let
+        jsr     ts_let
         ldd     #0              then the letters, tan
         ldx     #$EE00
-        bsr     ts_let
+        jsr     ts_let
         ldu     #tsdoor         the doorway and torches
         jsr     DrawRects
         jsr     PrintAt
@@ -6829,11 +6837,40 @@ TitleScreen
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
-        ldx     #tdread         something dreadful, till a key
-        clrb
+        ldx     #tdread         something dreadful, till a key,
+        clrb                    while the torches burn
         jsr     Music
+        ldx     #TsFlame
+        stx     akhook
         jsr     AnyKey
+        ldx     #0
+        stx     akhook
         jmp     SndOff
+* TsFlame: every 8/60 s the torches' flames change, drawn on the
+* screen being shown (the right one a frame behind the left)
+TsFlame inc     tsfc
+        lda     tsfc
+        anda    #7
+        bne     tf_x
+        lda     tsfc
+        lsra
+        lsra
+        lsra
+tf_m    cmpa    #3
+        blo     tf_1
+        suba    #3
+        bra     tf_m
+tf_1    ldx     #tsfl
+        lsla
+        ldu     a,x
+        pshs    u
+        jsr     MapFront
+        jsr     ToBuffer
+        puls    u
+        jsr     DrawRects
+        jsr     MapBack
+tf_x    rts
+tsfl    fdb     tsf0,tsf1,tsf2
 * draw the letter list at offset A (bytes), B (rows) in colour X high
 ts_let  std     tsoff
         tfr     x,d
@@ -6859,6 +6896,37 @@ ts_lp   lda     ,u
         bra     ts_lp
 ts_rts  rts
 
+tsf0   fcb     29,57,4,13,$44
+        fcb     29,62,4,8,$DD
+        fcb     30,64,2,5,$BB
+        fcb     30,59,2,3,$DD
+        fcb     63,57,4,13,$44
+        fcb     63,63,4,7,$DD
+        fcb     64,65,2,4,$BB
+        fcb     65,60,1,3,$DD
+        fcb     64,61,1,2,$BB
+        fcb     $FF
+tsf1   fcb     29,57,4,13,$44
+        fcb     29,63,4,7,$DD
+        fcb     30,65,2,4,$BB
+        fcb     31,60,1,3,$DD
+        fcb     30,61,1,2,$BB
+        fcb     63,57,4,13,$44
+        fcb     63,61,4,9,$DD
+        fcb     64,63,2,6,$BB
+        fcb     64,58,1,3,$DD
+        fcb     65,59,1,2,$DD
+        fcb     $FF
+tsf2   fcb     29,57,4,13,$44
+        fcb     29,61,4,9,$DD
+        fcb     30,63,2,6,$BB
+        fcb     30,58,1,3,$DD
+        fcb     31,59,1,2,$DD
+        fcb     63,57,4,13,$44
+        fcb     63,62,4,8,$DD
+        fcb     64,64,2,5,$BB
+        fcb     64,59,2,3,$DD
+        fcb     $FF
 tsdoor  fcb     28,48,40,46,$44     a stone wall
         fcb     28,48,40,1,$55      its top edge
         fcb     40,56,16,38,$EE     the doors (two leaves, as in the
