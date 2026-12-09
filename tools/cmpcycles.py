@@ -35,6 +35,7 @@ def measure(asmfile,binf,nkeys=120):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=A.dirs.index((nx-x,ny-y)); k=1 if want==f else (4 if want==(f+1)&3 else 3)
                 if rng.random()<0.15: k=rng.choice([3,4,2])
+            if os.environ.get('NOSM'): c.wr(S['nosmth'],1)
             st['k']=k; n+=1
         if c.pc==S['gk_hit']: st['k']=None
     return cyc
