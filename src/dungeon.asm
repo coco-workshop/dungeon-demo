@@ -2810,71 +2810,6 @@ r3_nx   ldu     cptr            next record
         leau    d,u
         lbra    r3_cell
 
-* Occlude: hmask = the faces this view need not draw. Each occluder
-* (made by gen3d.py, listed before the view's table) is a face that,
-* if drawn as a lit wall or door, covers some faces drawn before it
-* completely: if its square is open (or a doorway), the square beyond
-* it rock or a door, and its shade band lit, those faces are skipped.
-* Entries: band, 6 mask bytes, then for each facing the two squares'
-* x, y offsets from the eye.
-Occlude ldx     #hmask
-        ldd     #0
-        std     ,x
-        std     2,x
-        std     4,x
-        ldy     vtbl
-        ldy     -2,y
-oc_lp   ldb     ,y              band (or $7F: the end)
-        cmpb    #$7F
-        beq     oc_x
-        ldx     wcptr           lit?
-        tst     b,x
-        beq     oc_nx
-        ldb     vf              this facing's offsets
-        lslb
-        lslb
-        addb    #7
-        leax    b,y
-        lda     ,x              its square: open or a doorway
-        adda    vx
-        ldb     1,x
-        addb    vy
-        pshs    x,y
-        jsr     CStat
-        puls    x,y
-        tsta
-        beq     oc_1
-        cmpa    #4
-        bne     oc_nx
-oc_1    lda     2,x             beyond: rock, or a closed door
-        adda    vx
-        ldb     3,x
-        addb    vy
-        pshs    y
-        jsr     CStat
-        puls    y
-        cmpa    #1
-        blo     oc_nx
-        cmpa    #3
-        bhi     oc_nx
-        ldx     #hmask          it will be drawn: the faces it hides
-        ldd     1,y
-        ora     ,x
-        orb     1,x
-        std     ,x
-        ldd     3,y
-        ora     2,x
-        orb     3,x
-        std     2,x
-        ldd     5,y
-        ora     4,x
-        orb     5,x
-        std     4,x
-oc_nx   leay    23,y
-        bra     oc_lp
-oc_x    rts
-
-bitm    fcb     1,2,4,8,16,32,64,128
 
 * CellW: A = u, B = v (cells ahead, to the right) -> A = x, B = y
 CellW   sta     cwu
@@ -3920,29 +3855,46 @@ qsp_sn  ldd     4,u             bottom row, cell width
         bne     qsp_mon
         cmpa    #O_STAIR
         bne     qsp_1b
-        ldu     #shstair
+        ldu     #obstair
+        lda     #12
+        sta     fihgt
         ldb     #8
         jmp     FloorItem
 qsp_1b   cmpa    #O_KEY
         bne     qsp_2
-        ldu     #shkey
+        ldu     #obkey
+        lda     #12
+        sta     fihgt
         ldb     #4
         jmp     FloorItem
 qsp_2    cmpa    #O_KTRAP
         bne     qsp_3
-        ldu     #shtrap
-        ldb     #6
+        ldu     #obtrap
+        lda     #20
+        sta     fihgt
+        ldb     #8
         jmp     FloorItem
 qsp_3    cmpa    #O_TORCH
         bne     qsp_4
-        ldu     #shtorch
-        ldb     #3
+        ldu     #obtorch
+        lda     #18
+        sta     fihgt
+        ldb     #5
         jmp     FloorItem
 qsp_4    cmpa    #O_WPN
         bne     qsp_mon
-        ldu     #shsword
-        ldb     #4
+        lda     bwx             which weapon (its type is in MHP)
+        ldb     bwy
+        jsr     CellAddr
+        ldb     MHP-MAP,x
+        lslb
+        ldx     #obwpn
+        ldu     b,x
+        lda     #12
+        sta     fihgt
+        ldb     #5
         jmp     FloorItem
+obwpn   fdb     obdagr,obswrd,obaxe
 qsp_mon lda     oitem
         cmpa    #O_MON
         blo     qsp_x
@@ -4028,11 +3980,18 @@ FloorItem
         tfr     b,a
         jsr     min1
         sta     gw
-        lda     cfh             3/4 of the strip deep
+        lda     cfh             fihgt/16 of the strip deep, standing
+        ldb     fihgt           on the floor 7/8 of the way down it
+        mul
         lsra
-        pshs    a
+        rorb
         lsra
-        adda    ,s+
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        tfr     b,a
         jsr     min1
         sta     gh
         ldb     gw
@@ -4042,7 +4001,10 @@ FloorItem
         lsra
         lsra
         lsra
+        nega
+        adda    cfh
         adda    cft
+        suba    gh
         sta     gy
         bra     DrawShapeV
 
@@ -5975,12 +5937,17 @@ shkey   fcb     0,48,96,208,$BB
         fcb     176,144,208,208,$BB
         fcb     224,144,255,192,$BB
         fcb     $FF
-shtrap  fcb     0,160,255,255,$55
-        fcb     0,224,255,255,$77
-        fcb     16,32,48,160,$AA
-        fcb     80,64,112,160,$AA
-        fcb     144,32,176,160,$AA
-        fcb     208,64,240,160,$AA
+* a spiked pit: a red rim round a black hole, steel spikes in it
+shtrap  fcb     0,112,255,255,$DD
+        fcb     16,144,240,240,$00
+        fcb     32,64,64,224,$44
+        fcb     32,32,64,64,$AA
+        fcb     96,32,128,224,$44
+        fcb     96,0,128,32,$AA
+        fcb     160,48,192,224,$44
+        fcb     160,16,192,48,$AA
+        fcb     208,80,240,224,$44
+        fcb     208,48,240,80,$AA
         fcb     $FF
 
 
@@ -6129,6 +6096,7 @@ ocomp   fcb     $FF                 facing the compass shows
 chead   fcb     0                   Compass: heading in eighths
 mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
+fihgt   fcb     0                   FloorItem: height, 16ths of the strip
 mwall   fcb     0                   this square a wall,
 mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
@@ -6703,7 +6671,7 @@ GDIAGSZ equ     909
 HTSZ    equ     1714               the faces' column heights (HtGen)
 * --- view3d data end ---
 * --- sprites begin (generated by tools/sprites.py) ---
-* Monster shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
+* Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
 * a colour; $01 = the monster's colour; $BB parts show in the dark
 shrat   fcb     73,128,219,210,$01
         fcb     37,155,73,210,$01
@@ -6972,6 +6940,56 @@ shtrl   fcb     77,8,179,188,$01
         fcb     166,53,179,60,$AA
         fcb     77,30,90,38,$BB
         fcb     166,30,179,38,$BB
+        fcb     $FF
+obtrap  fcb     0,128,255,255,$DD
+        fcb     11,160,245,224,$00
+        fcb     11,64,43,128,$AA
+        fcb     75,64,107,128,$AA
+        fcb     139,64,171,128,$AA
+        fcb     203,64,235,128,$AA
+        fcb     21,0,32,192,$AA
+        fcb     85,0,96,192,$AA
+        fcb     149,0,160,192,$AA
+        fcb     213,0,224,192,$AA
+        fcb     21,64,32,192,$44
+        fcb     85,64,96,192,$44
+        fcb     149,64,160,192,$44
+        fcb     213,64,224,192,$44
+        fcb     $FF
+obstair fcb     0,0,255,255,$00
+        fcb     11,43,245,85,$44
+        fcb     32,128,224,171,$44
+        fcb     64,213,192,255,$55
+        fcb     $FF
+obkey   fcb     85,64,255,128,$BB
+        fcb     21,0,85,64,$BB
+        fcb     21,192,85,255,$BB
+        fcb     0,64,21,192,$BB
+        fcb     85,128,107,192,$BB
+        fcb     192,128,213,192,$BB
+        fcb     235,128,255,192,$BB
+        fcb     43,64,64,192,$00
+        fcb     $FF
+obtorch fcb     0,171,183,255,$EE
+        fcb     183,43,238,213,$DD
+        fcb     201,0,219,255,$DD
+        fcb     238,85,255,128,$DD
+        fcb     201,43,219,213,$BB
+        fcb     219,85,238,128,$BB
+        fcb     $FF
+obdagr  fcb     80,128,176,192,$AA
+        fcb     64,64,80,255,$BB
+        fcb     48,128,64,192,$BB
+        fcb     0,128,48,192,$EE
+        fcb     $FF
+obswrd  fcb     64,128,255,192,$AA
+        fcb     0,128,48,192,$EE
+        fcb     48,64,64,255,$BB
+        fcb     $FF
+obaxe   fcb     0,64,176,128,$EE
+        fcb     176,0,208,255,$AA
+        fcb     208,64,224,192,$AA
+        fcb     224,128,240,192,$AA
         fcb     $FF
 * --- sprites end ---
 * (the help pages are here too: they are printed into the view and
@@ -7335,6 +7353,73 @@ CellXY  lda     cx
         stb     ry
         rts
 
+* Occlude (here in the view data page, called by R3D): hmask = the
+* faces this view need not draw. Each occluder
+* (made by gen3d.py, listed before the view's table) is a face that,
+* if drawn as a lit wall or door, covers some faces drawn before it
+* completely: if its square is open (or a doorway), the square beyond
+* it rock or a door, and its shade band lit, those faces are skipped.
+* Entries: band, 6 mask bytes, then for each facing the two squares'
+* x, y offsets from the eye.
+Occlude ldx     #hmask
+        ldd     #0
+        std     ,x
+        std     2,x
+        std     4,x
+        ldy     vtbl
+        ldy     -2,y
+oc_lp   ldb     ,y              band (or $7F: the end)
+        cmpb    #$7F
+        beq     oc_x
+        ldx     wcptr           lit?
+        tst     b,x
+        beq     oc_nx
+        ldb     vf              this facing's offsets
+        lslb
+        lslb
+        addb    #7
+        leax    b,y
+        lda     ,x              its square: open or a doorway
+        adda    vx
+        ldb     1,x
+        addb    vy
+        pshs    x,y
+        jsr     CStat
+        puls    x,y
+        tsta
+        beq     oc_1
+        cmpa    #4
+        bne     oc_nx
+oc_1    lda     2,x             beyond: rock, or a closed door
+        adda    vx
+        ldb     3,x
+        addb    vy
+        pshs    y
+        jsr     CStat
+        puls    y
+        cmpa    #1
+        blo     oc_nx
+        cmpa    #3
+        bhi     oc_nx
+        ldx     #hmask          it will be drawn: the faces it hides
+        ldd     1,y
+        ora     ,x
+        orb     1,x
+        std     ,x
+        ldd     3,y
+        ora     2,x
+        orb     3,x
+        std     2,x
+        ldd     5,y
+        ora     4,x
+        orb     5,x
+        std     4,x
+oc_nx   leay    23,y
+        bra     oc_lp
+oc_x    rts
+
+bitm    fcb     1,2,4,8,16,32,64,128
+
 * the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
 legend  fcb     4,3,14
         fdb     0
@@ -7428,8 +7513,8 @@ mi_pw   fcb     $00,$0B,$00,$00,$00,$BB,$00,$00,$BB,$BB
         fcb     $BB,$B0,$00,$BB,$00,$00,$00,$0B,$00,$00
 mi_st   fcb     $CC,$CC,$CC,$CC,$00,$CC,$CC,$CC,$00,$00
         fcb     $CC,$CC,$00,$00,$00,$CC,$00,$00,$00,$00
-mi_tr   fcb     $77,$44,$44,$77,$44,$74,$47,$44,$44,$47
-        fcb     $74,$44,$44,$74,$47,$44,$77,$44,$44,$77
+mi_tr   fcb     $DD,$DD,$DD,$DD,$DA,$0A,$0A,$0D,$DA,$0A
+        fcb     $0A,$0D,$D0,$00,$00,$0D,$DD,$DD,$DD,$DD
 mi_dr   fcb     $EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0
         fcb     $0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE
 mi_lk   fcb     $EE,$E0,$0E,$EE,$EE,$BB,$BB,$EE,$EE,$B0

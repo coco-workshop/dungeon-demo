@@ -24,8 +24,8 @@ ICONS = [
     ('mi_pw', ['kkkykkkk', 'kkyykkkk', 'yyyyyyyk', 'kkyykkkk', 'kkkykkkk']),
     # stairs down: green steps going down into the dark
     ('mi_st', ['gggggggg', 'kkgggggg', 'kkkkgggg', 'kkkkkkgg', 'kkkkkkkk']),
-    # a trap you have found: a magenta cross
-    ('mi_tr', ['mm....mm', '..m..m..', '...mm...', '..m..m..', 'mm....mm']),
+    # a trap you have found: a red-rimmed pit with spikes
+    ('mi_tr', ['rrrrrrrr', 'rWkWkWkr', 'rWkWkWkr', 'rkkkkkkr', 'rrrrrrrr']),
     # doors: closed (two wooden leaves), locked (gold lock), open (frame)
     ('mi_dr', ['wwwkkwww', 'wwwkkwww', 'wwwkkwww', 'wwwkkwww', 'wwwkkwww']),
     ('mi_lk', ['wwwkkwww', 'wwyyyyww', 'wwykkyww', 'wwyyyyww', 'wwwkkwww']),

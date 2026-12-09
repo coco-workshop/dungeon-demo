@@ -113,7 +113,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 - **You:** a yellow arrow on black, pointing the way you face.
 - **The stairs down.**
-- **A trap you know about:** a magenta cross.
+- **A trap you know about:** a red-rimmed pit of spikes.
 - **Doors:** closed, locked (with a gold lock) and open.
 - **A key, a spare torch and a weapon.**
 - **Monsters,** each in its own colour: shown only while you can see them.

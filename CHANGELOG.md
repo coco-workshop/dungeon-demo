@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased] (branch `traps`)
+
+### Changed
+- **Things on the floor are pixel art now**, like the monsters (tools/sprites.py): a found trap is a red-rimmed pit of steel spikes, and the key, the spare torch (with its flame), the stairs and each weapon (dagger, sword or axe, as it really is) are drawn in more detail. They stand on the floor at their own heights, instead of all lying flat.
+- On the map and the status bar a found trap matches: a red pit with spikes, instead of a magenta cross.
+- Occlude moved to the view data page (it runs only while that page is mapped), freeing program memory.
+
 ## [0.17.0] - 2026-12-09
 
 ### Added
