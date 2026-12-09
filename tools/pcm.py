@@ -228,6 +228,87 @@ def unlock():
     return out
 
 
+# --- the rest (trials) -------------------------------------------------
+def hurt_grunt():
+    """you're hit: a short grunt of pain"""
+    t = t_(0.30)
+    v = voice(saw(t, glide(t, 150, 175, 110), 0.05, 41), [(650, 1), (1100, 0.6), (2400, 0.15)])
+    v += band(noise(len(t)), 600, 2500) * 0.25
+    return v * env(t, 0.008, 0.08)
+
+
+def hurt_blow():
+    """you're hit: a blow lands on you, and you gasp"""
+    t = t_(0.40)
+    blow = low(noise(len(t)), 900, 2) * env(t, 0.001, 0.02) * 2.5 + sine(t, 110, 70) * env(t, 0.002, 0.04)
+    st = int(0.06 * HI); tt = t[:len(t) - st]
+    gasp = (voice(saw(tt, glide(tt, 170, 130), 0.05, 42), [(700, 1), (1200, 0.5)]) * 0.6
+            + band(noise(len(tt)), 800, 3000) * 0.3) * env(tt, 0.01, 0.07)
+    out = blow.copy(); out[st:] += gasp
+    return out
+
+
+def trap_spikes():
+    """a trap springs: a catch snaps, spikes shoot up"""
+    r = np.random.default_rng(43)
+    t = t_(0.40); out = np.zeros_like(t)
+    tt = t_(0.05)
+    out[:len(tt)] += band(r.standard_normal(len(tt)), 800, 3000) * env(tt, 0.0003, 0.004) * 2
+    st = int(0.04 * HI); tt = t[:len(t) - st]
+    shing = sum(sine(tt, f) * env(tt, 0.001, r.uniform(0.03, 0.08)) for f in r.uniform(1800, 3800, 8)) * 0.25
+    shing += band(r.standard_normal(len(tt)), 2000, 3900) * env(tt, 0.002, 0.04) * 0.8
+    out[st:] += shing
+    g = hurt_grunt(); st = int(0.07 * HI); n = min(len(g), len(out) - st)
+    out[st:st + n] += g[:n] * 0.8
+    return out
+
+
+def rattle():
+    """a locked door: the handle shaken, the latch rattling in its keep"""
+    r = np.random.default_rng(44)
+    t = t_(0.50); out = np.zeros_like(t)
+    for at in (0.0, 0.09, 0.17, 0.27):
+        for k in range(3):
+            st = int((at + k * 0.012 + r.uniform(0, 0.004)) * HI); tt = t[:len(t) - st]
+            f = r.uniform(900, 2400)
+            out[st:] += band(r.standard_normal(len(tt)), f * 0.6, min(3900, f * 1.5)) * env(tt, 0.0004, 0.006) * r.uniform(0.5, 1)
+            out[st:] += sine(tt, r.uniform(1800, 3200)) * env(tt, 0.0005, 0.012) * 0.2
+        st = int(at * HI); tt = t[:len(t) - st]
+        out[st:] += sine(tt, 140, 110) * env(tt, 0.002, 0.02) * 0.5
+    return out
+
+
+def knock():
+    """a hollow wall: two knocks with a little boom behind the stone"""
+    t = t_(0.45); out = np.zeros_like(t)
+    for at, amt in ((0.0, 1.0), (0.16, 0.85)):
+        st = int(at * HI); tt = t[:len(t) - st]
+        hit = band(noise(len(tt)), 500, 2000) * env(tt, 0.0005, 0.006) * 1.5
+        hollow = (sine(tt, 210) * 0.8 + sine(tt, 330) * 0.4) * env(tt, 0.001, 0.05)
+        out[st:] += (hit + hollow) * amt
+    return out
+
+
+def fizzle():
+    """the torch dies: a last crackle, a hiss, and it's gone"""
+    r = np.random.default_rng(45)
+    t = t_(0.70)
+    hiss = band(r.standard_normal(len(t)), 1500, 3900) * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.22) * 0.7
+    out = hiss.copy()
+    at = 0.0
+    while at < 0.35:
+        st = int(at * HI); n = int(0.002 * HI)
+        out[st:st + n] += r.standard_normal(n) * r.uniform(0.5, 1.3) * (1 - at * 2.5)
+        at += r.uniform(0.01, 0.05)
+    tt = t_(0.25); st = int(0.4 * HI)
+    out[st:st + len(tt)] += low(r.standard_normal(len(tt)), 300, 2) * env(tt, 0.03, 0.08) * 0.4
+    return out
+
+
+REST = {'hurt_grunt': hurt_grunt, 'hurt_blow': hurt_blow, 'trap_spikes': trap_spikes,
+        'rattle': rattle, 'knock': knock, 'fizzle': fizzle}
+
+
 # --- monsters --------------------------------------------------------
 def saw(t, f, jitter=0.0, seed=0):
     """a buzzy voice: a sawtooth whose pitch f (Hz, or an array) wavers"""
@@ -556,6 +637,15 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
+def rest(out):
+    """previews of the remaining sounds (trials)"""
+    os.makedirs(out, exist_ok=True)
+    for name, fn in REST.items():
+        d = coco(fn(), 8000, 0.8)
+        wav(os.path.join(out, name + '.wav'), d, 8000)
+        print('%-12s %5d samples' % (name, len(d)))
+
+
 def thuds(out):
     """previews of softer wall thuds"""
     os.makedirs(out, exist_ok=True)
@@ -585,6 +675,8 @@ def monsters(out):
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == 'monsters':
         monsters(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == 'rest':
+        rest(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'thuds':
         thuds(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'deaths':
