@@ -7104,7 +7104,8 @@ pl_s1   tfr     y,x
 pl_end  leas    2,s
 pl_dn   lda     #$39
         sta     $FFA1
-pl_x    clr     $FF40           the disk controller quiet: motor off,
+pl_x    orcc    #$50            (in case DSKCON let interrupts in)
+        clr     $FF40           the disk controller quiet: motor off,
         lda     #$3B            no NMI from it; and should one come,
         sta     $FEFD           it returns at once (RTI), as Disk
         rts                     BASIC's handler won't be there
