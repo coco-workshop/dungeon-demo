@@ -352,7 +352,40 @@ def fade():
     return v * np.clip(t / 0.03, 0, 1)
 
 
-DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade}
+def clatter():
+    """down it goes, and its weapon after it: a thump, then metal
+    bouncing on stone"""
+    t = t_(0.60); r = np.random.default_rng(21)
+    out = fall()[:len(t)] if len(fall()) >= len(t) else np.pad(fall(), (0, len(t) - len(fall())))
+    for at, amt in ((0.12, 1.0), (0.22, 0.6), (0.29, 0.35), (0.34, 0.2)):
+        st = int(at * HI); tt = t[:len(t) - st]
+        ring = sum(sine(tt, f) * env(tt, 0.0005, r.uniform(0.015, 0.04)) for f in r.uniform(1800, 3800, 6))
+        out[st:] += (ring * 0.35 + band(r.standard_normal(len(tt)), 1500, 3800) * env(tt, 0.0003, 0.004)) * amt
+    return out
+
+
+def groan():
+    """a deep groan sinking into a thud"""
+    t = t_(0.70)
+    v = voice(saw(t, glide(t, 110, 95, 55), 0.05, 31), [(500, 1), (850, 0.6), (2300, 0.1)])
+    v = v * np.clip(t / 0.04, 0, 1) * np.clip((0.42 - t) / 0.12, 0, 1)
+    f = fall(); out = v.copy()
+    st = int(0.36 * HI); out[st:] += f[:len(t) - st] * 1.3
+    return out
+
+
+def sigh():
+    """a quiet last breath out, then a soft settling"""
+    t = t_(0.70)
+    breath = sweep_band(noise(len(t)), t, [1400, 900, 600, 450], q=1.5)
+    e = np.clip(t / 0.08, 0, 1) * np.exp(-np.maximum(t - 0.08, 0) / 0.16)
+    st = int(0.38 * HI); out = breath * e
+    tt = t[:len(t) - st]
+    out[st:] += (sine(tt, 65, 45) * env(tt, 0.005, 0.06) + low(noise(len(tt)), 350, 4) * env(tt, 0.004, 0.03) * 2) * 0.6
+    return out
+
+
+DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade, 'clatter': clatter, 'groan': groan, 'sigh': sigh}
 
 
 MONSTERS = {'rat': rat, 'snake': snake, 'slime': slime, 'spider': spider, 'goblin': goblin, 'imp': imp,
