@@ -54,7 +54,7 @@ def run(seedwait,maxkeys,want_frames=False):
     n=0;info=[];levels={};frames=[]
     while n<maxkeys:
         c.step()
-        if not (0x0E00<=c.pc<0x5300 or 0xE000<=c.pc<0xFE00 or 0x0020<=c.pc<0x0400 or 0x4C00<=c.pc<0x6000 or 0xFEF4<=c.pc<0xFEF7): raise SystemExit('PC wild %04x'%c.pc)
+        if not (0x0E00<=c.pc<0x5300 or 0xE000<=c.pc<0xFE00 or 0x0020<=c.pc<0x0400 or 0x0C00<=c.pc<0x0D00 or 0x4C00<=c.pc<0x6000 or 0xFEF4<=c.pc<0xFEF7): raise SystemExit('PC wild %04x'%c.pc)
         if c.pc==S['ak_lp'] and st['k'] is None: st['k']=1   # title, level, end screens
         if c.pc==S['ak_got']: st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
