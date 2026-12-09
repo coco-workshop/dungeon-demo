@@ -215,7 +215,7 @@ st_dat  ldd     ,x++
         sta     $FF20
         lda     #$3C
         sta     $FF23
-        jsr     PcmChk          samples loaded (by DUNGEON.BAS)?
+        jsr     PcmChk          the samples loaded (PcmLoad)?
         andcc   #$BF            FIRQs on (IRQs stay off); the timer
 *                               runs only while a sound plays
 
@@ -239,6 +239,15 @@ ini_lp  jsr     MapBack
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
+        lda     plstage         the samples didn't load: say how far
+        cmpa    #5              it got (0 no Disk BASIC, 1 not 512K,
+        beq     st_snd          2 FAT, 3 no SOUNDS.DAT, 4 reading it)
+        adda    #'0
+        sta     m_nsc
+        lda     #10
+        ldx     #m_nosnd
+        jsr     LogLine
+st_snd
         tst     is6309
         beq     st_n63
         lda     #11
@@ -5971,6 +5980,9 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
+m_nosnd fcc     "SOUND SAMPLES NOT LOADED ("
+m_nsc   fcc     "0)."
+        fcb     0
 m_hello1 fcc    "WELCOME. THE WAY OUT IS TEN LEVELS DOWN."
         fcb     0
 m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
@@ -6996,6 +7008,7 @@ DCSTA   equ     $F0
 PcmLoad ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
+        inc     plstage         (how far it got: 5 = all read)
         lda     #$30            512K? (on 128K page $00 is $30 again)
         sta     $FFA1
         clr     $2000
@@ -7010,10 +7023,12 @@ PcmLoad ldd     $C000           Disk BASIC starts "DK"
         stb     $FFA1
         tsta
         lbne    pl_x
+        inc     plstage
         ldx     #$0800          the FAT, to $0800
         ldb     #2
         jsr     pl_rd
         lbne    pl_x
+        inc     plstage
         ldb     #3              the directory, a sector at a time
 pl_dir  ldx     #$0900
         jsr     pl_rd
@@ -7031,6 +7046,7 @@ pl_cmp  lda     ,x+
         decb
         bne     pl_cmp
         puls    x
+        inc     plstage
         ldb     13,x            found: its first granule
         lda     #PCMPG          into the pages from PCMPG, each at
         sta     pl_pg           $2000 in turn
@@ -7078,6 +7094,7 @@ pl_s1   tfr     y,x
         tfr     a,b             the next granule
         cmpa    #$C0
         blo     pl_gr
+        inc     plstage
         bra     pl_dn
 pl_end  leas    2,s
 pl_dn   lda     #$39
@@ -7107,22 +7124,15 @@ pl_rd1  stb     DCSEC
         tst     DCSTA
         rts
 pl_pg   rmb     1
+plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
-* PcmChk: are the samples in their page (read by PcmLoad)? It
-* starts "SND1".
-PcmChk  lda     #PCMPG
-        sta     $FFA1
-        ldd     $2000
-        cmpd    #$534E
-        bne     pc_x
-        ldd     $2002
-        cmpd    #$4431
+* PcmChk: did PcmLoad read every sample? (plstage 5)
+PcmChk  lda     plstage
+        cmpa    #5
         bne     pc_x
         inc     pcmok
-pc_x    lda     #$39
-        sta     $FFA1
-        rts
+pc_x    rts
 
 TitleScreen
         jsr     ToBuffer
