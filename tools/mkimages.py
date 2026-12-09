@@ -25,6 +25,7 @@ assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
 assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
 assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S['ramend']
 assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
+assert not 0x2000<=S['PcmTry']<0x4000, 'PcmTry is in the samples\' window'
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
@@ -46,6 +47,10 @@ def addfile(name,ext,ftype,ascii_,data,slot,firstg):
     o=sec(17,3)+slot*32; dsk[o:o+32]=e
     return firstg+grans
 g=addfile('DUNGEON','BIN',2,0,binf,0,32)
+# the sampled sounds (tools/pcm.py), as they go in their page: the game
+# reads SOUNDS.DAT itself at start (PcmLoad)
+snd=open(os.path.join(SRC,'sounds.snd'),'rb').read()
+g=addfile('SOUNDS','DAT',1,0,snd,1,g)
 o=sec(17,2); dsk[o:o+256]=fat
 open(OUT+'DUNGEON.dsk','wb').write(dsk)
 print("bin",len(binf),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))

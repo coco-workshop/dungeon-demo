@@ -118,7 +118,12 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 
 **The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a sound plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself and uses nothing else; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
 
-**Sounds as recipes, not recordings.** There's no room for sampled sounds. Each effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+**Sounds as recipes.** Each synthesized effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+
+**And as recordings, with 512K.** The sounds that matter most (a blow landing, a miss, walking into a wall, picking something up) are also samples: a chop, a clank on bone, a clang on armour, a whoosh, a soft thud and a light tinkle. They're made on the PC from shaped noise and decaying partials ([tools/pcm.py](../tools/pcm.py); no recordings needed), 8,000 samples a second, a byte each for the 6-bit DAC, 13K in all. They live in `SOUNDS.DAT` on the disk, and in pages `$00-$01`, which only a 512K machine has.
+
+- **Reading the file.** The first thing the game does, while Disk BASIC is still intact, is check for it (`DK` at `$C000`), check for 512K (on 128K page `$00` is page `$30` again), and read `SOUNDS.DAT` with Disk BASIC's own `DSKCON`: the FAT and the directory from track 17, then the file's granules straight into the pages. No file, no disk BASIC or only 128K: the synthesized sounds play instead.
+- **Playing a sample.** The FIRQ switches the sample's page in at `$2000` for the moment it takes to read one byte, then puts the program's page back. It runs from low RAM, so the program it interrupted is never the one it switched out. The timer runs at the sample's rate while it plays, about a quarter of the CPU for the fraction of a second a sound lasts.
 
 **The messages pick the sounds.** Every event already writes a line to the log, so LogPut looks the message up in a table and plays its sound. No game code had to change.
 
@@ -127,6 +132,8 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 **A home in BASIC's old RAM.** The player has to be in memory whatever the MMU is showing, and the program's pages are full. BASIC's low RAM ($0000-$03FF) is free once the game has taken over, so the player loads at $5800, where the level's arrays go later, and is copied down at start-up. The assembler's `phase` lets it be assembled for where it runs.
 
 ## The disk
+
+**Two files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above).
 
 **`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
 

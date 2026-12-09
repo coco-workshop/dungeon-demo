@@ -104,6 +104,12 @@ floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (N)
+fpcm    equ     LOWVAR+29       playing a sample (fph: the next byte,
+*                               fstep: the end, in page fpg at $2000)
+pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
+fpg     equ     LOWVAR+31       the page of the sample playing
+PCMPG   equ     $00             the samples' first page (and up: on a
+*                               512K CoCo 3, pages $00-$2F are free)
 MVOL1   equ     40              a tune's note volumes: the tune,
 MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
@@ -112,6 +118,8 @@ start   orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
+        jsr     PcmLoad         the samples, from the disk, while
+*                               Disk BASIC is still there to read it
         sta     $FFDF           all-RAM mode
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags must
@@ -191,7 +199,8 @@ st_dat  ldd     ,x++
 * --- GIME setup ---------------------------------------------------
         lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
         sta     $FF90           GIME FIRQs on (only the timer's: sound)
-        clr     $FF91           MMU task 0
+        lda     #$20            MMU task 0; the timer at 3.58 MHz
+        sta     $FF91
         clr     $FF92           no GIME IRQs
         clr     $FF93           no GIME FIRQs
         lda     #$39            $2000-$5FFF: the normal RAM pages
@@ -232,6 +241,7 @@ pal_lp  lda     ,x+
         sta     $FF20
         lda     #$3C
         sta     $FF23
+        jsr     PcmChk          samples loaded (by DUNGEON.BAS)?
         andcc   #$BF            FIRQs on (IRQs stay off); the timer
 *                               runs only while a sound plays
 
@@ -6171,6 +6181,53 @@ regen   fcb     0
 tick    fdb     0
 seed    fdb     1
 
+* PcmTry: A = a sound: if it has a sample (pcmof), play that and
+* return carry set; else carry clear. A blow that lands is a chop, a
+* clank on bone (skeletons), a clang on armour (orcs). Called by Sfx,
+* in low RAM; this must not be at $2000-$3FFF (the samples' window).
+PcmTry  pshs    d,x,cc
+        ldx     #pcmof
+        ldb     a,x
+        beq     pt_no
+        cmpb    #1
+        bne     pt_go
+        lda     mtype
+        cmpa    #4
+        bne     pt_1
+        ldb     #3
+pt_1    cmpa    #5
+        bne     pt_go
+        ldb     #2
+pt_go   orcc    #$50
+        lda     #PCMPG          its page, start, end and timer period,
+        sta     $FFA1           from the table in the first page
+        lda     #7
+        mul
+        addd    #$2000-3
+        tfr     d,x
+        lda     ,x+
+        sta     fpg
+        ldd     ,x
+        std     fph
+        ldd     2,x
+        std     fstep
+        ldx     4,x
+        lda     #$39
+        sta     $FFA1
+        lda     #1
+        sta     fpcm
+        tfr     x,d
+        stb     $FF95
+        sta     $FF94
+        lda     #$20
+        sta     $FF93
+        puls    cc,d,x
+        orcc    #1
+        rts
+pt_no   puls    cc,d,x
+        andcc   #$FE
+        rts
+
 * Work variables (rx..rc must stay in this order). Everything from
 * here to varend is cleared at start: RAM holds garbage at power-on.
 rmbbeg
@@ -6441,7 +6498,29 @@ lowimg
         phase   LOWRUN
 Firq    std     fsv
         lda     $FF93           acknowledge the timer
-        ldd     fph
+        tst     fpcm
+        beq     fq_syn
+* a sample: its page is put at $2000 a moment (the program there
+* is never what was interrupted: this runs from low RAM)
+        lda     fpg
+        sta     $FFA1
+        pshs    x
+        ldx     fph
+        lda     ,x+
+        sta     $FF20
+        stx     fph
+        lda     #$39
+        sta     $FFA1
+        cmpx    fstep
+        puls    x
+        blo     fq_px
+        clr     fpcm            the last one: stop
+        clr     $FF93
+        lda     #$80
+        sta     $FF20
+fq_px   ldd     fsv
+        rti
+fq_syn  ldd     fph
         addd    fstep
         std     fph
         bcc     fq_1
@@ -6555,7 +6634,11 @@ Sfx     tsta
         beq     sx_x
         tst     fquiet          (sound off: nothing)
         bne     sx_x
-        pshs    d,x,cc
+        tst     pcmok           a sampled one instead?
+        beq     sx_syn
+        jsr     PcmTry
+        bcs     sx_x
+sx_syn  pshs    d,x,cc
         orcc    #$50
         clr     fmus
         clr     fvol2
@@ -6586,12 +6669,11 @@ Music   tst     fquiet
         lda     #MDV2
         sta     fdvol2
 sx_go   stx     sfxp
+        clr     fpcm
         lda     #1              (its first part starts at the first
         sta     fseg            sample)
         sta     fcnt
         clr     fvol
-        lda     #$20            the timer at 3.58 MHz
-        sta     $FF91
         ldd     #SNDPER
         stb     $FF95
         sta     $FF94           (this starts it)
@@ -6603,6 +6685,7 @@ sx_x    rts
 SndOff  pshs    a,cc
         orcc    #$50
         clr     $FF93
+        clr     fpcm
         clr     fvol2
         lda     #$80
         sta     $FF20
@@ -6624,6 +6707,8 @@ sn_x    puls    d,y,pc
 * each sound: parts of ticks, step, step change, volume, volume
 * drop, noise; 0 ends it
 sfxtab  fdb     sx_creak,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle
+* each sound's sample (0: none), from sound 0
+pcmof   fcb     0,0,0,5,0,1,4,0,0,6,0,0
 sx_creak
         fcb     6,25,154,255,1,84,4,0
         fcb     5,19,160,0,219,76,4,0
@@ -6826,6 +6911,148 @@ tdread
 * one-shot area (see the sound player): it is shown only before the
 * first level is built over it.
 ********************************************************************
+* PcmLoad: read SOUNDS.DAT (the sampled sounds, tools/pcm.py) from the
+* disk the game came from into page PCMPG, through Disk BASIC's DSKCON,
+* first thing at start (BASIC's low RAM is still intact). Track 17
+* holds the FAT (sector 2) and the directory (3-11); a file is a chain
+* of granules, 9 sectors each, two to a track. No Disk BASIC, or no
+* such file, and the game makes do with its synthesized sounds.
+DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
+DCTRK   equ     $EC             track, sector, buffer, status
+DCSEC   equ     $ED
+DCBPT   equ     $EE
+DCSTA   equ     $F0
+PcmLoad ldd     $C000           Disk BASIC starts "DK"
+        cmpd    #$444B
+        lbne    pl_x
+        lda     #$30            512K? (on 128K page $00 is $30 again)
+        sta     $FFA1
+        clr     $2000
+        lda     #PCMPG
+        sta     $FFA1
+        lda     #$A5
+        sta     $2000
+        lda     #$30
+        sta     $FFA1
+        lda     $2000
+        ldb     #$39
+        stb     $FFA1
+        tsta
+        lbne    pl_x
+        ldx     #$0800          the FAT, to $0800
+        ldb     #2
+        jsr     pl_rd
+        lbne    pl_x
+        ldb     #3              the directory, a sector at a time
+pl_dir  ldx     #$0900
+        jsr     pl_rd
+        lbne    pl_x
+pl_ent  lda     ,x              (0: deleted; $FF: the end)
+        lbeq    pl_nx
+        inca
+        lbeq    pl_x
+        ldu     #pl_nam
+        pshs    x
+        ldb     #11
+pl_cmp  lda     ,x+
+        cmpa    ,u+
+        lbne    pl_ne
+        decb
+        bne     pl_cmp
+        puls    x
+        ldb     13,x            found: its first granule
+        lda     #PCMPG          into the pages from PCMPG, each at
+        sta     pl_pg           $2000 in turn
+        sta     $FFA1
+        ldy     #$2000
+pl_gr   pshs    b               a granule: its track and sector
+        lsrb
+        cmpb    #17             (track 17, the directory's, skipped)
+        blo     pl_g1
+        incb
+pl_g1   stb     DCTRK
+        lda     ,s
+        anda    #1
+        ldb     #9
+        mul
+        incb
+        stb     DCSEC
+        puls    b
+        ldx     #$0800          what follows it, from the FAT
+        lda     b,x
+        ldb     #9              sectors in it: 9, or for the last
+        cmpa    #$C0            ($C0 + n) n
+        blo     pl_s
+        tfr     a,b
+        andb    #$1F
+pl_s    pshs    a,b
+pl_sec  cmpy    #$4000          a page full: the next
+        blo     pl_s1
+        lda     pl_pg
+        inca
+        cmpa    #PCMPG+8        (64K at most)
+        bhs     pl_end
+        sta     pl_pg
+        sta     $FFA1
+        ldy     #$2000
+pl_s1   tfr     y,x
+        ldb     DCSEC
+        bsr     pl_rd1
+        bne     pl_end
+        leay    256,y
+        inc     DCSEC
+        dec     1,s
+        bne     pl_sec
+        puls    a,b
+        tfr     a,b             the next granule
+        cmpa    #$C0
+        blo     pl_gr
+        bra     pl_dn
+pl_end  leas    2,s
+pl_dn   lda     #$39
+        sta     $FFA1
+pl_x    rts
+pl_ne   puls    x
+pl_nx   leax    32,x
+        cmpx    #$0A00
+        lblo    pl_ent
+        ldb     DCSEC
+        incb
+        cmpb    #12
+        lblo    pl_dir
+        rts
+* read sector B of track 17 (pl_rd) or of DCTRK (pl_rd1) to X; Z set if
+* all went well
+pl_rd   lda     #17
+        sta     DCTRK
+pl_rd1  stb     DCSEC
+        stx     DCBPT
+        lda     #2
+        sta     DCOPC
+        pshs    x,y,u
+        ldx     $C004
+        jsr     ,x
+        puls    x,y,u
+        tst     DCSTA
+        rts
+pl_pg   rmb     1
+pl_nam  fcc     "SOUNDS  DAT"
+
+* PcmChk: are the samples in their page (read by PcmLoad)? It
+* starts "SND1".
+PcmChk  lda     #PCMPG
+        sta     $FFA1
+        ldd     $2000
+        cmpd    #$534E
+        bne     pc_x
+        ldd     $2002
+        cmpd    #$4431
+        bne     pc_x
+        inc     pcmok
+pc_x    lda     #$39
+        sta     $FFA1
+        rts
+
 TitleScreen
         jsr     ToBuffer
         clr     rx              a black view

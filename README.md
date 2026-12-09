@@ -14,7 +14,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Light:** your torch burns down as time passes, and the dark closes in.
 - **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
-- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound.
+- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound. With 512K, the fights, bumps and pickups use sampled sounds.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
@@ -32,7 +32,7 @@ The game needs a **CoCo 3 with 128K** or more.
 | File | Use |
 |---|---|
 | [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. |
-| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary. |
+| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary (without the disk's SOUNDS.DAT it plays only the simpler sounds). |
 
 In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-ram 128` or `-ram 512` both work).
 

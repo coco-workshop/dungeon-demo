@@ -34,6 +34,11 @@ SFX = {
     'found':  [(56, 660, 660, 88, 72, SQ), (56, 880, 880, 88, 72, SQ), (104, 1100, 1100, 88, 0, SQ)],
     'fizzle': [(320, 3000, 400, 80, 0, NZ)],
 }
+# sounds that have a sample in place of their synthesized one, when
+# SOUNDS.BIN is loaded (tools/pcm.py; its numbers, from 1: chop, clang,
+# clank, whoosh, thud, tinkle). A hit is a chop, clank or clang by the
+# monster (PcmTry).
+PCM = {'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6}
 # the message that plays each (see LogPut)
 MSG = [('m_open', 'creak'), ('m_unlock', 'creak'), ('m_locked', 'rattle'), ('m_bump', 'thud'),
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
@@ -131,7 +136,9 @@ def main():
            '* each sound: parts of ticks, step, step change, volume, volume',
            '* drop, noise; 0 ends it']
     out.append('sfxtab  fdb     ' + ','.join('sx_' + n for n in names))
-    total = 2 * len(names)
+    out.append('* each sound\'s sample (0: none), from sound 0')
+    out.append('pcmof   fcb     0,' + ','.join(str(PCM.get(n, 0)) for n in names))
+    total = 3 * len(names) + 1
     for n in names:
         out.append('sx_%s' % n)
         for p in SFX[n]:

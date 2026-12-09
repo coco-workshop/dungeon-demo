@@ -77,7 +77,15 @@ class CPU:
         r=a+b; s.C=r>>8&1; s.V=int((~(a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
     def push(s,v): s.s=(s.s-1)&0xFFFF; s.wr(s.s,v)
     def pull(s): v=s.rd(s.s); s.s=(s.s+1)&0xFFFF; return v
+    dsk=None        # an RS-DOS disk image: Disk BASIC's DSKCON (reads) at $C100
+    def dskcon(s):
+        t,sec=s.rd(0xEC),s.rd(0xED); buf=s.rd(0xEE)<<8|s.rd(0xEF)
+        o=(t*18+sec-1)*256
+        for i in range(256): s.wr((buf+i)&0xFFFF,s.dsk[o+i])
+        s.wr(0xF0,0)
+        s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS
     def step(s):
+        if s.dsk is not None and s.pc==0xC100: s.dskcon(); return
         # GIME timer: counts at 3.58 MHz (about 9 counts per instruction
         # here); its FIRQ, when enabled and not masked, goes via $FEF4
         per=s.m[0xFF94]<<8|s.m[0xFF95]

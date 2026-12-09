@@ -29,11 +29,11 @@ DUNGEON needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K) |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K; `-ram 512` for the better sounds) |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
+**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. On a CoCo 3 with **512K**, started from the disk, the blows, misses, bumps and pickups are recorded-style sounds (a chop or a clang, a whoosh, a soft thud, a tinkle); on 128K they're simpler. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 

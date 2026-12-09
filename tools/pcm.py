@@ -1,8 +1,17 @@
 """Sampled sound effects for DUNGEON: made here from noise and
 decaying partials (no recordings needed), then cut down to what the
-CoCo plays: RATE samples a second, 4 bits each, two to a byte.
+CoCo plays: each at its own rate (8,000 samples a second), a
+byte a sample, ready for the 6-bit DAC.
 
-Usage: python3 tools/pcm.py [OUTDIR]   previews as WAV (default build/pcm)
+They go in src/sounds.snd, which the build puts on the disk as
+SOUNDS.DAT. On a 512K CoCo 3 the game reads it at start into the free
+pages from $00 (PcmLoad), each 8K page holding whole sounds. The first
+starts "SND1", then for each sound its page, its start and end (as
+the page is seen at $2000) and the GIME timer's period for its rate.
+Without it (or on 128K) the game plays its synthesized sounds.
+
+Run it only when a sound changes (it needs numpy and scipy):
+  python3 tools/pcm.py [PREVIEWDIR]     also writes WAV previews
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
@@ -11,8 +20,6 @@ import numpy as np
 from scipy import signal
 
 HI = 48000                     # made at this rate, then cut down
-RATE = 8000                    # what the CoCo plays
-BITS = 4
 rng = np.random.default_rng(1)
 
 
@@ -127,37 +134,52 @@ SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud'
 PEAK = {'thud': 0.6, 'tinkle': 0.55}      # how loud each sits (1 = the most)
 
 
-# 4 bits a sample, companded: each code is one of these DAC levels
-# (6 bits, 32 the middle), close together near the middle so quiet
-# tails keep their shape
-LEVELS = [0, 2, 4, 7, 11, 16, 23, 31, -2, -4, -7, -11, -16, -23, -31, 0]
+# name: rate (samples a second); the order is the sounds' numbers
+RATES = {'chop': 8000, 'clang': 8000, 'clank': 8000, 'whoosh': 8000, 'thud': 8000, 'tinkle': 8000}
+CLOCK = 3579545                          # the GIME timer's clock
+PAGE = 8192
+PCMPG = 0x00                             # the first page (as in dungeon.asm)
 
 
-def coco(x, peak=1.0):
-    """down to RATE and companded 4-bit codes"""
-    y = signal.resample_poly(x, RATE, HI)
+def coco(x, rate, peak=1.0):
+    """down to rate, then to the DAC's 6 bits (as bytes for $FF20)"""
+    y = signal.resample_poly(x, rate, HI)
     y = y / np.max(np.abs(y)) * peak * 31
-    lv = np.array(LEVELS[:15])
-    return np.argmin(np.abs(y[:, None] - lv[None, :]), axis=1)
+    lv = np.clip(np.round(y), -31, 31).astype(int)
+    return bytes(((32 + int(v)) & 63) << 2 for v in lv)
 
 
-def wav(path, codes, rate=RATE, up=3):
-    d = bytes(((32 + LEVELS[c]) & 63) << 2 for c in codes for _ in range(up))
-    d += bytes([128]) * (rate * up // 4)
+def wav(path, data, rate, up=None):
+    up = up or max(1, 24000 // rate)
+    d = bytes(b for b in data for _ in range(up)) + bytes([128]) * (rate * up // 4)
     with wave.open(path, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(1); w.setframerate(rate * up); w.writeframes(d)
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'pcm')
-    os.makedirs(out, exist_ok=True)
-    total = 0
-    for name, fn in SOUNDS.items():
-        q = coco(fn(), PEAK.get(name, 1.0))
-        wav(os.path.join(out, name + '.wav'), q)
-        total += (len(q) + 1) // 2
-        print('%-7s %4d samples, %4d bytes' % (name, len(q), (len(q) + 1) // 2))
-    print('total', total, 'bytes')
+    here = os.path.dirname(os.path.abspath(__file__))
+    prev = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', 'build', 'pcm')
+    os.makedirs(prev, exist_ok=True)
+    names = list(RATES)
+    head = 4 + 7 * len(names)
+    pages = [bytearray(head)]            # the table goes in later
+    table = b'SND1'
+    for name in names:
+        d = coco(SOUNDS[name](), RATES[name], PEAK.get(name, 1.0))
+        assert len(d) <= PAGE, name
+        wav(os.path.join(prev, name + '.wav'), d, RATES[name])
+        if len(pages[-1]) + len(d) > PAGE:
+            pages.append(bytearray())
+        pg = PCMPG + len(pages) - 1
+        start = 0x2000 + len(pages[-1]); pages[-1] += d
+        per = round(CLOCK / RATES[name])
+        table += bytes([pg, start >> 8, start & 255, (start + len(d)) >> 8, (start + len(d)) & 255, per >> 8, per & 255])
+        print('%-7s %5d samples at %d a second, page $%02X' % (name, len(d), RATES[name], pg))
+    pages[0][:head] = table
+    assert len(pages) <= 8
+    out = b''.join(bytes(p) + (bytes(PAGE - len(p)) if k < len(pages) - 1 else b'') for k, p in enumerate(pages))
+    open(os.path.join(here, '..', 'src', 'sounds.snd'), 'wb').write(out)
+    print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
 if __name__ == '__main__':

@@ -2,7 +2,12 @@
 (DUNGEON.BIN), the way LOADM leaves it."""
 import os
 
-def start(c, path):
+def start(c, path, dsk=None):
+    """load a DECB binary; with dsk (a disk image's bytes), Disk BASIC's
+    signature and a DSKCON that reads it are there too"""
+    if dsk is not None:
+        c.dsk = dsk
+        for a, v in ((0xC000, 0x44), (0xC001, 0x4B), (0xC004, 0xC1), (0xC005, 0x00)): c.wr(a, v)
     r = open(path, 'rb').read()
     i = 0                                   # DECB blocks: 0, length, address, bytes
     while r[i] == 0:
