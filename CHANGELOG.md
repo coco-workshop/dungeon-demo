@@ -9,6 +9,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **Sound**, after The Long Dusk's player: the GIME timer's FIRQ makes 3,000 samples a second for the 6-bit DAC while something plays (and is off otherwise). Effects made of pitch slides and fades of square waves or noise ([tools/sfx.py](tools/sfx.py)): doors creak and rattle, walls thud and sound hollow, blows, misses, wounds, deaths, pickups, discoveries, and the torch going out. The log's messages pick them (LogPut), so no game code changed.
 - **Title music:** something dreadful in D minor over a bass heartbeat, two voices, looping till a key.
 - **Level music:** a falling phrase on each level's screen, a semitone lower each level deeper (the notes table is chromatic, so moving its pointer transposes). **End music:** a dirge when you die, daylight when you get out.
+- **Doors in the dark** get a dotted outline like the walls': dots along the top (a doorway's opening) and down the edges.
+- The title screen's doors match the game's: two leaves with barred windows and iron knobs.
+- Music is quieter (its two voices at 40 and 28 of 124), so the sounds stand out.
 - **N turns sound off or on**, as N does for The Long Dusk's music.
 - The player lives in BASIC's old low RAM ($0000-$03FF), copied there at start; the tunes are read where they load ($5800 up) before the first level is built. The assembler learnt `phase`/`dephase` and `rti`; the test emulator has the CC flags, `RTI` and the GIME timer's FIRQ.
 

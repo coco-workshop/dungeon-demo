@@ -99,8 +99,8 @@ floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (N)
-MVOL1   equ     60              a tune's note volumes: the tune,
-MVOL2   equ     44              the bass
+MVOL1   equ     40              a tune's note volumes: the tune,
+MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
 MDV2    equ     3
 start   orcc    #$50            interrupts off: we own the machine
@@ -3131,9 +3131,11 @@ fd_lp   ldx     fptr
         ldx     colhp
         lda     a,x
         sta     colh
-        tst     wcol
-        lbeq    fd_nx           not in the dark
-        lda     colh
+        tst     wcol            in the dark: only a dotted outline
+        bne     fd_lit          (DkDoor, in the data page)
+        jsr     DkDoor
+        lbra    fd_nx
+fd_lit  lda     colh
         lsra
         sta     tmp1
         nega
@@ -6749,10 +6751,15 @@ ts_rts  rts
 
 tsdoor  fcb     28,48,40,46,$44     a stone wall
         fcb     28,48,40,1,$55      its top edge
-        fcb     40,56,16,38,$EE     the door
-        fcb     40,56,16,1,$00
-        fcb     52,74,1,4,$00       knob
-        fcb     47,56,1,38,$33      planks
+        fcb     40,56,16,38,$EE     the doors (two leaves, as in the
+        fcb     40,56,16,1,$00      game: barred windows, iron knobs)
+        fcb     48,56,1,38,$0E
+        fcb     42,61,4,8,$00
+        fcb     42,61,3,8,$0E
+        fcb     50,61,4,8,$00
+        fcb     50,61,3,8,$0E
+        fcb     46,75,1,4,$00
+        fcb     50,75,1,4,$00
         fcb     30,70,2,10,$EE      torch handles
         fcb     64,70,2,10,$EE
         fcb     29,62,4,8,$DD       flames
@@ -8089,6 +8096,64 @@ df_e    leas    1,s
         lda     tmp1
         jmp     min1
 
+
+* DkDoor: in the dark, a door or doorway in column ccol is only a
+* dotted outline, like the walls': dots along its top (for a doorway,
+* the top of the opening) and down its edges to the floor
+DkDoor  lda     colh
+        lsra
+        sta     tmp1
+        nega
+        adda    #64
+        sta     ry              the top of the door
+        lda     fkind
+        cmpa    #4
+        bne     dk_1
+        lda     colh            a doorway: below its lintel
+        lsra
+        lsra
+        lsra
+        jsr     min1
+        adda    ry
+        sta     ry
+dk_1    jsr     DEdge
+        tsta
+        bne     dk_e
+        lda     ccol            not an edge: a dot along the top
+        sta     rx
+        lda     #1
+        sta     rw
+        jmp     HDash
+dk_e    ldb     #$0F            an edge: dots down it, on its outer
+        stb     cmask           pixel, every 4th row to the floor
+        ldb     #$50
+        cmpa    #1
+        beq     dk_2
+        ldb     #$F0
+        stb     cmask
+        ldb     #$05
+dk_2    stb     cval
+        lda     #64
+        adda    colh
+        suba    ry
+        sta     rh
+        lda     ry
+        ldb     #STRIDE
+        mul
+        addd    fbase
+        tfr     d,x
+        ldb     ccol
+        abx
+dk_lp   lda     ,x
+        anda    cmask
+        ora     cval
+        sta     ,x
+        leax    4*STRIDE,x
+        lda     rh
+        suba    #4
+        sta     rh
+        bhi     dk_lp
+        rts
 
 * the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
 legend  fcb     4,3,14
