@@ -6096,7 +6096,8 @@ mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
 fihgt   fcb     0                   FloorItem: height, 16ths of the strip
 wstep   fcb     0                   DoorBits: the window's bar spacing,
-wx      fcb     0                   and the next bar's column
+wx      fcb     0                   and the next column,
+wcnt    fcb     0                   and the columns left
 mwall   fcb     0                   this square a wall,
 mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
@@ -7798,9 +7799,9 @@ DoorBits
         lbeq    db_x
         lda     #1
         sta     rw
-* a barred window: half the door wide round its middle (at least 5
-* bytes), 1/8 of the way down and 1/4 of it high: black, with four
-* wood bars spread evenly across it
+* a barred window: half the door wide round its middle (2 bytes at
+* least), 1/8 of the way down and 1/4 of it high, column by column so
+* it leans with the door: black, with four wood bars spread evenly
         ldx     fptr
         ldb     10,x            the middle column
         cmpb    #$FF
@@ -7808,20 +7809,19 @@ DoorBits
         lda     9,x             width: half the door's columns
         suba    8,x
         lsra
-        cmpa    #5
+        cmpa    #2
         lblo    fd_kb           (too small to see: no window)
-        sta     rw
-        sta     wstep           (its width, for the bars)
-        lda     rw
+        sta     wstep           (its width)
         lsra
         pshs    a
-        ldx     fptr
-        ldb     10,x
         subb    ,s+
-        stb     rx              its left column
-        stb     wx
-        ldb     10,x
+        stb     wx              its left column
+        clr     tmp2            (bars: every width/5 columns)
+        lda     wstep
+        sta     wcnt
+fd_wc   ldb     wx              each column of it
         jsr     DoorAt
+        stb     rx
         ldb     #8
         jsr     DFrac
         adda    dtop
@@ -7830,40 +7830,46 @@ DoorBits
         jsr     DFrac
         sta     rh
         clr     rc
-        jsr     FillRect
+        lda     tmp2            a bar here?
+        adda    #5
+        cmpa    wstep
+        blo     fd_w1
+        suba    wstep
+        ldb     wcnt
+        cmpb    wstep           (not in its first column)
+        beq     fd_w1
+        ldb     #$0E
+        stb     rc
+fd_w1   sta     tmp2
         lda     #1
         sta     rw
-        lda     #$0E            bars: a wood pixel at k*width/5
-        sta     rc
-        lda     #1
-        sta     tmp2
-fd_wb   lda     wstep
-        ldb     tmp2
-        mul
-        tfr     b,a
-        ldb     #5
-        jsr     Div
-        adda    wx
-        sta     rx
         jsr     FillRect
-        inc     tmp2
-        lda     tmp2
-        cmpa    #5
-        blo     fd_wb
-* the knob: iron, round (3 bytes wide, its corners trimmed), half way
-* down
+        inc     wx
+        dec     wcnt
+        bne     fd_wc
+* the knob: iron, round (3 bytes wide, its corners trimmed, kept on
+* the door), half way down; on a narrow door just a dot
 fd_kb   ldx     fptr
         ldb     11,x
         cmpb    #$FF
-        lbeq    db_x
-        decb                    (needs its three columns on the door)
-        cmpb    8,x
-        lblo    db_x
-        addb    #3
-        cmpb    9,x
-        lbhi    db_x
-        subb    #2
-        jsr     DoorAt
+        lbeq    fd_pl
+        lda     9,x
+        suba    8,x
+        cmpa    #3
+        blo     fd_k3           (narrow: one byte)
+        lda     8,x             centre between first+1 and last-1
+        inca
+        pshs    a
+        cmpb    ,s+
+        bhs     fd_k0
+        tfr     a,b
+fd_k0   lda     9,x
+        suba    #2
+        pshs    a
+        cmpb    ,s+
+        bls     fd_k2
+        tfr     a,b
+fd_k2   jsr     DoorAt
         decb
         stb     rx
         ldb     #10             1/10 of the door high, 3 rows at least
@@ -7889,6 +7895,21 @@ fd_k1   sta     tmp2
         sta     rh
         ldx     #kn_end
         jsr     Pat3
+        bra     fd_pl
+fd_k3   jsr     DoorAt          a narrow door's knob: a byte, 1/12 high
+        stb     rx
+        ldb     #12
+        jsr     DFrac
+        sta     rh
+        lda     dhgt
+        lsra
+        adda    dtop
+        sta     ry
+        lda     #1
+        sta     rw
+        clr     rc
+        jsr     FillRect
+fd_pl
         lda     fkind           a locked door: a brass padlock in the
         cmpa    #3              middle, a quarter of the door wide,
         bne     db_x            just below half way
@@ -7900,11 +7921,14 @@ fd_k1   sta     tmp2
         ldx     fptr
         lda     9,x
         suba    8,x
+        cmpa    #4
+        blo     db_x
         lsra
         lsra
         cmpa    #2
-        blo     db_x
-        sta     gw
+        bhs     fd_p1
+        lda     #2
+fd_p1   sta     gw
         lsra
         nega
         adda    ccol
