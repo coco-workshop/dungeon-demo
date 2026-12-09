@@ -167,6 +167,134 @@ def reveal():
     return out
 
 
+# --- monsters --------------------------------------------------------
+def saw(t, f, jitter=0.0, seed=0):
+    """a buzzy voice: a sawtooth whose pitch f (Hz, or an array) wavers"""
+    r = np.random.default_rng(seed)
+    f = np.broadcast_to(np.asarray(f, float), t.shape).copy()
+    if jitter:
+        f *= 1 + jitter * low(r.standard_normal(len(t)), 30, 2) * 8
+    ph = np.cumsum(f) / HI
+    return 2 * (ph % 1) - 1
+
+
+def voice(x, formants):
+    """through a throat: parallel bands at the vowel's formants"""
+    return sum(band(x, f * 0.85, f * 1.15) * g for f, g in formants)
+
+
+def glide(t, *pts):
+    """a pitch through pts, evenly over the sound"""
+    return np.interp(t / t[-1], np.linspace(0, 1, len(pts)), pts)
+
+
+def rat():
+    t = t_(0.30); out = np.zeros_like(t)
+    for at in (0.0, 0.13):
+        st = int(at * HI); tt = t[:int(0.09 * HI)]
+        f = glide(tt, 2600, 3500, 3000) * (1 + 0.03 * np.sin(2 * np.pi * 45 * tt))
+        out[st:st + len(tt)] += sine(tt, f) * env(tt, 0.004, 0.05)
+    return out
+
+
+def snake():
+    t = t_(0.55)
+    e = np.clip(t / 0.04, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
+    return band(noise(len(t)), 2400, 3900, 4) * e * (1 + 0.15 * np.sin(2 * np.pi * 9 * t))
+
+
+def slime():
+    t = t_(0.45)
+    x = sweep_band(noise(len(t)), t, [250, 700, 400, 900, 200], q=4) * env(t, 0.02, 0.2) * 1.5
+    for at, f in ((0.08, 380), (0.2, 520), (0.31, 330)):
+        st = int(at * HI); tt = t[:int(0.06 * HI)]
+        x[st:st + len(tt)] += sine(tt, glide(tt, f, f * 2)) * env(tt, 0.003, 0.02) * 0.8
+    return x
+
+
+def spider():
+    t = t_(0.40); out = np.zeros_like(t); r = np.random.default_rng(9)
+    at = 0.0
+    while at < 0.34:
+        st = int(at * HI); tt = t[:len(t) - st]
+        out[st:] += band(r.standard_normal(len(tt)), 2200, 3800) * env(tt, 0.0003, 0.003) * r.uniform(0.5, 1)
+        at += r.uniform(0.018, 0.04)
+    return out * (1 - t / t[-1] * 0.5)
+
+
+def goblin():
+    """a nasty little cackle: heh-heh-heh"""
+    t = t_(0.50); out = np.zeros_like(t)
+    for k, at in enumerate((0.0, 0.15, 0.30)):
+        st = int(at * HI); tt = t[:int(0.12 * HI)]
+        v = voice(saw(tt, 330 - 20 * k, 0.02, k), [(550, 1), (1800, 0.7), (2600, 0.3)])
+        v += band(noise(len(tt)), 1500, 3500) * 0.15
+        out[st:st + len(tt)] += v * env(tt, 0.01, 0.05)
+    return out
+
+
+def imp():
+    """a shriek"""
+    t = t_(0.40)
+    f = glide(t, 900, 1400, 1100)
+    v = voice(saw(t, f, 0.04, 2), [(1200, 1), (2500, 0.6)]) + band(noise(len(t)), 2000, 3800) * 0.3
+    return v * env(t, 0.02, 0.15)
+
+
+def skeleton():
+    """bones rattling"""
+    t = t_(0.45); out = np.zeros_like(t); r = np.random.default_rng(4)
+    at = 0.0
+    while at < 0.38:
+        st = int(at * HI); tt = t[:len(t) - st]
+        f = r.uniform(700, 2200)
+        out[st:] += band(r.standard_normal(len(tt)), f * 0.7, min(3900, f * 1.4)) * env(tt, 0.0005, 0.007) * r.uniform(0.4, 1)
+        at += r.uniform(0.012, 0.035)
+    return out * env(t, 0.01, 0.25)
+
+
+def orc():
+    """a deep, angry grunt"""
+    t = t_(0.40)
+    am = 1 + 0.5 * np.sin(2 * np.pi * 28 * t)
+    v = voice(saw(t, glide(t, 120, 105, 90), 0.03, 5), [(600, 1), (1000, 0.6), (2400, 0.15)])
+    v += low(noise(len(t)), 500) * 0.3
+    return v * am * env(t, 0.02, 0.18)
+
+
+def troll():
+    """a roar from deep in the chest"""
+    t = t_(0.70)
+    am = 1 + 0.6 * np.sin(2 * np.pi * 19 * t)
+    v = voice(saw(t, glide(t, 70, 85, 60), 0.04, 6), [(700, 1), (1150, 0.7), (2500, 0.2)])
+    v += band(noise(len(t)), 200, 1200) * 0.5
+    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1) ** 0.6) ** 1.5
+    return v * am * e
+
+
+def wraith():
+    """a long, hollow moan"""
+    t = t_(0.80)
+    f = glide(t, 330, 300, 240) * (1 + 0.025 * np.sin(2 * np.pi * 5 * t))
+    v = voice(sine(t, f) * 0.6 + saw(t, f) * 0.4, [(350, 1), (800, 0.4)])
+    v += band(noise(len(t)), 300, 1500) * 0.25
+    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 1.2
+    return v * e
+
+
+def vampire():
+    """a hiss through the teeth, over a low snarl"""
+    t = t_(0.50)
+    hiss = band(noise(len(t)), 1800, 3900, 3) * 0.9
+    snarl = voice(saw(t, glide(t, 150, 120), 0.03, 8), [(500, 1), (1500, 0.5)]) * 0.5
+    e = np.clip(t / 0.05, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
+    return (hiss + snarl) * e
+
+
+MONSTERS = {'rat': rat, 'snake': snake, 'slime': slime, 'spider': spider, 'goblin': goblin, 'imp': imp,
+            'skeleton': skeleton, 'orc': orc, 'troll': troll, 'wraith': wraith, 'vampire': vampire}
+
+
 SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle, 'step1': step1, 'step2': step2, 'reveal': reveal}
 PEAK = {'thud': 0.6, 'tinkle': 0.55, 'step1': 0.4, 'step2': 0.4, 'reveal': 0.5}      # how loud each sits (1 = the most)
 
@@ -219,5 +347,17 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
+def monsters(out):
+    """previews of the monsters' noises (not in the game yet)"""
+    os.makedirs(out, exist_ok=True)
+    for name, fn in MONSTERS.items():
+        d = coco(fn(), 8000, 0.85)
+        wav(os.path.join(out, name + '.wav'), d, 8000)
+        print('%-8s %5d samples' % (name, len(d)))
+
+
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 2 and sys.argv[1] == 'monsters':
+        monsters(sys.argv[2])
+    else:
+        main()
