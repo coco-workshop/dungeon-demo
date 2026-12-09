@@ -269,7 +269,7 @@ def rects(rows):
     h, w = len(rows), len(rows[0])
     done = [[False] * w for _ in range(h)]
     order = sorted({c for r in rows for c in r if c != '.'},
-                   key=lambda c: -sum(r.count(c) for r in rows))
+                   key=lambda c: (-sum(r.count(c) for r in rows), c))
     out = []
     for k, col in enumerate(order):
         later = set(order[k + 1:])

@@ -2,6 +2,8 @@
 
 A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two hours of conversation with Claude AI.
 
+**How to play:** the [user guide](docs/USER_GUIDE.md). **How it works:** the [technical brief](docs/TECHNICAL.md).
+
 ![Title screen](docs/images/title_screen.png)
 ![Walking and turning](docs/images/turn45_preview.png)
 
@@ -21,7 +23,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in about two h
   - You lose it beyond 8 steps; it then drifts back towards home.
 - **Doors and keys:** some doors are locked, and their keys are always on the same level.
 - **Traps:** you may spot one as you go, or search for them with **S**.
-- **Secret doors:** each level has 2 + level/3 of them, in walls between two corridors. They look like wall. Walking into one, "THIS WALL SOUNDS HOLLOW..."; searching (**S**) beside it finds it 3 times in 4, and it becomes an ordinary door.
+- **Secret doors:** each level has 3 + level/3 of them, in walls between two corridors. They look like wall. Walking into one, "THIS WALL SOUNDS HOLLOW..."; searching (**S**) beside it finds it 3 times in 4, and it becomes an ordinary door.
 - **Hidden room:** every level has a sealed 3×3 room, reached only through a secret door on its right side. A spare torch lies inside, and from level 2 the level's better weapon is in there too.
 - **Items:** torches and better weapons (dagger, sword, axe), and stairs down to the next level.
 - **Title screen:** DUNGEON in block letters, a doorway between two torches, and "PRESS ANY KEY".

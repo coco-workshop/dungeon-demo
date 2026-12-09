@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.15.1] - 2026-12-08
+
+### Added
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md): a user guide with pictures (the screen, keys, torch, map, things you find, secret doors and the hidden room, monsters with their numbers, fighting, levels and endings, tips).
+- [docs/TECHNICAL.md](docs/TECHNICAL.md): a technical brief (the 3D view, drawing fast, sprites, text and double buffering, memory and pages, the ROM pack, the world, the map's fog, tools, building and changing it).
+- [tools/stress.py](tools/stress.py): boots with random RAM and presses random keys.
+
+### Changed
+- [tools/build.py](tools/build.py) also runs [tools/sprites.py](tools/sprites.py); the sprite rectangles come out in a fixed order (they could swap places between builds).
+
 ## [0.15.0] - 2026-12-08
 
 ### Changed
