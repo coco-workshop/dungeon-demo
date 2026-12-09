@@ -873,6 +873,12 @@ k_stair lda     level
         jsr     EndScreen
         jmp     NewGame
 k_s1    inc     level
+        lda     hp              a breather on the stairs: +6 HP
+        adda    #6
+        cmpa    #MAXHP
+        bls     k_s2
+        lda     #MAXHP
+k_s2    sta     hp
         jsr     NewLevel
         lda     #1              the "you descend" screen
         jsr     LevelScreen
@@ -1606,10 +1612,10 @@ gw_done
 
         bsr     gn_cnt          monsters: 6 + level, up to 14
 gm_lp   jsr     RandFree
-        lda     level           the first min(2*level+1, 11) of the
-        lsla                    types, weakest first (mpool): rats,
-        inca                    snakes and slimes on level 1, then
-        cmpa    #NMON           two more each level
+        lda     level           the first min(level+2, 11) of the
+        adda    #2              types, weakest first (mpool): rats,
+*                               snakes and slimes on level 1, then
+        cmpa    #NMON           one more each level
         bls     gm_1
         lda     #NMON
 gm_1    jsr     RandN
