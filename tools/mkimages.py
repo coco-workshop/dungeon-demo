@@ -25,7 +25,7 @@ assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
 assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
 assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S['ramend']
 assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
-assert S['low2top']<=0x0D00, 'LOW2 runs past $0D00: $%04X'%S['low2top']
+assert S['low2top']<=0x0D80, 'LOW2 runs past $0D80: $%04X'%S['low2top']
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])

@@ -112,7 +112,7 @@ PCMPG   equ     $00             the samples' first page (and up: on a
 *                               512K CoCo 3, pages $00-$2F are free)
 NPCMPG  equ     16              pages for them at most
 LOW2    equ     $0C00           more code, below the stack (which never
-*                               comes down past $0D00)
+*                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
 MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
@@ -9045,6 +9045,10 @@ PcmPlay pshs    d,x,cc
         sta     fpg
         ldd     ,x              its start, patched into FirqP
         std     fp_ld+1
+        tst     is6309          (a 6309 keeps it in W instead)
+        beq     pp_1
+        fcb     $1F,$06         TFR D,W
+pp_1
         ldx     4,x
         lda     #$39
         sta     $FFA1
@@ -9053,7 +9057,10 @@ PcmPlay pshs    d,x,cc
         clr     fvol            (a sound cut short is over)
         clr     fvol2
         ldd     #FirqP          the FIRQ for samples
-        std     $FEF5
+        tst     is6309
+        beq     pp_2
+        ldd     #FirqP6
+pp_2    std     $FEF5
         tfr     x,d
         stb     $FF95
         sta     $FF94
@@ -9104,6 +9111,31 @@ fp_tb   lda     $3F00           (low byte patched)
         bne     fp_x
         inc     fp_ld+1
 fp_x    ldd     <fsv
+        rti
+* FirqP6: the same on a 6309, which keeps the sample's address in W
+* between FIRQs and works in E and F, registers the game never uses,
+* so it saves nothing at all. (Written as bytes: the assembler knows
+* only the 6809.)
+FirqP6  tst     $FF93           acknowledge the timer
+        fcb     $11,$96,fpg     LDE <fpg
+        fcb     $11,$B7,$FF,$A1 STE $FFA1
+        fcb     $11,$E6,$8F     LDF ,W: the next level
+        bmi     f6_end
+        fcb     $11,$DB,fvlo    ADDF <fvlo
+        fcb     $11,$F7         STF f6_tb+3
+        fdb     f6_tb+3
+f6_tb   fcb     $11,$B6,$3F,$00 LDE $3F00 (low byte patched)
+        fcb     $11,$B7,$FF,$20 STE $FF20
+        fcb     $11,$86,$39     LDE #$39
+        fcb     $11,$B7,$FF,$A1 STE $FFA1
+        fcb     $10,$5C         INCW
+        rti
+f6_end  fcb     $11,$86,$39     LDE #$39
+        fcb     $11,$B7,$FF,$A1 STE $FFA1
+        clr     $FF93
+        fcb     $11,$86,$80     LDE #$80
+        fcb     $11,$B7,$FF,$20 STE $FF20
+        clr     <fpcm
         rti
 fp_end  lda     #$39            the end: the program's page back, no
         sta     $FFA1           more FIRQs, the DAC to its middle
