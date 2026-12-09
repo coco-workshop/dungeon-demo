@@ -7,6 +7,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ### Added
 - **Runs on a 128K CoCo 3.** Everything now lives in the top 128K: screen B moved to pages $3B-$3F, the view data page to $35 (copied there at start from where LOADM puts it) and the work page to $36. The test emulator can act as a 128K machine (pages $00-$2F alias $30-$3F), and plays the same as with 512K.
+- **A blow takes a moment:** after you strike, you can't strike again for a short while (0.4 s with the dagger, about 0.5 s with the sword or the axe), so tapping SPACE fast no longer outpaces the monsters. A press too soon is ignored.
 - **A chance to miss:** your blows land with a chance in 8 that depends on the monster (7 for a slime or a troll, 4 for a spider or an imp, 3 for a wraith), plus 1 with the sword or the axe. A miss reads YOU MISS THE ... with a swish.
 - **The goal** is told at the start (the log and level 1's screen) and in the help: the way out is ten levels down.
 - **Four new monsters:** spider (fast, black, red eyes), imp, wraith and vampire, eleven kinds in all. Two more kinds come in each level, weakest first (mpool); the wraith shows (in the view, on the map and on the Ahead line) only within a square of you. Monster types now use 4 bits and the turn mask 16.

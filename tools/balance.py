@@ -84,6 +84,7 @@ def play(seed, wait=12, maxkeys=6000):
             continue
         L = rd('level'); hp = rd('hp')
         if L != lv:
+            if lv: print('  level %2d done: hp %2d  lowest %2d  taken %3d  keys %4d' % (lv, hp, stats[lv]['min'], stats[lv]['taken'], stats[lv]['keys']), flush=True)
             lv = L; stats[lv] = {'arrive': hp, 'min': hp, 'kills0': rd('kills'), 'taken': 0, 'keys': 0, 'by': {}}
         s = stats[lv]
         if hp < lasthp:

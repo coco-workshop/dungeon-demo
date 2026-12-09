@@ -773,7 +773,14 @@ ka_ahd  ldx     #m_swing        nothing there: monsters are fought
         jmp     k_log
 
 * --- fighting the monster on side fside of your square -----------
-k_fslot ldx     #foeo
+k_fslot tst     acd             still recovering from the last
+        beq     k_fsgo          blow: the press is ignored
+        jmp     main
+k_fsgo  ldx     #wrec           a blow takes a moment, longer
+        ldb     wpn             with a heavier weapon
+        lda     b,x
+        sta     acd
+        ldx     #foeo
         ldb     fside
         lda     b,x
         anda    #$0F
@@ -1197,6 +1204,7 @@ gn_clr  lda     #1
         cmpx    #MAP+NCELL
         bne     gn_clr
 
+        clr     acd             ready to strike
         clr     foeo            nothing in your square
         clr     foeo+1
         clr     foeo+2
@@ -1870,7 +1878,10 @@ Idle    tst     idleon
         lbeq    id_x
         tst     hp
         lbeq    id_x
-        ldx     #hitt           attack indicators time out
+        tst     acd             your arm recovers from a blow
+        beq     id_ac
+        dec     acd
+id_ac   ldx     #hitt           attack indicators time out
         ldb     #3
 id_0    lda     b,x
         beq     id_0n
@@ -2442,6 +2453,7 @@ ActBit  pshs    b,y
 at_x    puls    b,y,pc
 * pace of each monster type: a step every n/60 s
 *               rat snake slime goblin skeleton orc troll
+wrec    fcb     24,28,32        recovery after a blow, 1/60 s
 mper    fcb     30,40,100,50,70,60,90,25,35,45,50
 
 * MDist: A = x, B = y -> mdx = posx - x, mdy = posy - y (signed),
@@ -6367,6 +6379,7 @@ ievent  rmb     1               the world changed while waiting
 gkidle  rmb     1               GetKey last returned an idle event
 itick   rmb     1               ticks (1/60 s) while waiting
 actm    rmb     2               monster types acting this tick
+acd     rmb     1               1/60 s until you can strike again
 mcd     rmb     NMON            ticks to each type's next step
 mcel    rmb     2               the monster acting: its square,
 mdst    rmb     1               its distance from you, a neighbour
