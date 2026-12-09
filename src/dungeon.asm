@@ -6050,7 +6050,6 @@ ocomp   fcb     $FF                 facing the compass shows
 chead   fcb     0                   Compass: heading in eighths
 mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
-mstair  fcb     0                   stairs seen,
 mwall   fcb     0                   this square a wall
 swpn    fcb     $FF                 weapon the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
@@ -6965,7 +6964,9 @@ kl_t    lda     rc
         puls    u
         jsr     PutStr
         bra     kl_lp
-kl_sh   clr     jrep
+kl_sh   ldu     #mapedge        the map's frame stays
+        jsr     DrawRects
+        clr     jrep
         jmp     kl_end
 
 * the icon for each object (0: none, just floor)
@@ -6978,7 +6979,6 @@ MapPg   jsr     ToBuffer
         clrb
         std     mtot
         std     mseen
-        sta     mstair
         clr     rx              the 8 rows below the map: black
         lda     #MAPW*5
         sta     ry
@@ -7014,10 +7014,6 @@ dm_c1   lda     cx              never seen: fog (black)
         ldb     cy              stay hidden)
         jsr     GetObj
         jsr     MapVis
-        cmpa    #O_STAIR
-        bne     dm_c2
-        inc     mstair          (the stairs are on the map)
-dm_c2
         cmpa    #O_MON
         blo     dm_obj
         anda    #7              a monster: its own icon
@@ -7102,19 +7098,6 @@ dm_p1   lda     mt
 dm_p2   jsr     PutNum2
 dm_p3   ldu     #s_pct
         jsr     PutStr
-        lda     #33             the stairs: found or not
-        sta     tcol
-        ldu     #s_stf
-        lda     #12
-        tst     mstair
-        bne     dm_p4
-        ldu     #s_stn
-        lda     #4
-dm_p4   clrb
-        pshs    u
-        jsr     SetColors
-        puls    u
-        jsr     PutStr
         ldd     #69*256+120     and the key for the legend
         std     tcol
         lda     #12
@@ -7130,10 +7113,6 @@ s_seen  fcc     "SEEN "
 s_100   fcc     "100"
         fcb     0
 s_pct   fcc     "%"
-        fcb     0
-s_stf   fcc     "STAIRS: YES"
-        fcb     0
-s_stn   fcc     "STAIRS: NO"
         fcb     0
 s_leg   fcc     "L LEGEND"
         fcb     0

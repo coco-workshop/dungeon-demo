@@ -100,7 +100,7 @@ Press **M** to unfold your map; press it again to put it away. The game keeps go
 
 ![The map](images/guide_map.png)
 
-Under the map, **SEEN** tells you how much of the level's open floor you have seen so far, and whether you have found the stairs down; **L LEGEND** is a reminder of the legend key. A level's secrets count too, so you may not reach 100% without finding them.
+Under the map, **SEEN** tells you how much of the level's open floor you have seen so far; **L LEGEND** is a reminder of the legend key. A level's secrets count too, so you may not reach 100% without finding them.
 
 The map starts blank and fills in as you explore:
 
