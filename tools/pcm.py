@@ -415,43 +415,80 @@ PAGE = 8192
 PCMPG = 0x00                             # the first page (as in dungeon.asm)
 
 
+GAINS = [1.0, 0.7, 0.45, 0.25]          # the volume tables: near to far
+
+
 def coco(x, rate, peak=1.0):
-    """down to rate, then to the DAC's 6 bits (as bytes for $FF20)"""
+    """down to rate, then to the DAC's 6 bits: a level 0-63 a sample
+    (the player looks each up in a volume table on its way out)"""
     y = signal.resample_poly(x, rate, HI)
     y = y / np.max(np.abs(y)) * peak * 31
     lv = np.clip(np.round(y), -31, 31).astype(int)
-    return bytes(((32 + int(v)) & 63) << 2 for v in lv)
+    return bytes(32 + int(v) for v in lv)
+
+
+def voltab():
+    """four tables of 64: a level to the byte for $FF20, at each volume"""
+    return bytes(((32 + int(round((v - 32) * g))) & 63) << 2 for g in GAINS for v in range(64))
+
+
+def dac(levels, gain=0):
+    t = voltab()
+    return bytes(t[gain * 64 + v] for v in levels)
 
 
 def wav(path, data, rate, up=None):
     up = up or max(1, 24000 // rate)
+    data = dac(data)
     d = bytes(b for b in data for _ in range(up)) + bytes([128]) * (rate * up // 4)
     with wave.open(path, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(1); w.setframerate(rate * up); w.writeframes(d)
+
+
+# the sounds in the order of their numbers (from 1): the game's, the
+# death, then each monster's noise in the order of the monster types
+GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
+ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
+                            'spider', 'imp', 'wraith', 'vampire']
+USE = PAGE - 256                          # each page ends in its volume tables
+NPAGES = 12
+
+
+def make(name):
+    if name == 'death':
+        return coco(groanclatter(), 8000, 0.85)
+    if name in SOUNDS:
+        return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
+    return coco(MONSTERS[name](), 8000, 0.85)
 
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     prev = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', 'build', 'pcm')
     os.makedirs(prev, exist_ok=True)
-    names = list(RATES)
-    head = 4 + 7 * len(names)
+    head = 4 + 7 * len(ORDER)
+    data = {n: make(n) for n in ORDER}
+    # pack them into pages, biggest first, each where it first fits
     pages = [bytearray(head)]            # the table goes in later
+    where = {}
+    for name in sorted(ORDER, key=lambda n: -len(data[n])):
+        d = data[name]
+        assert len(d) <= USE, name
+        k = next((k for k, p in enumerate(pages) if len(p) + len(d) <= USE), None)
+        if k is None:
+            pages.append(bytearray()); k = len(pages) - 1
+        where[name] = (k, 0x2000 + len(pages[k])); pages[k] += d
     table = b'SND1'
-    for name in names:
-        d = coco(SOUNDS[name](), RATES[name], PEAK.get(name, 1.0))
-        assert len(d) <= PAGE, name
-        wav(os.path.join(prev, name + '.wav'), d, RATES[name])
-        if len(pages[-1]) + len(d) > PAGE:
-            pages.append(bytearray())
-        pg = PCMPG + len(pages) - 1
-        start = 0x2000 + len(pages[-1]); pages[-1] += d
-        per = round(CLOCK / RATES[name])
-        table += bytes([pg, start >> 8, start & 255, (start + len(d)) >> 8, (start + len(d)) & 255, per >> 8, per & 255])
-        print('%-7s %5d samples at %d a second, page $%02X' % (name, len(d), RATES[name], pg))
+    for name in ORDER:
+        d = data[name]; k, start = where[name]; rate = RATES.get(name, 8000)
+        wav(os.path.join(prev, name + '.wav'), d, rate)
+        per = round(CLOCK / rate)
+        table += bytes([PCMPG + k, start >> 8, start & 255, (start + len(d)) >> 8, (start + len(d)) & 255, per >> 8, per & 255])
+        print('%-8s %5d samples, page $%02X' % (name, len(d), PCMPG + k))
     pages[0][:head] = table
-    assert len(pages) <= 8
-    out = b''.join(bytes(p) + (bytes(PAGE - len(p)) if k < len(pages) - 1 else b'') for k, p in enumerate(pages))
+    assert len(pages) <= NPAGES, '%d pages' % len(pages)
+    vt = voltab()
+    out = b''.join(bytes(p) + bytes(USE - len(p)) + vt for p in pages)
     open(os.path.join(here, '..', 'src', 'sounds.snd'), 'wb').write(out)
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 

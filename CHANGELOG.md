@@ -6,7 +6,8 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased] (branch `sfx`)
 
 ### Added
-- **Sampled sound effects on 512K:** a chop when a blow lands (a clank on a skeleton, a clang on an orc), a whoosh for a miss, a soft thud for a wall, a light tinkle for a pickup, a faint hiss and rattle on finding a trap or a secret door, and **footsteps** (heel and toe on stone, the two feet in turn), in place of the beeps. Made by [tools/pcm.py](tools/pcm.py) from shaped noise and decaying partials, 8,000 samples a second, 19K in `SOUNDS.DAT` on the disk. At start the game reads it with Disk BASIC's DSKCON into pages $00-$02 (PcmLoad); the FIRQ plays a byte a sample, mapping the page in at $2000 for a moment. Without the file, Disk BASIC or 512K, the synthesized sounds play as before.
+- **Sampled sound effects on 512K:** a chop when a blow lands (a clank on a skeleton, a clang on an orc), a whoosh for a miss, a soft thud for a wall, a light tinkle for a pickup, a faint hiss and rattle on finding a trap or a secret door, **footsteps** (heel and toe on stone, the two feet in turn) and a **death**: a groan, the body falling and its weapon clattering after it, in place of the beeps.
+- **Monsters can be heard:** every few seconds the nearest monster within 5 steps (walking distance, so round corners) makes its own noise, quieter the farther it is: squeaks, hisses, a squelch, a chitter, a cackle, a shriek, rattling bones, a grunt, a roar, a moan. Even ones you can't see. Samples play through four volume tables (full, 0.7, 0.45, 0.25) at the end of each page. Made by [tools/pcm.py](tools/pcm.py) from shaped noise and decaying partials, 8,000 samples a second, 72K in `SOUNDS.DAT` on the disk (21 sounds packed into 9 pages). At start the game reads it with Disk BASIC's DSKCON into pages $00-$08 (PcmLoad); the FIRQ plays a byte a sample, mapping the page in at $2000 for a moment. The sample player lives at $0C00-$0CFF, below the stack. Without the file, Disk BASIC or 512K, the synthesized sounds play as before.
 - [tools/sfxwav.py](tools/sfxwav.py) saves the synthesized sounds and tunes as WAV files, sample for sample as the player makes them.
 - The test emulator can be given a disk image, with a DSKCON that reads it.
 
@@ -16,6 +17,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ### Changed
 - The GIME timer's clock is set once at start, not with each sound.
 - The GIME setup and the palette moved to the one-shot area, and the messages' sound table out of low RAM, to make room.
+- The disk's files fill granules from 32 up, then from 31 down, as RS-DOS does, so the whole disk can be used.
 
 ## [0.20.0] - 2026-12-09
 

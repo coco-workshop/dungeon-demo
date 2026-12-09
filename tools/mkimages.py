@@ -25,7 +25,7 @@ assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
 assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
 assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S['ramend']
 assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
-assert not 0x2000<=S['PcmTry']<0x4000, 'PcmTry is in the samples\' window'
+assert S['low2top']<=0x0D00, 'LOW2 runs past $0D00: $%04X'%S['low2top']
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
@@ -35,17 +35,21 @@ dsk=bytearray(b'\xFF'*35*18*256)
 def sec(t,s): return (t*18+s-1)*256
 fat=bytearray(256); fat[:68]=b'\xFF'*68
 def gran_off(g): t=g//2; t=t+1 if t>=17 else t; return sec(t,1+(g%2)*9)
-def addfile(name,ext,ftype,ascii_,data,slot,firstg):
+FREE=list(range(32,68))+list(range(31,-1,-1))   # granules, as RS-DOS hands them out
+def addfile(name,ext,ftype,ascii_,data,slot,firstg=None):
     n=len(data); nsec=max(1,-(-n//256)); grans=-(-nsec//9)
-    for i in range(grans):
-        g=firstg+i; chunk=data[i*2304:(i+1)*2304]; o=gran_off(g)
+    assert grans<=len(FREE), 'the disk is full'
+    gs=[FREE.pop(0) for _ in range(grans)]
+    for i,g in enumerate(gs):
+        chunk=data[i*2304:(i+1)*2304]; o=gran_off(g)
         dsk[o:o+len(chunk)]=chunk
-        fat[g]=g+1 if i<grans-1 else 0xC0+(nsec-9*(grans-1))
+        fat[g]=gs[i+1] if i<grans-1 else 0xC0+(nsec-9*(grans-1))
+    firstg=gs[0]
     last=n-256*(nsec-1)
     e=bytearray(32); e[0:8]=name.ljust(8).encode(); e[8:11]=ext.ljust(3).encode()
     e[11]=ftype; e[12]=ascii_; e[13]=firstg; e[14]=last>>8; e[15]=last&255
     o=sec(17,3)+slot*32; dsk[o:o+32]=e
-    return firstg+grans
+    return None
 g=addfile('DUNGEON','BIN',2,0,binf,0,32)
 # the sampled sounds (tools/pcm.py), as they go in their page: the game
 # reads SOUNDS.DAT itself at start (PcmLoad)

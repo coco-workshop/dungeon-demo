@@ -37,9 +37,10 @@ SFX = {
 }
 # sounds that have a sample in place of their synthesized one, when
 # SOUNDS.BIN is loaded (tools/pcm.py; its numbers, from 1: chop, clang,
-# clank, whoosh, thud, tinkle, step1, step2, reveal). A hit is a chop, clank or
+# clank, whoosh, thud, tinkle, step1, step2, reveal, death, then the
+# monsters' noises). A hit is a chop, clank or
 # clang by the monster, and a step is either footstep in turn (PcmTry).
-PCM = {'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6, 'step': 7, 'found': 9}
+PCM = {'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6, 'step': 7, 'found': 9, 'dies': 10}
 # the message that plays each (see LogPut)
 MSG = [('m_open', 'creak'), ('m_unlock', 'creak'), ('m_locked', 'rattle'), ('m_bump', 'thud'),
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
