@@ -123,8 +123,8 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 ![Things you will find](images/guide_things.png)
 
 - **Stairs down:** walk onto them to go down to the next level.
-- **Doors:** walk into one to open it.
-- **Locked doors:** "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key and it opens, using up the key. The key is somewhere on the same level.
+- **Doors:** wooden, with a small barred window and a brass knob. Walk into one to open it.
+- **Locked doors:** these have a keyhole below the knob. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key and it opens, using up the key. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The info panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).

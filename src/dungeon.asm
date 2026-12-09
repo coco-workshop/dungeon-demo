@@ -3211,64 +3211,7 @@ fd_run  jsr     RunCol
 fd_nx   inc     ccol
         lbra    fd_lp
 fd_end  jsr     Flush
-        lda     fkind           black: keyhole (locked) or knob (closed)
-        cmpa    #4
-        lbeq    fc_cor
-        ldx     fptr
-        ldb     10,x
-        cmpa    #3
-        beq     fd_kh
-        ldb     11,x
-fd_kh   cmpb    #$FF
-        beq     fc_cor
-        stb     rx
-        stb     ccol
-        ldx     colhp
-        lda     b,x
-        sta     colh
-        tst     wcol
-        beq     fc_cor
-        lda     #1
-        sta     rw
-        lda     #$00
-        sta     rc
-        lda     colh            door height d = h + h/2 - 1 from row
-        lsra                    64 - h/2
-        sta     tmp1
-        nega
-        adda    #64
-        sta     dtop
-        lda     colh
-        adda    tmp1
-        deca
-        sta     dhgt
-        lda     fkind
-        cmpa    #3
-        bne     fd_kn
-        lda     dhgt            keyhole: 3/8 down, 1/6 of the height
-        lsra
-        lsra
-        pshs    a
-        lsra
-        adda    ,s+
-        adda    dtop
-        sta     ry
-        lda     dhgt
-        ldb     #43
-        mul
-        bra     fd_g
-fd_kn   lda     dhgt            knob: half way down, 1/8 of it
-        lsra
-        adda    dtop
-        sta     ry
-        lda     dhgt
-        lsra
-        lsra
-        lsra
-fd_g    jsr     min1
-        sta     rh
-        jsr     FillRect
-
+        jsr     DoorBits        window, knob, keyhole (data page)
 * 3) corner lines. Left end: unless the wall carries on flat.
 fc_cor  ldx     fptr
         lda     ,x
@@ -7419,6 +7362,139 @@ oc_nx   leay    23,y
 oc_x    rts
 
 bitm    fcb     1,2,4,8,16,32,64,128
+
+* DoorBits (in the view data page, called by DoFace): a closed or
+* locked door's window, knob and keyhole
+DoorBits
+        lda     fkind           a closed or locked door: its window,
+        cmpa    #4              knob and (locked) keyhole, lit only
+        lbeq    db_x
+        tst     wcol
+        lbeq    db_x
+        lda     #1
+        sta     rw
+* a small barred window: a quarter of the door wide round its middle
+* (at least 2 bytes), 1/6 of the way down and 1/6 of it high: black,
+* with a wood bar in every other byte
+        ldx     fptr
+        ldb     10,x            the middle column
+        cmpb    #$FF
+        beq     fd_kb
+        lda     9,x             width: the door's columns / 4
+        suba    8,x
+        lsra
+        lsra
+        cmpa    #2
+        blo     fd_kb           (too small to see: no window)
+        sta     rw
+        lsra
+        pshs    a
+        subb    ,s+
+        stb     rx              its left column
+        ldb     10,x
+        jsr     DoorAt
+        ldb     #6
+        jsr     DFrac
+        sta     rh
+        adda    dtop
+        sta     ry
+        clr     rc
+        jsr     FillRect
+        lda     rw              the bars
+        lsra
+        sta     tmp2
+        lda     #1
+        sta     rw
+        lda     #$E0
+        sta     rc
+fd_wb   inc     rx
+        jsr     FillRect
+        inc     rx
+        dec     tmp2
+        bne     fd_wb
+* the knob: brass, half way down; a locked door's keyhole below it
+fd_kb   lda     #1
+        sta     rw
+        ldx     fptr
+        ldb     11,x
+        cmpb    #$FF
+        lbeq    db_x
+        incb                    two bytes wide if it fits on the door
+        cmpb    9,x
+        bhs     fd_k1
+        lda     #2
+        sta     rw
+fd_k1   ldb     11,x
+        jsr     DoorAt
+        stb     rx
+        ldb     #16             knob: 1/16 of the door high
+        jsr     DFrac
+        inca
+        sta     rh
+        lda     dhgt
+        lsra
+        adda    dtop
+        sta     ry
+        lda     #$BB
+        sta     rc
+        jsr     FillRect
+        lda     fkind
+        cmpa    #3
+        lbne    db_x
+        lda     ry              keyhole: a gap below, then 1/10 high,
+        adda    rh              two pixels under the knob's middle
+        inca
+        sta     ry
+        ldb     #10
+        jsr     DFrac
+        inca
+        sta     rh
+        lda     rw
+        cmpa    #2
+        beq     fd_k2
+        clr     rc              (a one-byte knob: a byte of keyhole)
+        jmp     FillRect
+fd_k2   lda     #1
+        sta     rw
+        lda     #$E0
+        sta     rc
+        jsr     FillRect
+        inc     rx
+        lda     #$0E
+        sta     rc
+        jsr     FillRect
+db_x    rts
+
+* DoorAt: B = a column of the door: ccol, colh, and the door's top
+* (dtop: h/2 above the middle) and height (dhgt: h + h/2 - 1)
+DoorAt  stb     ccol
+        ldx     colhp
+        lda     b,x
+        sta     colh
+        lsra
+        sta     tmp1
+        nega
+        adda    #64
+        sta     dtop
+        lda     colh
+        adda    tmp1
+        deca
+        sta     dhgt
+        rts
+
+* DFrac: A = dhgt / B (at least 1)
+DFrac   pshs    b
+        lda     dhgt
+        clr     tmp1
+df_lp   cmpa    ,s
+        blo     df_e
+        suba    ,s
+        inc     tmp1
+        bra     df_lp
+df_e    leas    1,s
+        lda     tmp1
+        jmp     min1
+
 
 * the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
 legend  fcb     4,3,14
