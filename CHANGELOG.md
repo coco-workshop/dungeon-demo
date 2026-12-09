@@ -13,7 +13,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **A compass rose** in the bottom right corner of the status bar, over both its rows: N, E, S and W round a cross, with the arm and letter of the way you face in yellow, and small marks for the diagonals. With smooth steps on, a turn swings the compass through the diagonal too, in step with the in-between view. The weapon in your hand moved to the info panel, and the torch moved left to close the gap.
 - **Map caption:** under the map, how much of the level's open floor you have seen (SEEN nn%), and `L LEGEND`.
 - **Legend (L, while the map is up):** a page over the map showing every map picture with its name; any key goes back.
-- **The map is framed** in light blue (top, left and right; the log's rule is below it), so its edges show against the fog.
+- **The map is framed** in light blue (left and right; the log's rule is below it), so its edges show against the fog.
 - **Help mentions hidden rooms** (without saying where or what they hold), here and in the user guide.
 - **6309 code paths:** on a 6309 the message log is scrolled with `TFM`.
 - **Docs split as in The Long Dusk:** the [user guide](docs/USER_GUIDE.md) and the [README](README.md) have no spoilers and nothing technical; the [technical brief](docs/TRICKS.md) (was `TECHNICAL.md`) has no spoilers; [docs/TECHNICAL.md](docs/TECHNICAL.md) is now building, changing and all the numbers, with spoilers. The in-game help no longer gives away the hidden room or the way out.

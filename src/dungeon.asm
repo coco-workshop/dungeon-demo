@@ -5601,8 +5601,7 @@ rects   fcb     0,0,160,225,$00     clear the screen
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     0,128,160,1,$99     rule above the message log
         fcb     $FF
-mapedge fcb     0,0,96,1,$99        a frame round the map: top
-        fcb     0,0,1,128,$99       left
+mapedge fcb     0,0,1,128,$99       a frame round the map: left
         fcb     95,0,1,128,$99      right (the log's rule is below)
         fcb     $FF
 
