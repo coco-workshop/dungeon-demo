@@ -45,7 +45,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left.
 6. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
-7. **Compass:** N, E, S and W round a cross; the way you face is the yellow arm and letter.
+7. **Compass:** N, E, S and W round a cross, with small marks between them; the way you face is the yellow arm and letter. As you turn, it swings through the diagonal with the view.
 
 ## Keys
 

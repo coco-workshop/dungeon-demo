@@ -2642,8 +2642,9 @@ ss_1    stb     light           (squares lit, for the map's fog)
 * turned 45 degrees: half way between the old and the new facing.
 ********************************************************************
 TurnAnim
-        lda     mapmode         (not on the map, nor with smooth
-        ora     nosmth          steps off)
+        tst     mapmode         (not on the map, nor with smooth
+        bne     ta_x            steps off; A, the way of the turn,
+        tst     nosmth          must survive this)
         bne     ta_x
         pshs    a
         jsr     SetShade
@@ -2664,6 +2665,12 @@ ta_1    sta     vf
         ldd     #thstand
         std     thptr
         jsr     R3D
+        lda     vf              the compass turns half way too: the
+        lsla                    diagonal between vf and its right
+        inca
+        inc     jrep            (this frame only: not journalled)
+        jsr     Compass
+        clr     jrep
         jsr     Present
 ta_x    rts
 
@@ -5187,6 +5194,7 @@ DrawStatus jsr     KeyPeek
         cmpa    ocomp
         beq     st_top
         sta     ocomp
+        lsla                    (in eighths of a turn)
         jsr     Compass
 st_top  lda     hp              --- top half: health and torch
         sta     sg1
@@ -5441,12 +5449,15 @@ stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
         fcb     67,198,22,6,$55     torch fuel frame
         fcb     68,199,20,4,$00
         fcb     $FF
-* Compass: a compass rose at the right of the status bar: N, E, S, W
-* round a cross, with the arm and letter of the way you face in yellow
-Compass ldu     #crose
+* Compass: A = heading in eighths of a turn (0 N, 1 NE, 2 E ...).
+* A compass rose at the right of the status bar: N, E, S, W round a
+* cross, with small marks between them; the arm you head along is
+* yellow, and its letter too.
+Compass sta     chead
+        ldu     #crose
         jsr     DrawRects
         ldx     #carm
-        lda     facing
+        lda     chead
         lsla
         ldu     a,x
         jsr     DrawRects
@@ -5458,7 +5469,8 @@ cp_lp   lda     ,u+
         sta     trow
         lda     #4              light grey, or yellow for your way
         ldb     mt
-        cmpb    facing
+        lslb
+        cmpb    chead
         bne     cp_1
         lda     #11
 cp_1    clrb
@@ -5479,9 +5491,17 @@ crose   fcb     133,193,27,32,$00   clear
         fcb     148,208,7,2,$55     E arm
         fcb     147,210,1,6,$55     S arm
         fcb     139,208,8,2,$55     W arm
+        fcb     150,202,1,2,$55     marks: NE
+        fcb     151,200,1,2,$55
+        fcb     150,214,1,2,$55     SE
+        fcb     151,216,1,2,$55
+        fcb     144,214,1,2,$55     SW
+        fcb     143,216,1,2,$55
+        fcb     144,202,1,2,$55     NW
+        fcb     143,200,1,2,$55
         fcb     147,208,1,2,$AA     hub
         fcb     $FF
-carm    fdb     ca_n,ca_e,ca_s,ca_w
+carm    fdb     ca_n,ca_ne,ca_e,ca_se,ca_s,ca_sw,ca_w,ca_nw
 ca_n    fcb     147,202,1,6,$BB
         fcb     146,203,1,2,$0B
         fcb     148,203,1,2,$B0
@@ -5495,6 +5515,26 @@ ca_s    fcb     147,210,1,6,$BB
         fcb     $FF
 ca_w    fcb     139,208,8,2,$BB
         fcb     140,207,1,4,$BB
+        fcb     $FF
+ca_ne   fcb     148,206,1,2,$BB
+        fcb     149,204,1,2,$BB
+        fcb     150,202,1,2,$BB
+        fcb     151,200,1,2,$BB
+        fcb     $FF
+ca_se   fcb     148,210,1,2,$BB
+        fcb     149,212,1,2,$BB
+        fcb     150,214,1,2,$BB
+        fcb     151,216,1,2,$BB
+        fcb     $FF
+ca_sw   fcb     146,210,1,2,$BB
+        fcb     145,212,1,2,$BB
+        fcb     144,214,1,2,$BB
+        fcb     143,216,1,2,$BB
+        fcb     $FF
+ca_nw   fcb     146,206,1,2,$BB
+        fcb     145,204,1,2,$BB
+        fcb     144,202,1,2,$BB
+        fcb     143,200,1,2,$BB
         fcb     $FF
 cletr   fcb     146,194,'N         column, row, letter: N E S W
         fcb     156,205,'E
@@ -6090,6 +6130,7 @@ sstp    equ     sfac+3
 jrep    fcb     0                   1 = replaying the journal
 jfill   fcb     0                   1 = journal FillRect (status bar)
 ocomp   fcb     $FF                 facing the compass shows
+chead   fcb     0                   Compass: heading in eighths
 swpn    fcb     $FF                 weapon the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left

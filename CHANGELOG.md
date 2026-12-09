@@ -10,13 +10,16 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **Help pages (? or H)**, as in The Long Dusk: your keys, then how to stay alive, over the view and the panel. SPACE turns the page; any other key goes back to the game.
 - **A smaller font**, as in The Long Dusk: 5×7 letters in 6×8 cells (3 bytes wide), made by [tools/genfont.py](tools/genfont.py). The panel's help lines now include `? HELP` and `T STEPS`.
 - **Map icons:** what is on the map is now a little picture per square ([tools/mapicons.py](tools/mapicons.py)): you as a yellow arrow, stairs, known traps, closed, locked and open doors, keys, torches, weapons and each kind of monster. They live in the view data page.
-- **A compass rose** in the bottom right corner of the status bar, over both its rows: N, E, S and W round a cross, with the arm and letter of the way you face in yellow. The weapon in your hand moved to the info panel, and the torch moved left to close the gap.
+- **A compass rose** in the bottom right corner of the status bar, over both its rows: N, E, S and W round a cross, with the arm and letter of the way you face in yellow, and small marks for the diagonals. With smooth steps on, a turn swings the compass through the diagonal too, in step with the in-between view. The weapon in your hand moved to the info panel, and the torch moved left to close the gap.
 - **The map is framed** in light blue (top, left and right; the log's rule is below it), so its edges show against the fog.
 - **Help mentions hidden rooms** (without saying where or what they hold), here and in the user guide.
 - **6309 code paths:** on a 6309 the message log is scrolled with `TFM`.
 - **Docs split as in The Long Dusk:** the [user guide](docs/USER_GUIDE.md) and the [README](README.md) have no spoilers and nothing technical; the [technical brief](docs/TRICKS.md) (was `TECHNICAL.md`) has no spoilers; [docs/TECHNICAL.md](docs/TECHNICAL.md) is now building, changing and all the numbers, with spoilers. The in-game help no longer gives away the hidden room or the way out.
 - **6309 native mode.** At start-up the game checks for a 6309 (`CLRD` clears B only on a 6309) and, if it finds one, switches it to native mode (`LDMD #1`), where the same code runs in fewer cycles. The log says "6309 FOUND: NATIVE MODE." A 6809 runs exactly as before.
 - **LOADM starts the game.** The disk binary's last block puts a jump to the game at BASIC's print hook (`$0167`), so `LOADM"DUNGEON"` alone starts it; `EXEC` still works.
+
+### Fixed
+- **Turning right showed the wrong in-between view** (on this branch only, since the smooth-steps toggle): the turn's direction was lost before the view was chosen.
 
 ### Changed
 - **No ROM pack.** With the help and the new font the game no longer fits a 16K pack; it comes on disk only. The ROM pack build (`cart.asm`, `lzss.py`) and its notes are gone, and the test tools start the game from `DUNGEON.BIN` as `LOADM` would ([tools/loadgame.py](tools/loadgame.py)).
