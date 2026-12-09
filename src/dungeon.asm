@@ -2712,6 +2712,7 @@ r3_v
         jsr     DrawRects
 r3_ns
         bsr     SetWd
+        jsr     Occlude         the faces nearer walls will hide
         bra     r3_wd
 * SetWd: the world step for each camera direction (vf)
 SetWd   clrb
@@ -2735,6 +2736,7 @@ r3_d    tfr     b,a             direction (ahead, right, back, left)
         rts
 r3_wd   jsr     DrawGrid        dotted square edges on the floor
 r3_ng
+        clr     frun            faces are numbered in table order
         ldu     vtbl
 r3_cell jsr     KeyPeek         (a tap during drawing)
         lda     ,u
@@ -2769,6 +2771,10 @@ r3_c1   stu     cptr
         ldu     cptr
         lda     2,u
         sta     nface
+        ldb     frun            this cell's first face's number
+        stb     fcur
+        addb    2,u
+        stb     frun
         leax    9,u
         stx     fptr
         lda     bstat           inside rock or a closed door: nothing
@@ -2777,8 +2783,20 @@ r3_c1   stu     cptr
         bne     r3_nx
 r3_f    tst     nface
         beq     r3_sp
+        lda     fcur            hidden behind a nearer wall: skip it
+        inc     fcur
+        tfr     a,b
+        lsrb
+        lsrb
+        lsrb
+        anda    #7
+        ldx     #bitm
+        lda     a,x
+        ldx     #hmask
+        anda    b,x
+        bne     r3_hid
         jsr     DoFace
-        ldx     fptr
+r3_hid  ldx     fptr
         leax    12,x
         stx     fptr
         dec     nface
@@ -2791,6 +2809,72 @@ r3_nx   ldu     cptr            next record
         addd    #9
         leau    d,u
         lbra    r3_cell
+
+* Occlude: hmask = the faces this view need not draw. Each occluder
+* (made by gen3d.py, listed before the view's table) is a face that,
+* if drawn as a lit wall or door, covers some faces drawn before it
+* completely: if its square is open (or a doorway), the square beyond
+* it rock or a door, and its shade band lit, those faces are skipped.
+* Entries: band, 6 mask bytes, then for each facing the two squares'
+* x, y offsets from the eye.
+Occlude ldx     #hmask
+        ldd     #0
+        std     ,x
+        std     2,x
+        std     4,x
+        ldy     vtbl
+        ldy     -2,y
+oc_lp   ldb     ,y              band (or $7F: the end)
+        cmpb    #$7F
+        beq     oc_x
+        ldx     wcptr           lit?
+        tst     b,x
+        beq     oc_nx
+        ldb     vf              this facing's offsets
+        lslb
+        lslb
+        addb    #7
+        leax    b,y
+        lda     ,x              its square: open or a doorway
+        adda    vx
+        ldb     1,x
+        addb    vy
+        pshs    x,y
+        jsr     CStat
+        puls    x,y
+        tsta
+        beq     oc_1
+        cmpa    #4
+        bne     oc_nx
+oc_1    lda     2,x             beyond: rock, or a closed door
+        adda    vx
+        ldb     3,x
+        addb    vy
+        pshs    y
+        jsr     CStat
+        puls    y
+        cmpa    #1
+        blo     oc_nx
+        cmpa    #3
+        bhi     oc_nx
+        ldx     #hmask          it will be drawn: the faces it hides
+        ldd     1,y
+        ora     ,x
+        orb     1,x
+        std     ,x
+        ldd     3,y
+        ora     2,x
+        orb     3,x
+        std     2,x
+        ldd     5,y
+        ora     4,x
+        orb     5,x
+        std     4,x
+oc_nx   leay    23,y
+        bra     oc_lp
+oc_x    rts
+
+bitm    fcb     1,2,4,8,16,32,64,128
 
 * CellW: A = u, B = v (cells ahead, to the right) -> A = x, B = y
 CellW   sta     cwu
@@ -4669,9 +4753,6 @@ kw11    pshu    d,x,y
 * Per row: the rw mod 6 odd bytes at the start, then U = row end and
 * a jump into an unrolled run of PSHU D,X,Y for the rest.
 fr_fast pshs    u
-        lda     rc
-        sta     fpat
-        sta     fpat+1
         lda     rw              B = rw / 6, A = rw mod 6
         clrb
 ff_div  cmpa    #6
@@ -4679,29 +4760,26 @@ ff_div  cmpa    #6
         suba    #6
         incb
         bra     ff_div
-ff_d1   sta     frem
-        lslb                    entry = pu_end - 2*(rw/6)
+ff_d1   ldy     #remreg         the odd bytes: one PSHU at the end of
+        lda     a,y             each row (patched into the code below,
+        sta     fr_rop+1        which is in RAM, as are the row step
+        lslb                    and the entry)
         negb
         ldu     #pu_end
         leau    b,u
-        stu     fentry
-ff_row  stx     frow
-        lda     frem            odd bytes, left to right
-        beq     ff_blk
-        ldb     fpat
-ff_rm   stb     ,x+
-        deca
-        bne     ff_rm
-ff_blk  ldx     frow            U = end of the row
+        stu     fr_jmp+1
         ldb     rw
-        abx
-        tfr     x,u
-        ldx     fentry          "jump" by pushing the entry and RTS
-        pshs    x
-        ldd     fpat
+        clra
+        addd    #STRIDE
+        std     fr_lea+2
+        clra                    U = the end of the first row
+        ldb     rw
+        leau    d,x
+        lda     rc              D = X = Y = the colour
+        tfr     a,b
         tfr     d,x
         tfr     d,y
-        rts
+        bra     fr_jmp
 pu_seq  pshu    d,x,y           27 x 6 = 162 bytes, enough for 160
         pshu    d,x,y
         pshu    d,x,y
@@ -4729,12 +4807,14 @@ pu_seq  pshu    d,x,y           27 x 6 = 162 bytes, enough for 160
         pshu    d,x,y
         pshu    d,x,y
         pshu    d,x,y
-pu_end  ldx     frow            next row
-        ldb     fstride
-        abx
+pu_end
+fr_rop  pshu    a               (patched: the odd bytes' registers)
+fr_lea  leau    $1234,u         (patched: on to the next row's end)
         dec     rcount
-        bne     ff_row
-        puls    u,pc
+        beq     fr_dn
+fr_jmp  jmp     pu_end          (patched: this width's entry)
+fr_dn   puls    u,pc
+remreg  fcb     $00,$04,$06,$12,$16,$34   PSHU masks for 0-5 bytes
 
 ********************************************************************
 * DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
@@ -6049,7 +6129,8 @@ ocomp   fcb     $FF                 facing the compass shows
 chead   fcb     0                   Compass: heading in eighths
 mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
-mwall   fcb     0                   this square a wall
+mwall   fcb     0                   this square a wall,
+mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left
@@ -6201,6 +6282,9 @@ thptr   rmb     2               band heights in use
 wdx     rmb     4               world step per camera direction
 wdy     rmb     4
 cptr    rmb     2               cell record, face record
+hmask   rmb     6               Occlude: faces hidden (bit per face)
+frun    rmb     1               R3D: number of the next cell's first
+fcur    rmb     1               face, and of this face
 fptr    rmb     2
 bwx     rmb     1               the cell being drawn, its status
 bwy     rmb     1
@@ -6402,6 +6486,29 @@ DATAPG  equ     $3B
         org     $E000
 * --- view3d data begin (generated by tools/gen3d.py) ---
 * generated by tools/gen3d.py -- do not edit
+ocstand
+        fcb     0,$10,$31,$9C,$53,$00,$00
+        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
+        fcb     0,$8A,$08,$02,$08,$00,$00
+        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
+        fcb     1,$00,$30,$9C,$02,$00,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     1,$55,$82,$00,$00,$00,$00
+        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
+        fcb     1,$AA,$08,$02,$00,$00,$00
+        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
+        fcb     0,$8A,$08,$02,$00,$00,$00
+        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
+        fcb     2,$00,$30,$14,$00,$00,$00
+        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
+        fcb     0,$41,$80,$00,$00,$00,$00
+        fcb     255,0,255,255,0,255,1,255,1,0,1,1,0,1,255,1
+        fcb     0,$41,$80,$00,$00,$00,$00
+        fcb     0,0,255,0,0,0,0,255,0,0,1,0,0,0,0,1
+        fcb     2,$10,$02,$00,$00,$00,$00
+        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
+        fcb     $7F
+        fdb     ocstand           (its occluders: see Occlude)
 vstand
         fcb     4,253,0,246,76,19,76,2,4
         fcb     4,3,0,106,76,19,76,2,4
@@ -6427,6 +6534,29 @@ vstand
         fcb     1,0,3,48,95,48,90,17,1,60,23,29,67,25,154,0,0,38,58,48,40,61,24,67,80,26,0,1,85,69,75,72,255,63,18,16,29,42,0,254,171,21,27,24,21
         fcb     0,0,3,128,0,0,0,0,0,60,7,16,80,42,171,0,0,32,64,48,35,5,8,80,96,43,85,1,85,96,96,255,255,43,2,0,16,63,85,254,171,0,10,255,255
         fcb     $7F
+ochalf
+        fcb     0,$00,$30,$9C,$53,$00,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     0,$AA,$08,$02,$08,$00,$00
+        fcb     0,255,1,255,1,0,1,1,0,1,255,1,255,0,255,255
+        fcb     1,$55,$82,$00,$00,$00,$00
+        fcb     255,254,255,253,2,255,3,255,1,2,1,3,254,1,253,1
+        fcb     1,$AA,$08,$02,$00,$00,$00
+        fcb     1,254,1,253,2,1,3,1,255,2,255,3,254,255,253,255
+        fcb     0,$AA,$08,$02,$00,$00,$00
+        fcb     1,255,1,254,1,1,2,1,255,1,255,2,255,255,254,255
+        fcb     0,$45,$82,$00,$00,$00,$00
+        fcb     255,255,255,254,1,255,2,255,1,1,1,2,255,1,254,1
+        fcb     0,$45,$82,$00,$00,$00,$00
+        fcb     0,255,255,255,1,0,1,255,0,1,1,1,255,0,255,1
+        fcb     1,$00,$30,$9C,$02,$00,$00
+        fcb     0,254,0,253,2,0,3,0,0,2,0,3,254,0,253,0
+        fcb     2,$00,$30,$14,$00,$00,$00
+        fcb     0,253,0,252,3,0,4,0,0,3,0,4,253,0,252,0
+        fcb     2,$82,$00,$00,$00,$00,$00
+        fcb     1,253,2,253,3,1,3,2,255,3,254,3,253,255,253,254
+        fcb     $7F
+        fdb     ochalf           (its occluders: see Occlude)
 vhalf
         fcb     5,253,0,252,75,17,75,2,4
         fcb     5,3,0,100,75,17,75,2,4
@@ -6456,6 +6586,29 @@ vhalf
         fcb     2,0,3,48,89,38,85,11,1,60,23,32,64,21,85,0,0,40,56,48,42,61,24,64,72,22,0,1,85,65,69,67,255,63,18,24,32,31,85,254,171,27,31,29,27
         fcb     1,0,3,48,106,64,96,32,0,60,7,24,72,32,0,0,0,36,60,48,38,61,8,72,96,32,171,1,85,75,86,80,85,63,2,0,24,63,85,254,171,10,21,16,11
         fcb     $7F
+ocdiag
+        fcb     0,$2F,$3C,$2C,$C7,$32,$00
+        fcb     0,0,1,0,0,0,0,1,0,0,255,0,0,0,0,255
+        fcb     0,$C0,$43,$C3,$28,$4C,$00
+        fcb     0,0,0,255,0,0,1,0,0,0,0,1,0,0,255,0
+        fcb     1,$03,$0C,$08,$C1,$00,$00
+        fcb     1,0,2,0,0,1,0,2,255,0,254,0,0,255,0,254
+        fcb     2,$24,$10,$20,$02,$00,$00
+        fcb     1,255,2,255,1,1,1,2,255,1,254,1,255,255,255,254
+        fcb     1,$24,$10,$20,$02,$00,$00
+        fcb     1,0,1,255,0,1,1,1,255,0,255,1,0,255,255,255
+        fcb     1,$00,$03,$43,$20,$04,$00
+        fcb     0,255,0,254,1,0,2,0,0,1,0,2,255,0,254,0
+        fcb     2,$08,$04,$04,$00,$00,$00
+        fcb     2,255,3,255,1,2,1,3,254,1,253,1,255,254,255,253
+        fcb     3,$03,$0C,$00,$00,$00,$00
+        fcb     3,255,4,255,1,3,1,4,253,1,252,1,255,253,255,252
+        fcb     3,$20,$10,$00,$00,$00,$00
+        fcb     2,254,3,254,2,2,2,3,254,2,253,2,254,254,254,253
+        fcb     2,$20,$10,$00,$00,$00,$00
+        fcb     2,255,2,254,1,2,2,2,254,1,254,2,255,254,254,254
+        fcb     $7F
+        fdb     ocdiag           (its occluders: see Occlude)
 vdiag
         fcb     1,5,2,100,75,18,75,2,5,60,87,87,94,12,17,255,201,89,92,90,89,5,88,94,96,10,211,0,19,96,96,255,255
         fcb     2,4,2,74,75,18,75,2,5,60,87,61,71,12,32,255,218,64,69,66,64,61,88,71,87,10,210,0,23,74,82,78,255
@@ -6978,6 +7131,7 @@ MapPg   jsr     ToBuffer
         clrb
         std     mtot
         std     mseen
+        sta     mawake
         clr     rx              the 8 rows below the map: black
         lda     #MAPW*5
         sta     ry
@@ -7000,6 +7154,10 @@ dm_col  lda     cx              wall or open? (open squares are
 dm_c1   lda     cx              never seen: fog (black)
         ldb     cy
         jsr     CellAddr
+        lda     OBJ-MAP,x       an awake monster (seen or not) is
+        bpl     dm_c3           hunting you
+        inc     mawake
+dm_c3
         ldb     #$00
         tst     SEEN-MAP,x
         beq     dm_fill
@@ -7097,6 +7255,33 @@ dm_p1   lda     mt
 dm_p2   jsr     PutNum2
 dm_p3   ldu     #s_pct
         jsr     PutStr
+        ldx     #foeo           a monster in your square, or an
+        ldd     ,x              attack just now: under attack
+        ora     1,x
+        ora     2,x
+        ora     3,x
+        ldx     #hitt
+        ora     ,x
+        ora     1,x
+        ora     2,x
+        ora     3,x
+        ldu     #s_att
+        ldb     #13
+        tsta
+        bne     dm_al
+        ldu     #s_spot         else a monster hunting you
+        ldb     #11
+        tst     mawake
+        beq     dm_na
+dm_al   lda     #36
+        sta     tcol
+        tfr     b,a
+        clrb
+        pshs    u
+        jsr     SetColors
+        puls    u
+        jsr     PutStr
+dm_na
         ldd     #69*256+120     and the key for the legend
         std     tcol
         lda     #12
@@ -7114,6 +7299,10 @@ s_100   fcc     "100"
 s_pct   fcc     "%"
         fcb     0
 s_leg   fcc     "L LEGEND"
+        fcb     0
+s_att   fcc     "ATTACKED!"
+        fcb     0
+s_spot  fcc     "SPOTTED!"
         fcb     0
 
 * Icon: copy the 4x5-byte picture at U (in the data page) to the map

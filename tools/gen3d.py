@@ -241,8 +241,74 @@ def fx(v):
     return [i >> 8, i & 255]
 
 
+def colh(f):
+    """a face's column half heights, exactly as HtGen works them out"""
+    h0 = (fx(f['h0'])[0] << 8) | fx(f['h0'])[1]
+    dh = (fx(f['dh'])[0] << 8) | fx(f['dh'])[1]
+    out = {}
+    cur = h0
+    for c in range(f['c0'], f['c1']):
+        a = ((cur + 0x80) & 0xFFFF) >> 8
+        if a > 64:
+            a = 64
+        if a == 0:
+            a = 1
+        out[c] = a
+        cur = (cur + dh) & 0xFFFF
+    return out
+
+
+MAXOCC = 10          # occluders checked per view
+BANDOCC = 10          # of those, the ones that cut the ceiling and floor
+
+
+def occluders(cells):
+    """Faces that, when drawn as a lit wall or door, cover other faces
+    drawn before them completely. A face drawn by FastFace covers rows
+    64-h to 63+h of each of its columns; a face draws in its columns
+    and, for its right-hand corner line, the column after its last
+    (at that column's height). Returns, for the best MAXOCC, the cell,
+    the neighbour, the shade band, and the faces they hide."""
+    faces = []
+    for md, u, v, fs, spr in cells:
+        for f in fs:
+            du, dv = DIRS[f['k']]
+            faces.append((u, v, u + du, v + dv, f, colh(f)))
+    occ = []
+    for j, (u, v, u2, v2, f, hf) in enumerate(faces):
+        hid = []
+        for i in range(j):
+            hi = dict(faces[i][5])
+            g = faces[i][4]
+            if g['c1'] < VW:
+                hi[g['c1']] = hi[g['c1'] - 1]
+            if all(c in hf and hi[c] <= hf[c] for c in hi):
+                hid.append(i)
+        if hid and f['fb'] < 5:
+            area = sum(sum(2 * h for h in faces[i][5].values()) for i in hid)
+            occ.append((area, u, v, u2, v2, f['fb'], hid, hf))
+    occ.sort(key=lambda o: -o[0])
+    return occ[:MAXOCC], len(faces)
+
+
 def emit(name, mode):
     cells, T = make(mode)
+    occ, nf = occluders(cells)
+    assert nf <= 48
+    pre = ['oc%s' % name[1:]]
+    DX, DY = [0, 1, 0, -1], [-1, 0, 1, 0]           # N E S W, as dirx/diry
+    for area, u, v, u2, v2, fb, hid, hf in occ:
+        m = [0] * 6
+        for i in hid:
+            m[i >> 3] |= 1 << (i & 7)
+        rot = []
+        for f in range(4):              # the two squares' offsets from
+            for a_, b_ in ((u, v), (u2, v2)):   # you, for each facing
+                rot += [(a_ * DX[f] + b_ * DX[(f + 1) & 3]) & 255, (a_ * DY[f] + b_ * DY[(f + 1) & 3]) & 255]
+        pre.append('        fcb     %d,%s' % (fb, ','.join('$%02X' % x for x in m)))
+        pre.append('        fcb     %s' % ','.join(str(x) for x in rot))
+    pre.append('        fcb     $7F')
+    pre.append('        fdb     oc%s           (its occluders: see Occlude)' % name[1:])
     out = []
     for md, u, v, faces, spr in cells:
         b = [u & 255, v & 255, len(faces)]
@@ -257,11 +323,11 @@ def emit(name, mode):
             b += [fl, f['tl'] | f['tr'] << 2 | f['fb'] << 4, f['c0'], f['c1']] + fx(f['h0']) + fx(f['dh']) + \
                 [f['da'], f['db'], f['km'], f['kn']]
         out.append(b)
-    lines = ['%s' % name]
+    lines = pre + ['%s' % name]
     for b in out:
         lines.append('        fcb     ' + ','.join(str(x) for x in b))
     lines.append('        fcb     $7F')
-    return '\n'.join(lines), sum(len(b) for b in out) + 1, cells, T
+    return '\n'.join(lines), sum(len(b) for b in out) + 1 + 2 + 23 * len(occ) + 1, cells, T
 
 
 def bgrects(T, cols):

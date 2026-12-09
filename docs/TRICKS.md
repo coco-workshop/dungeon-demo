@@ -35,11 +35,15 @@ At run time the 6809 never projects anything. For each square it looks up the ma
 
 **Blast with the stack.** Wide rectangles (the floor, the ceiling and the middle of each wall) are filled a row at a time by `PSHU D,X,Y`: 6 bytes per 11 cycles, nearly twice as fast as `STD`. The U stack pointer is pointed just past the row, and the code jumps into an unrolled run of pushes at the point that leaves the right number.
 
+**Patch the loop, not the row.** The code runs from RAM, so before the first row FillRect writes three things into its own row loop: where to jump into the pushes for this width, one extra `PSHU` for the odd bytes (1 to 5 of them, as the right mix of registers), and the step to the next row's end. Each row then costs the pushes plus about 27 cycles, where working those out every row took about 97. The floor and ceiling alone are 128 such rows a frame. This one change took about 15% off every move.
+
 **One kernel per width.** Rectangles 2 to 11 bytes wide each have their own unrolled loop of pushes. Python writes all ten of them.
 
 **A wall is a rectangle and two slivers.** A side wall gets shorter as it goes away, so it used to be drawn column by column. Now the rows every column shares are one fast rectangle, and each column adds only its own top and bottom slivers, written straight to the screen.
 
-**Measure before you believe.** An extra pass that worked out which wall columns were hidden behind nearer ones, to skip drawing them, cost more than it saved, so it went. The profiler ([tools/prof.py](../tools/prof.py)) adds up cycles by routine over a scripted game, and decided most of these changes.
+**Skip what a nearer wall will cover.** For each view, gen3d.py finds the walls ("occluders") that, when they are there, cover other faces completely: every column of the face, top to bottom, inside the nearer wall. Before drawing, Occlude checks each occluder's two squares (about ten per view, with the squares' offsets stored for each facing so there's no arithmetic) and builds a mask of the faces not to draw. It costs about 3,000 cycles a view and saves more; the screen is the same byte for byte.
+
+**Measure before you believe.** An extra pass that worked out which wall columns were hidden behind nearer ones, to skip drawing them, cost more than it saved, so it went. Cutting the floor and ceiling into pieces that nearer walls hide went the same way: the extra rows each piece added cost as much as the hidden pieces saved. The profiler ([tools/prof.py](../tools/prof.py)) adds up cycles by routine over a scripted game, and decided most of these changes.
 
 ## Sprites
 
@@ -161,6 +165,7 @@ Everything is built by Python scripts in the repository; no other tools are need
 - A stepped, grid-locked 3D view is mostly a lookup problem. Put the trigonometry in the build, and leave only addition for the 6809.
 - Reach for the stack pointer when filling memory.
 - Measure, then optimise. The clever overdraw pass was slower than the overdraw.
+- Look at the overhead, not just the inner loop. The pushes were already as fast as they get; the work around each row was most of the cost.
 - Test on something that complains. My first emulator was kinder than a CoCo 3 about how memory is mapped, and a real machine showed the bug first, as stray pixels.
 - Estimate, then measure. Two speed-ups that looked big on paper (mirroring the bottom half of the view, and working out wall heights once) came to nothing and to 4%. The biggest saving is the cheapest: drawing fewer frames.
 - Base game rules on the map, not the picture. The fog of war got simpler, faster and more correct once it stopped looking at what had been drawn.

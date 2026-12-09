@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased] (branch `views`)
+
+### Added
+- **Map warnings:** while the map is up, its bottom line shows **SPOTTED!** (yellow) when a monster is hunting you and **ATTACKED!** (red) when one is in your square or has just struck.
+
+### Changed
+- **Faster drawing, about 17% per move.** The screen is the same byte for byte (checked over 300 views against 0.16.0).
+  - FillRect's row loop is patched for each rectangle before its first row (the entry into the pushes, one extra push for the odd bytes, the step to the next row), so a row costs about 27 cycles on top of its pushes instead of about 97.
+  - Faces that a nearer wall will cover completely aren't drawn. gen3d.py lists, for each view, about ten walls that hide others, with their squares' offsets for each facing; Occlude checks them before drawing.
+  - Tried and dropped: cutting the floor and ceiling into pieces that nearer walls hide (about 0.4%, for 1.3K of tables).
+
 ## [0.16.0] - 2026-12-08
 
 ### Added
