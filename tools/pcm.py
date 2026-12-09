@@ -405,7 +405,7 @@ MONSTERS = {'rat': rat, 'snake': snake, 'slime': slime, 'spider': spider, 'gobli
 
 
 SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle, 'step1': step1, 'step2': step2, 'reveal': reveal}
-PEAK = {'thud': 0.6, 'tinkle': 0.55, 'step1': 0.4, 'step2': 0.4, 'reveal': 0.5}      # how loud each sits (1 = the most)
+PEAK = {'thud': 0.3, 'tinkle': 0.55, 'step1': 0.4, 'step2': 0.4, 'reveal': 0.5}      # how loud each sits (1 = the most)
 
 
 # name: rate (samples a second); the order is the sounds' numbers
