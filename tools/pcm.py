@@ -385,7 +385,19 @@ def sigh():
     return out
 
 
-DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade, 'clatter': clatter, 'groan': groan, 'sigh': sigh}
+def groanclatter():
+    """the groan, the body going down, and the weapon after it"""
+    t = t_(0.85); r = np.random.default_rng(21)
+    out = np.zeros_like(t)
+    g = groan(); out[:len(g)] += g
+    for at, amt in ((0.48, 1.0), (0.58, 0.6), (0.65, 0.35), (0.70, 0.2)):
+        st = int(at * HI); tt = t[:len(t) - st]
+        ring = sum(sine(tt, f) * env(tt, 0.0005, r.uniform(0.015, 0.04)) for f in r.uniform(1800, 3800, 6))
+        out[st:] += (ring * 0.35 + band(r.standard_normal(len(tt)), 1500, 3800) * env(tt, 0.0003, 0.004)) * amt
+    return out
+
+
+DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade, 'clatter': clatter, 'groan': groan, 'sigh': sigh, 'groanclatter': groanclatter}
 
 
 MONSTERS = {'rat': rat, 'snake': snake, 'slime': slime, 'spider': spider, 'goblin': goblin, 'imp': imp,
