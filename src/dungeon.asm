@@ -216,8 +216,12 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_attack
         cmpa    #8              8 T: smooth steps on or off
         lbeq    k_smth
-        cmpa    #11             11 L: the map's legend
-        lbeq    k_legend
+        cmpa    #11             11 L: the map's legend (only while
+        bne     mn_1            the map is up)
+        tst     mapmode
+        lbeq    main
+        jmp     k_legend
+mn_1
         cmpa    #9              9 ? (/) or H: help
         lbhs    k_help
         cmpa    #5
@@ -5465,8 +5469,8 @@ DrawStatic
         fcc     "ADVENTURER"
         fcb     0
         jsr     PrintAt
-        fcb     104,112,12,8
-        fcc     "? HELP  L LEGEND"
+        fcb     119,112,12,8
+        fcc     "? HELP"
         fcb     0
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
@@ -6879,7 +6883,7 @@ hlp1
         fcc     "L"
         fcb     0
         fcb     40,90,12
-        fcc     "WHAT THE MAP SHOWS"
+        fcc     "THE MAP'S LEGEND (ON THE MAP)"
         fcb     0
         fcb     4,100,10
         fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A"
@@ -7098,7 +7102,7 @@ dm_p1   lda     mt
 dm_p2   jsr     PutNum2
 dm_p3   ldu     #s_pct
         jsr     PutStr
-        lda     #45             the stairs: found or not
+        lda     #33             the stairs: found or not
         sta     tcol
         ldu     #s_stf
         lda     #12
@@ -7111,6 +7115,13 @@ dm_p4   clrb
         jsr     SetColors
         puls    u
         jsr     PutStr
+        ldd     #69*256+120     and the key for the legend
+        std     tcol
+        lda     #12
+        clrb
+        jsr     SetColors
+        ldu     #s_leg
+        jsr     PutStr
         clr     jrep
         jmp     MapBack         the screen back at $E000
 
@@ -7120,9 +7131,11 @@ s_100   fcc     "100"
         fcb     0
 s_pct   fcc     "%"
         fcb     0
-s_stf   fcc     "    STAIRS FOUND"
+s_stf   fcc     "STAIRS: YES"
         fcb     0
-s_stn   fcc     "STAIRS NOT FOUND"
+s_stn   fcc     "STAIRS: NO"
+        fcb     0
+s_leg   fcc     "L LEGEND"
         fcb     0
 
 * Icon: copy the 4x5-byte picture at U (in the data page) to the map
