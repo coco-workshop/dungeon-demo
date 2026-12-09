@@ -6,7 +6,7 @@ from asm6809 import assemble
 from cycles import cost
 MW=A.MW
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
-def measure(asmfile,ccc,nkeys=120):
+def measure(asmfile,binf,nkeys=120):
     _,S,_=assemble(open(asmfile).read())
     rng=random.Random(4); mem=bytearray(65536)
     st={'k':None,'wait':29}
@@ -15,7 +15,7 @@ def measure(asmfile,ccc,nkeys=120):
         if k and not (col>>KEYCOL[k][0])&1: return 0x7F&~KEYCOL[k][1]
         return 0x7F
     import loadgame
-    c=CPU(mem,keyfn,mmu=True); loadgame.start(c,ccc)
+    c=CPU(mem,keyfn,mmu=True); loadgame.start(c,binf)
     n=0; cyc=0; counting=False
     while n<nkeys:
         if counting and not(S['GetKey']<=c.pc<S['gk_hit']+3): cyc+=cost(c.rd,c.pc)

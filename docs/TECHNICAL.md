@@ -15,7 +15,7 @@ python3 tools/stress.py 1 100   # random RAM at start, then 100 random keys at r
 python3 tools/capturn.py        # pictures of a walk and a turn
 ```
 
-`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.dsk](../release/DUNGEON.dsk). It also writes `release/DUNGEON.ccc`, a 16K ROM pack, but only if the packed game fits in one. It no longer does.
+`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.dsk](../release/DUNGEON.dsk).
 
 | Tool | What it does |
 |---|---|
@@ -23,7 +23,7 @@ python3 tools/capturn.py        # pictures of a walk and a turn
 | [tools/gen3d.py](../tools/gen3d.py) | view tables, floor grids, light tables and the map's line-of-sight table |
 | [tools/sprites.py](../tools/sprites.py) | the monsters, from pixel art |
 | [tools/genfont.py](../tools/genfont.py) | the 5×7 font |
-| [tools/mkimages.py](../tools/mkimages.py) | assembles, and writes the `.BIN`, `.dsk` (and `.ccc` if it fits) |
+| [tools/mkimages.py](../tools/mkimages.py) | assembles, and writes the `.BIN` and the `.dsk` |
 | [tools/emu.py](../tools/emu.py), [tools/loadgame.py](../tools/loadgame.py) | the test emulator, and starting the game in it as `LOADM` would |
 | [tools/autopilot.py](../tools/autopilot.py), [tools/stress.py](../tools/stress.py) | robot players |
 | [tools/viewdiff.py](../tools/viewdiff.py) | draws the same views with two builds and compares them byte for byte |

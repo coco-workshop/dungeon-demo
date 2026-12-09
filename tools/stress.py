@@ -36,7 +36,7 @@ while n<nk:
         for _ in range(3000):
             i=bisect.bisect_right(AD,c.pc)-1; tr.append(labs[i][1]); c.step()
         print(' '.join(dict.fromkeys(tr))); print('pc %04x s %04x'%(c.pc,c.s)); break
-    if not (0xC000<=c.pc<0xC100 or 0x0E00<=c.pc<0x4BC0 or c.pc==0x0167): print('WILD pc %04x after %d keys'%(c.pc,n)); break
+    if not (0x0E00<=c.pc<0x4BC0 or c.pc==0x0167): print('WILD pc %04x after %d keys'%(c.pc,n)); break
 else: print('ok',n)
 from PIL import Image
 import cap3d as C

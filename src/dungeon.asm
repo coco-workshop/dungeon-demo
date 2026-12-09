@@ -18,7 +18,6 @@
 *
 * Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
-*         or as a ROM pack: see cart.asm
 * Exit:   press RESET
 *
 * Takes over the machine: interrupts off, BASIC ROM pages unmapped.
@@ -78,7 +77,7 @@ start   orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
-        sta     $FFDF           all-RAM mode (needed when run from a cart)
+        sta     $FFDF           all-RAM mode
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags must
 st_clr  clr     ,x+             start at 0)
@@ -161,7 +160,7 @@ pal_lp  lda     ,x+
         sta     jrep            (no journal for this)
         sta     back
 ini_lp  jsr     MapBack
-        ldu     #rects          clear screen, panel, borders
+        ldu     #rects          clear screen, panel, rules
         jsr     DrawRects
         jsr     DrawStatic      fixed text in the info panel
         dec     back
@@ -5514,20 +5513,8 @@ DrawStatic
         fcc     "ADVENTURER"
         fcb     0
         jsr     PrintAt
-        fcb     100,88,12,8
-        fcc     "ARROWS MOVE"
-        fcb     0
-        jsr     PrintAt
-        fcb     100,98,12,8
-        fcc     "SPACE  FIGHT"
-        fcb     0
-        jsr     PrintAt
-        fcb     100,108,12,8
-        fcc     "M MAP  S SEARCH"
-        fcb     0
-        jsr     PrintAt
-        fcb     100,118,12,8
-        fcc     "? HELP  T STEPS"
+        fcb     119,112,12,8
+        fcc     "? HELP"
         fcb     0
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
@@ -5587,48 +5574,48 @@ di_nx   leau    8,u
 di_x    rts
 
 infotab fdb     hp,shp
-        fcb     137,22,10,0
+        fcb     137,24,10,0
         fdb     level,slev
-        fcb     146,32,10,0
+        fcb     146,34,10,0
         fdb     kills,skil
-        fcb     146,42,10,0
+        fcb     146,44,10,0
         fdb     keys,skey
-        fcb     149,51,11,1
+        fcb     149,54,11,1
         fdb     facing,sfac
-        fcb     121,60,15,2
+        fcb     121,70,15,2
         fdb     posx,spx
-        fcb     118,70,15,0
+        fcb     118,80,15,0
         fdb     posy,spy
-        fcb     130,70,15,0
+        fcb     130,80,15,0
         fdb     steps,sstp
-        fcb     146,80,15,0
+        fcb     146,90,15,0
         fdb     0
 
-labels  fcb     100,22,10
+labels  fcb     100,24,10
         fcc     "HP"
         fcb     0
-        fcb     143,22,10
+        fcb     143,24,10
         fcc     "/30"
         fcb     0
-        fcb     100,32,10
+        fcb     100,34,10
         fcc     "LEVEL"
         fcb     0
-        fcb     100,42,10
+        fcb     100,44,10
         fcc     "KILLS"
         fcb     0
-        fcb     100,51,11
+        fcb     100,54,11
         fcc     "KEYS"
         fcb     0
-        fcb     100,60,15
+        fcb     100,70,15
         fcc     "FACING"
         fcb     0
-        fcb     100,70,15
+        fcb     100,80,15
         fcc     "POS  X"
         fcb     0
-        fcb     124,70,15
+        fcb     124,80,15
         fcc     " Y"
         fcb     0
-        fcb     100,80,15
+        fcb     100,90,15
         fcc     "STEPS"
         fcb     0
         fcb     0
@@ -5643,15 +5630,11 @@ labels  fcb     100,22,10
 *  14 wood (tan $31: doors, frames, torch)  15 cyan
 palette
         fcb     $00,$01,$10,$06,$38,$07,$15,$2D
-        fcb     $08,$1D,$3F,$36,$12,$27,$31,$1B
+        fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
 
 rects   fcb     0,0,160,225,$00     clear the screen
         fcb     0,192,160,1,$99     rule above the status bar
-        fcb     96,0,64,128,$88     info panel background
-        fcb     96,0,64,1,$99       panel border: top
-        fcb     96,127,64,1,$99     bottom
-        fcb     96,0,1,128,$99      left
-        fcb     159,0,1,128,$99     right
+        fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     0,128,160,1,$99     rule above the message log
         fcb     $FF
 
@@ -5965,7 +5948,7 @@ shtrap  fcb     0,160,255,255,$55
 
 m_hello1 fcc    "WELCOME TO THE DUNGEON."
         fcb     0
-m_enter fcc     "ARROWS MOVE, SPACE FIGHTS, M MAP."
+m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
         fcb     0
 m_avoid fcc     "YOU STEP AROUND THE TRAP."
         fcb     0
@@ -6950,19 +6933,22 @@ hlp2
         fcb     4,30,10
         fcc     "SPARE TORCHES: RED DOTS ON THE MAP."
         fcb     0
-        fcb     4,46,10
+        fcb     4,44,10
         fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
         fcb     0
-        fcb     4,56,10
+        fcb     4,54,10
         fcc     "A WALL THAT SOUNDS HOLLOW MAY HIDE A SECRET"
         fcb     0
-        fcb     4,66,10
+        fcb     4,64,10
         fcc     "DOOR: SEARCH NEXT TO IT, PERHAPS MORE THAN ONCE."
         fcb     0
-        fcb     4,82,10
+        fcb     4,74,10
+        fcc     "SOME LEVELS HAVE A HIDDEN ROOM."
+        fcb     0
+        fcb     4,88,10
         fcc     "YOU HEAL SLOWLY AS YOU WALK. ON EACH LEVEL,"
         fcb     0
-        fcb     4,92,10
+        fcb     4,98,10
         fcc     "FIND THE STAIRS DOWN."
         fcb     0
         fcb     4,118,11

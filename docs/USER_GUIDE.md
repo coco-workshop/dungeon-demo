@@ -40,7 +40,7 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your hit points, level, kills and keys, which way you face, your position (X, Y) and your step count, with a reminder of the keys.
+2. **The info panel:** your hit points, level, kills and keys, which way you face, your position (X, Y) and your step count, and a reminder that **?** brings up the help.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Compass:** the way you face: N, E, S or W.
@@ -135,7 +135,7 @@ The map starts blank and fills in as you explore:
 
 ## Secret doors
 
-Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Where it leads is for you to find out.
+Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
 
 ![Finding a secret door](images/guide_secret.png)
 

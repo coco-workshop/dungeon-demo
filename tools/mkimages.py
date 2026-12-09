@@ -25,22 +25,6 @@ assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
 open(OUT+'DUNGEON.BIN','wb').write(binf)
-import lzss
-z1=lzss.compress_opt(game); z2=lzss.compress_opt(game2); z3=lzss.compress_opt(game3)
-assert lzss.decompress(z1)[0]==game and lzss.decompress(z2)[0]==game2 and lzss.decompress(z3)[0]==game3
-csrc="LOADADR equ $%04X\nLOADADR2 equ $%04X\nLOADADR3 equ $%04X\nEXECADR equ $%04X\n"%(lo,lo2,lo3,exe)+open(SRC+'cart.asm').read()
-cm,CS,_=assemble(csrc)
-loader=bytes(cm[a] for a in range(0xC000,max(cm)+1)); assert 0xC000+len(loader)==CS['payload']
-rom=loader+z1+z2+z3
-print('packed: program %d -> %d, font %d -> %d, view data %d -> %d'%(len(game),len(z1),len(game2),len(z2),len(game3),len(z3)))
-size=8192 if len(rom)<=8192 else 16384      # 16K pack if it outgrows 8K
-if len(rom)<=16128:                         # cart window $C000-$FEFF
-    used=len(rom); rom=rom+b'\xFF'*(size-len(rom))
-    print('cart image',len(rom),'bytes; used',used,'of 16128')
-    open(OUT+'DUNGEON.ccc','wb').write(rom)
-else:                                       # the game has outgrown a ROM pack:
-    print('NO ROM PACK: the game packs to %d bytes, more than 16128'%len(rom))
-    if os.path.exists(OUT+'DUNGEON.ccc'): os.remove(OUT+'DUNGEON.ccc')
 # RS-DOS disk: 35 tracks x 18 sectors x 256
 dsk=bytearray(b'\xFF'*35*18*256)
 def sec(t,s): return (t*18+s-1)*256
@@ -60,4 +44,4 @@ def addfile(name,ext,ftype,ascii_,data,slot,firstg):
 g=addfile('DUNGEON','BIN',2,0,binf,0,32)
 o=sec(17,2); dsk[o:o+256]=fat
 open(OUT+'DUNGEON.dsk','wb').write(dsk)
-print("bin",len(binf),"cart loader",len(loader),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))
+print("bin",len(binf),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))

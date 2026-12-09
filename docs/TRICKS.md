@@ -1,6 +1,6 @@
 # DUNGEON: technical brief
 
-How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time monsters and a ten-level game, on one floppy disk (and, until it outgrew it, a 16K ROM pack). No spoilers. To play, see the [user guide](USER_GUIDE.md); to build or change the game, and for all the numbers, see [TECHNICAL.md](TECHNICAL.md), which has spoilers. Text CC BY-SA 4.0.
+How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time monsters and a ten-level game, on one floppy disk. No spoilers. To play, see the [user guide](USER_GUIDE.md); to build or change the game, and for all the numbers, see [TECHNICAL.md](TECHNICAL.md), which has spoilers. Text CC BY-SA 4.0.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | Disk | `DUNGEON.BIN`, 20K in four blocks; `LOADM` alone starts it |
 | Source | one 7,000-line assembly file and seventeen Python tools |
 
-**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [The disk and the ROM pack](#the-disk-and-the-rom-pack) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
+**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 
 ## The 3D view
 
@@ -29,7 +29,7 @@ At run time the 6809 never projects anything. For each square it looks up the ma
 
 **Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of four little tables of what colour each band's walls are. Out of reach, walls are black with dotted outlines.
 
-**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The pack keeps only their end points, 9 bytes each. At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
+**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each. At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
 
 ## Drawing fast
 
@@ -109,15 +109,9 @@ Where a 6309 instruction does a job better, the game uses it when it can: the me
 
 The test emulator can pretend to be a 6309 for those instructions, and the screens it shows come out the same byte for byte either way.
 
-## The disk and the ROM pack
+## The disk
 
 **`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
-
-**Pack it.** Up to 0.15 the game also came as a 16K ROM pack. The program, the font and the view data are packed with LZSS ([tools/lzss.py](../tools/lzss.py)), choosing the cheapest way to say everything. The stream is a flag byte per eight items: a literal byte, or two bytes of a match (distance up to 4,095 back, 3 to 18 bytes long). The unpacker in [src/cart.asm](../src/cart.asm) is 99 bytes, including the code to start the game. 19.1K goes into 15.8K.
-
-**The last 256 bytes aren't there.** The pack is mapped at `$C000-$FEFF`, but a CoCo 3 shows RAM at `$FE00-$FEFF` while the GIME's MC3 bit is on, and BASIC turns it on for its interrupt vectors. Once the pack grew into that page, the unpacker read garbage there, and the floor grid's dots landed all over the screen. The unpacker now turns MC3 off first, and the test emulator reads that page as RAM unless MC3 is off, so it catches the bug.
-
-**Keep the pack small, until you can't.** When the pack was full, three changes made room: the floor grid became end points expanded at start-up, which saved 1.8K; the monster sprites moved to the view data page; and the status bar kept small, simple icons of the monsters. The help pages and the new font finally didn't fit. The build still makes a ROM pack if the game ever fits again.
 
 ## The world
 
@@ -156,7 +150,7 @@ Everything is built by Python scripts in the repository; no other tools are need
 
 - **Its own 6809 assembler**, in under 130 lines ([tools/asm6809.py](../tools/asm6809.py)). It refuses a label defined twice.
 - **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), and the font ([tools/genfont.py](../tools/genfont.py)).
-- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU, keyboard and vertical blank, and the few 6309 instructions the game uses. It treats the pack's last page as the real machine does. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` (or the ROM pack) would.
+- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU, keyboard and vertical blank, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would.
 - **Robot players.** [tools/autopilot.py](../tools/autopilot.py) plays hundreds of key presses, checking every level it makes and stopping if the program goes astray. [tools/stress.py](../tools/stress.py) fills memory with random bytes first, as a real machine would have, and presses random keys at random moments.
 - **A view comparer** ([tools/viewdiff.py](../tools/viewdiff.py)) draws the same views with two builds and compares them byte for byte. Every speed-up was checked with it.
 - **A profiler** ([tools/prof.py](../tools/prof.py)) and a cycle counter ([tools/cmpcycles.py](../tools/cmpcycles.py)).
@@ -167,6 +161,6 @@ Everything is built by Python scripts in the repository; no other tools are need
 - A stepped, grid-locked 3D view is mostly a lookup problem. Put the trigonometry in the build, and leave only addition for the 6809.
 - Reach for the stack pointer when filling memory.
 - Measure, then optimise. The clever overdraw pass was slower than the overdraw.
-- Test on something that complains. My first emulator was kinder than a CoCo 3 about the pack's last page, and a real machine showed the bug first, as stray pixels.
+- Test on something that complains. My first emulator was kinder than a CoCo 3 about how memory is mapped, and a real machine showed the bug first, as stray pixels.
 - Estimate, then measure. Two speed-ups that looked big on paper (mirroring the bottom half of the view, and working out wall heights once) came to nothing and to 4%. The biggest saving is the cheapest: drawing fewer frames.
 - Base game rules on the map, not the picture. The fog of war got simpler, faster and more correct once it stopped looking at what had been drawn.
