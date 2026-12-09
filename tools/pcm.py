@@ -130,12 +130,49 @@ def tinkle():
     return out * 0.6
 
 
-SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle}
-PEAK = {'thud': 0.6, 'tinkle': 0.55}      # how loud each sits (1 = the most)
+def footstep(seed, f, gap):
+    """a boot on stone: a heel's dull knock with a little grit, then
+    the toe"""
+    r = np.random.default_rng(seed)
+    t = t_(0.13)
+    def hit(tt, amt):
+        return (low(r.standard_normal(len(tt)), 700, 4) * env(tt, 0.002, 0.012) * 2
+                + sine(tt, f, f * 0.75) * env(tt, 0.002, 0.02) * 0.6) * amt
+    out = hit(t, 1.0)
+    out += band(r.standard_normal(len(t)), 1500, 3800) * env(t, 0.004, 0.025) * 0.25
+    st = int(gap * HI)
+    out[st:] += hit(t[:len(t) - st], 0.5)
+    return out
+
+
+def step1():
+    return footstep(11, 95, 0.035)
+
+
+def step2():
+    return footstep(23, 85, 0.042)
+
+
+def reveal():
+    """finding a trap or a secret: a faint hiss, and a few small
+    rattles, as of grit or a hidden catch"""
+    r = np.random.default_rng(5)
+    t = t_(0.40)
+    hiss = band(r.standard_normal(len(t)), 2200, 3900) * env(t, 0.05, 0.12) * 0.5
+    out = hiss.copy()
+    for k, (at, amt) in enumerate([(0.03, 1.0), (0.07, 0.7), (0.10, 0.9), (0.15, 0.5), (0.19, 0.6), (0.26, 0.35)]):
+        st = int(at * HI); tt = t[: len(t) - st]
+        click = band(r.standard_normal(len(tt)), 900, 3200) * env(tt, 0.0003, 0.004)
+        out[st:] += click * amt * 1.6
+    return out
+
+
+SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle, 'step1': step1, 'step2': step2, 'reveal': reveal}
+PEAK = {'thud': 0.6, 'tinkle': 0.55, 'step1': 0.4, 'step2': 0.4, 'reveal': 0.5}      # how loud each sits (1 = the most)
 
 
 # name: rate (samples a second); the order is the sounds' numbers
-RATES = {'chop': 8000, 'clang': 8000, 'clank': 8000, 'whoosh': 8000, 'thud': 8000, 'tinkle': 8000}
+RATES = {'chop': 8000, 'clang': 8000, 'clank': 8000, 'whoosh': 8000, 'thud': 8000, 'tinkle': 8000, 'step1': 8000, 'step2': 8000, 'reveal': 8000}
 CLOCK = 3579545                          # the GIME timer's clock
 PAGE = 8192
 PCMPG = 0x00                             # the first page (as in dungeon.asm)
