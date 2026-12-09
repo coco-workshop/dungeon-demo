@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased] (branch `views`)
+## [0.17.0] - 2026-12-09
 
 ### Added
 - **MAPPED nn%** replaces SEEN nn% under the map (it read oddly next to the warnings).
