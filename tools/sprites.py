@@ -320,6 +320,26 @@ TTTTTTTTTTTWWW..
 ...........WW...
 """
 
+# a locked door's padlock (DoorBits)
+ART['obpadlk'] = """
+...WWWWWWWW...
+..WWWWWWWWWW..
+..WW......WW..
+..WW......WW..
+..WW......WW..
+..WW......WW..
+YYYYYYYYYYYYYY
+YYYYYYYYYYYYYY
+YYYYYYYYYYYYYY
+YYYYYKKKKYYYYY
+YYYYYKKKKYYYYY
+YYYYYYKKYYYYYY
+YYYYYYKKYYYYYY
+YYYYYYKKYYYYYY
+YYYYYYYYYYYYYY
+YYYYYYYYYYYYYY
+"""
+
 def parse(art):
     rows = [r for r in art.strip('\n').split('\n')]
     w = max(len(r) for r in rows)

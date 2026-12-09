@@ -4,10 +4,17 @@ class CPU:
     # physical RAM; $FE00-$FEFF is the constant page, $FF00+ is I/O.
     def __init__(s,mem,keyfn,mmu=False):
         s.m=mem; s.a=s.b=s.x=s.y=s.u=s.s=s.pc=0; s.N=s.Z=s.V=s.C=0; s.col=0xFF; s.keyfn=keyfn
+        s.Ef=s.H=0; s.Fm=s.Im=1         # E, H; FIRQ and IRQ masks (set at reset)
+        s.tcount=0; s.tpend=0; s.nfirq=0; s.dac=[]   # GIME timer, FIRQs taken, DAC writes
         s.mmu=mmu
         if mmu:
             s.phys=bytearray(512*1024)
             for i in range(8): mem[0xFFA0+i]=0x38+i
+    @property
+    def cc(s): return s.Ef<<7|s.Fm<<6|s.H<<5|s.Im<<4|s.N<<3|s.Z<<2|s.V<<1|s.C
+    @cc.setter
+    def cc(s,v):
+        s.Ef,s.Fm,s.H,s.Im,s.N,s.Z,s.V,s.C=v>>7&1,v>>6&1,v>>5&1,v>>4&1,v>>3&1,v>>2&1,v>>1&1,v&1
     def tr(s,a):
         if a>=0xFE00: return 0x3F*8192+(a&0x1FFF)
         return (s.m[0xFFA0+(a>>13)]&0x3F)*8192+(a&0x1FFF)
@@ -22,11 +29,14 @@ class CPU:
         if a==0xFF00: return s.keyfn(s.col)
         if a==0xFF03: return s.m[a]|(0x80 if getattr(s,'vs',1) else 0)
         if a==0xFF02: s.vs=0; return s.m[a]
+        if a==0xFF93: v=0x20 if s.tpend else 0; s.tpend=0; return v   # FIRQ status: acknowledges
         if s.mmu and a<0xFF00: return s.phys[s.tr(a)]
         return s.m[a]
     def wr(s,a,v):
         a&=0xFFFF; v&=0xFF
         if a==0xFF02: s.col=v
+        if a==0xFF20 and getattr(s,'logdac',0): s.dac.append(v)
+        if a==0xFF94: s.tcount=0                # writing the high byte starts the timer
         if s.mmu and a<0xFF00: s.phys[s.tr(a)]=v; return
         s.m[a]=v
     def rd16(s,a): return s.rd(a)<<8|s.rd(a+1)
@@ -65,6 +75,16 @@ class CPU:
     def push(s,v): s.s=(s.s-1)&0xFFFF; s.wr(s.s,v)
     def pull(s): v=s.rd(s.s); s.s=(s.s+1)&0xFFFF; return v
     def step(s):
+        # GIME timer: counts at 3.58 MHz (about 9 counts per instruction
+        # here); its FIRQ, when enabled and not masked, goes via $FEF4
+        per=s.m[0xFF94]<<8|s.m[0xFF95]
+        if per and s.mmu:
+            s.tcount+=9
+            if s.tcount>=per: s.tcount-=per; s.tpend=1
+            if s.tpend and not s.Fm and s.m[0xFF90]&0x10 and s.m[0xFF93]&0x20:
+                s.push(s.pc&0xFF); s.push(s.pc>>8); s.Ef=0; s.push(s.cc)
+                s.Fm=s.Im=1; s.pc=0xFEF4; s.nfirq+=1; s.tpend=0
+                s.firqack=True
         s.vn=getattr(s,'vn',0)+1
         if s.vn>=6600: s.vn=0; s.vs=1
         op=s.f8()
@@ -121,9 +141,15 @@ class CPU:
         if op==0x3D: r=s.a*s.b; s.a,s.b=r>>8,r&0xFF; s.Z=int(r==0); s.C=s.b>>7&1; return
         if op==0x39: s.pc=s.pull()<<8|s.pull(); return
         if op==0x1A:
-            v=s.f8(); s.C|=v&1; return             # orcc (only C matters here)
+            v=s.f8(); s.cc=s.cc|v; return          # orcc
         if op==0x1C:
-            v=s.f8(); s.C&=v&1; return             # andcc
+            v=s.f8(); s.cc=s.cc&v; return          # andcc
+        if op==0x3B:                               # rti
+            s.cc=s.pull()
+            if s.Ef:
+                s.a=s.pull(); s.b=s.pull(); s.dp=s.pull()
+                s.x=s.pull()<<8|s.pull(); s.y=s.pull()<<8|s.pull(); s.u=s.pull()<<8|s.pull()
+            s.pc=s.pull()<<8|s.pull(); return
         if op==0x1D: s.a=0xFF if s.b&0x80 else 0; s.nz16(s.a<<8|s.b); return
         if op==0x1E:
             pb=s.f8()

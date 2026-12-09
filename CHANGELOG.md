@@ -7,7 +7,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ### Changed
 - **Things on the floor are pixel art now**, like the monsters (tools/sprites.py): a found trap is a red-rimmed pit of steel spikes, and the key, the spare torch (with its flame), the stairs and each weapon (dagger, sword or axe, as it really is) are drawn in more detail. They stand on the floor at their own heights, instead of all lying flat.
-- **Doors have more to them:** a small barred window near the top, a brass knob, and on a locked door a keyhole below the knob (DoorBits, in the view data page).
+- **Doors have more to them:** a barred window near the top and a round iron knob; a locked door also has a brass padlock in the middle (DoorBits, in the view data page; the padlock is pixel art from tools/sprites.py).
 - On the map and the status bar a found trap matches: a red pit with spikes, instead of a magenta cross.
 - Occlude moved to the view data page (it runs only while that page is mapped), freeing program memory.
 
