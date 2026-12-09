@@ -98,7 +98,7 @@ def game_screen():
     im = full(c, 3); d = ImageDraw.Draw(im)
     try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 28)
     except Exception: fnt = ImageFont.load_default()
-    for n, (x, y) in enumerate([(36, 36), (924, 36), (924, 420), (130, 570), (395, 570), (515, 570), (700, 570), (924, 650)], 1):
+    for n, (x, y) in enumerate([(36, 36), (924, 36), (924, 420), (130, 570), (470, 570), (590, 650), (770, 620)], 1):
         d.ellipse((x - 22, y - 22, x + 22, y + 22), fill=(255, 220, 0), outline=(0, 0, 0), width=3)
         d.text((x, y), str(n), fill=(0, 0, 0), font=fnt, anchor='mm')
     im.save(IMG + 'guide_screen.png')

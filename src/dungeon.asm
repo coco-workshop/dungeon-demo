@@ -638,6 +638,8 @@ kh_end  inc     jfill           put the panel back (journalled, so
         jsr     DrawRects
         clr     jfill
         jsr     DrawStatic
+        lda     #$FF
+        sta     swpn
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
         std     ,x
@@ -1922,7 +1924,7 @@ fk_1    lslb
         ldu     b,x
         jsr     MapFront
         clr     cdark
-        ldd     #72*256+195
+        ldd     #62*256+195     the flicker, on the torch icon
         std     gx
         ldd     #4*256+12
         std     gw
@@ -5181,14 +5183,15 @@ ls_c    rts
 ********************************************************************
 DrawStatus jsr     KeyPeek
         inc     jfill
-        lda     hp              --- top half: health, direction,
-        sta     sg1             torch (left hand), weapon (right)
-        lda     facing
-        sta     sg1+1
+        lda     facing          --- the compass, bottom right
+        cmpa    ocomp
+        beq     st_top
+        sta     ocomp
+        jsr     Compass
+st_top  lda     hp              --- top half: health and torch
+        sta     sg1
         lda     fuel
         sta     sg1+2
-        lda     wpn
-        sta     sg1+3
         ldx     #sg1
         ldu     #osg1
         jsr     SigChg
@@ -5234,14 +5237,7 @@ st_b2   lda     #40             "nn/30"
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-        ldu     #cdial          the compass: a dial, and a needle
-        jsr     DrawRects       whose red end points north
-        ldx     #cneedle
-        lda     facing
-        lsla
-        ldu     a,x
-        jsr     DrawRects
-        ldd     #72*256+195     torch: lit or burnt out
+        ldd     #62*256+195     torch: lit or burnt out
         std     gx
         ldd     #4*256+12
         std     gw
@@ -5250,7 +5246,7 @@ st_b2   lda     #40             "nn/30"
         bne     st_t1
         ldu     #shtorch0
 st_t1   jsr     DrawShape
-        lda     #78             fuel bar: 1 byte per 5 units
+        lda     #68             fuel bar: 1 byte per 5 units
         sta     rx
         lda     #199
         sta     ry
@@ -5268,27 +5264,7 @@ st_t1   jsr     DrawShape
         lda     #$DD
 st_t3   sta     rc
         jsr     FillRect
-st_t2   ldd     #102*256+195    weapon icon and name
-        std     gx
-        ldd     #5*256+12
-        std     gw
-        ldx     #wshape
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     DrawShape
-        lda     #108
-        ldb     #198
-        std     tcol
-        lda     #10
-        clrb
-        jsr     SetColors
-        ldx     #wnames
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     PutStr
-
+st_t2
 st_bot  jsr     Look            --- bottom half: what is ahead
         ldd     akind
         std     sg2
@@ -5458,37 +5434,73 @@ iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
         fdb     shtorch
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
         fdb     s_torch
-stclr1  fcb     0,193,160,15,$00    top half of the bar
+stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
+*                                   is right of it)
         fcb     6,196,32,10,$55     HP bar frame
         fcb     7,197,30,8,$00
-        fcb     77,198,22,6,$55     torch fuel frame
-        fcb     78,199,20,4,$00
+        fcb     67,198,22,6,$55     torch fuel frame
+        fcb     68,199,20,4,$00
         fcb     $FF
-* the compass dial (a rounded ring) and its needle for each facing:
-* red end north, white end south, as seen from where you face
-cdial   fcb     62,196,8,10,$55
-        fcb     63,195,6,12,$55
-        fcb     63,197,6,8,$00
-        fcb     64,196,4,10,$00
+* Compass: a compass rose at the right of the status bar: N, E, S, W
+* round a cross, with the arm and letter of the way you face in yellow
+Compass ldu     #crose
+        jsr     DrawRects
+        ldx     #carm
+        lda     facing
+        lsla
+        ldu     a,x
+        jsr     DrawRects
+        ldu     #cletr          the letters
+        clr     mt
+cp_lp   lda     ,u+
+        sta     tcol
+        lda     ,u+
+        sta     trow
+        lda     #4              light grey, or yellow for your way
+        ldb     mt
+        cmpb    facing
+        bne     cp_1
+        lda     #11
+cp_1    clrb
+        pshs    u
+        jsr     SetColors
+        puls    u
+        lda     ,u+
+        pshs    u
+        jsr     PutChar
+        puls    u
+        inc     mt
+        lda     mt
+        cmpa    #4
+        blo     cp_lp
+        rts
+crose   fcb     133,193,27,32,$00   clear
+        fcb     147,202,1,6,$55     N arm
+        fcb     148,208,7,2,$55     E arm
+        fcb     147,210,1,6,$55     S arm
+        fcb     139,208,8,2,$55     W arm
+        fcb     147,208,1,2,$AA     hub
         fcb     $FF
-cneedle fdb     cn_n,cn_e,cn_s,cn_w
-cn_n    fcb     65,197,1,4,$0D      facing north: north ahead (up)
-        fcb     66,197,1,4,$D0
-        fcb     65,201,1,4,$0A
-        fcb     66,201,1,4,$A0
+carm    fdb     ca_n,ca_e,ca_s,ca_w
+ca_n    fcb     147,202,1,6,$BB
+        fcb     146,203,1,2,$0B
+        fcb     148,203,1,2,$B0
         fcb     $FF
-cn_s    fcb     65,201,1,4,$0D      facing south: north behind (down)
-        fcb     66,201,1,4,$D0
-        fcb     65,197,1,4,$0A
-        fcb     66,197,1,4,$A0
+ca_e    fcb     148,208,7,2,$BB
+        fcb     153,207,1,4,$BB
         fcb     $FF
-cn_e    fcb     63,200,3,2,$DD      facing east: north to your left
-        fcb     66,200,3,2,$AA
+ca_s    fcb     147,210,1,6,$BB
+        fcb     146,213,1,2,$0B
+        fcb     148,213,1,2,$B0
         fcb     $FF
-cn_w    fcb     66,200,3,2,$DD      facing west: north to your right
-        fcb     63,200,3,2,$AA
+ca_w    fcb     139,208,8,2,$BB
+        fcb     140,207,1,4,$BB
         fcb     $FF
-stclr2  fcb     0,208,160,17,$00    bottom half
+cletr   fcb     146,194,'N         column, row, letter: N E S W
+        fcb     156,205,'E
+        fcb     146,217,'S
+        fcb     136,205,'W
+stclr2  fcb     0,208,132,17,$00    bottom half
         fcb     $FF
 
 ********************************************************************
@@ -5550,7 +5562,36 @@ di_1    jsr     PutNum
 di_d    puls    u
 di_nx   leau    8,u
         bra     di_lp
-di_x    rts
+di_x    lda     wpn             the weapon in hand: icon and name
+        cmpa    swpn
+        beq     di_r
+        sta     swpn
+        inc     jfill           (journalled: both screens)
+        ldu     #pwclr
+        jsr     DrawRects
+        ldd     #100*256+84
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldx     #wshape
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     DrawShape
+        ldd     #108*256+87
+        std     tcol
+        lda     #10
+        ldb     #8
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        clr     jfill
+di_r    rts
+pwclr   fcb     100,84,56,12,$88
+        fcb     $FF
 
 infotab fdb     level,slev
         fcb     146,24,10,0
@@ -6048,6 +6089,8 @@ spy     equ     sfac+2
 sstp    equ     sfac+3
 jrep    fcb     0                   1 = replaying the journal
 jfill   fcb     0                   1 = journal FillRect (status bar)
+ocomp   fcb     $FF                 facing the compass shows
+swpn    fcb     $FF                 weapon the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left
 wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe

@@ -40,13 +40,12 @@ The title screen waits for a key. How long you take to press it shuffles the dic
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y) and your step count, and a reminder that **?** brings up the help. Your health and the way you face are on the status bar below.
+2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder that **?** brings up the help.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
-5. **Compass:** its needle's red end always points north. Facing north it points straight up; facing east, north is on your left, so it points left.
-6. **Torch:** how much fuel your torch has left.
-7. **Weapon:** what you are holding (dagger, sword or axe).
-8. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
+5. **Torch:** how much fuel your torch has left.
+6. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
+7. **Compass:** N, E, S and W round a cross; the way you face is the yellow arm and letter.
 
 ## Keys
 
