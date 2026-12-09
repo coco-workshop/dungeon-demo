@@ -9045,10 +9045,7 @@ PcmPlay pshs    d,x,cc
         sta     fpg
         ldd     ,x              its start, patched into FirqP
         std     fp_ld+1
-        tst     is6309          (a 6309 keeps it in W instead)
-        beq     pp_1
-        fcb     $1F,$06         TFR D,W
-pp_1
+        std     f6_ld+2         (and into FirqP6)
         ldx     4,x
         lda     #$39
         sta     $FFA1
@@ -9112,14 +9109,14 @@ fp_tb   lda     $3F00           (low byte patched)
         inc     fp_ld+1
 fp_x    ldd     <fsv
         rti
-* FirqP6: the same on a 6309, which keeps the sample's address in W
-* between FIRQs and works in E and F, registers the game never uses,
-* so it saves nothing at all. (Written as bytes: the assembler knows
-* only the 6809.)
+* FirqP6: the same on a 6309, which works in E and F (the game never
+* uses them), so it saves nothing at all. Not W: the text journal's
+* TFM counts in W, and a FIRQ can come in the middle of one. (Written
+* as bytes: the assembler knows only the 6809.)
 FirqP6  tst     $FF93           acknowledge the timer
         fcb     $11,$96,fpg     LDE <fpg
         fcb     $11,$B7,$FF,$A1 STE $FFA1
-        fcb     $11,$E6,$8F     LDF ,W: the next level
+f6_ld   fcb     $11,$F6,$20,$00 LDF $2000: the next level (patched)
         bmi     f6_end
         fcb     $11,$DB,fvlo    ADDF <fvlo
         fcb     $11,$F7         STF f6_tb+3
@@ -9128,8 +9125,10 @@ f6_tb   fcb     $11,$B6,$3F,$00 LDE $3F00 (low byte patched)
         fcb     $11,$B7,$FF,$20 STE $FF20
         fcb     $11,$86,$39     LDE #$39
         fcb     $11,$B7,$FF,$A1 STE $FFA1
-        fcb     $10,$5C         INCW
-        rti
+        inc     f6_ld+3         on to the next
+        bne     f6_x
+        inc     f6_ld+2
+f6_x    rti
 f6_end  fcb     $11,$86,$39     LDE #$39
         fcb     $11,$B7,$FF,$A1 STE $FFA1
         clr     $FF93

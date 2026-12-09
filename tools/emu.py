@@ -118,7 +118,7 @@ class CPU:
                 s.md=s.f8(); return
             if full==0x10B6 and getattr(s,'h6309',False):   # LDW ext (6309)
                 s.w=s.rd16(s.f16()); s.nz16(s.w); return
-            if getattr(s,'h6309',False) and full in (0x1186,0x1196,0x11B6,0x11B7,0x11E6,0x11DB,0x11F7,0x105C):
+            if getattr(s,'h6309',False) and full in (0x1186,0x1196,0x11B6,0x11B7,0x11E6,0x11DB,0x11F7,0x11F6,0x105C):
                 # the 6309's E, F and W, as the sample FIRQ uses them
                 e=getattr(s,'e',0); f=getattr(s,'f',0); w=getattr(s,'w',0)
                 if full==0x105C: w=(w+1)&0xFFFF; s.nz16(w); s.w=w; return
@@ -128,10 +128,11 @@ class CPU:
                 elif full==0x11B7: s.wr(s.f16(),e); s.nz8(e); return
                 elif full==0x11E6:
                     pb=s.f8(); assert pb==0x8F, 'only ,W'; f=s.rd(w)
+                elif full==0x11F6: f=s.rd(s.f16())
                 elif full==0x11DB: f=s.add8(f,s.rd(s.f8()))
                 elif full==0x11F7: s.wr(s.f16(),f); s.nz8(f); return
                 if full in (0x1186,0x1196,0x11B6): s.e=e; s.nz8(e); s.V=0
-                else: s.f=f; s.nz8(f); s.V=0 if full==0x11E6 else s.V
+                else: s.f=f; s.nz8(f); s.V=0 if full in (0x11E6,0x11F6) else s.V
                 return
             if full==0x1138 and getattr(s,'h6309',False):   # TFM r0+,r1+ (6309)
                 pb=s.f8(); regs={1:'x',2:'y',3:'u'}
