@@ -70,13 +70,29 @@ def chop():
 
 
 def clang():
-    """steel on steel: a strike, then a bar's inharmonic ring"""
-    t = t_(0.45)
-    f = 640
-    ring = (sine(t, f) * env(t, 0.001, 0.22) + 0.8 * sine(t, f * 1.013) * env(t, 0.001, 0.2)
-            + 0.55 * sine(t, f * 2.76) * env(t, 0.001, 0.09) + 0.35 * sine(t, f * 5.40) * env(t, 0.001, 0.035))
-    strike = band(noise(len(t)), 1500, 3800) * env(t, 0.0003, 0.004) * 2
-    return ring + strike
+    """steel on steel: a sharp clash and a short, unpitched ring of
+    many close partials, damped fast so it reads as a blade, not a bell"""
+    t = t_(0.22)
+    r = np.random.default_rng(7)
+    ring = np.zeros_like(t)
+    for f in r.uniform(1500, 3900, 14):
+        ring += sine(t, f) * env(t, 0.0005, r.uniform(0.018, 0.06)) * r.uniform(0.4, 1)
+    clash = band(noise(len(t)), 1200, 3900) * env(t, 0.0003, 0.012) * 4
+    scrape = band(noise(len(t)), 2500, 3900) * env(t, 0.003, 0.05) * 0.8
+    knock = band(noise(len(t)), 200, 700) * env(t, 0.001, 0.015) * 2
+    return ring + clash + scrape + knock
+
+
+def clank():
+    """a blade on armour or bone: a dull, short metallic knock"""
+    t = t_(0.18)
+    r = np.random.default_rng(3)
+    ring = np.zeros_like(t)
+    for f in r.uniform(700, 2200, 10):
+        ring += sine(t, f) * env(t, 0.0005, r.uniform(0.01, 0.035)) * r.uniform(0.4, 1)
+    hit = band(noise(len(t)), 300, 1600) * env(t, 0.0005, 0.014) * 4
+    body = sine(t, 160, 110) * env(t, 0.001, 0.03) * 1.2
+    return ring + hit + body
 
 
 def whoosh():
@@ -107,7 +123,7 @@ def tinkle():
     return out * 0.6
 
 
-SOUNDS = {'chop': chop, 'clang': clang, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle}
+SOUNDS = {'chop': chop, 'clang': clang, 'clank': clank, 'whoosh': whoosh, 'thud': thud, 'tinkle': tinkle}
 PEAK = {'thud': 0.6, 'tinkle': 0.55}      # how loud each sits (1 = the most)
 
 
