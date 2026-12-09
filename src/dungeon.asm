@@ -7273,7 +7273,7 @@ dm_p3   ldu     #s_pct
         ldb     #11
         tst     mawake
         beq     dm_na
-dm_al   lda     #36
+dm_al   lda     #39
         sta     tcol
         tfr     b,a
         clrb
@@ -7292,7 +7292,7 @@ dm_na
         clr     jrep
         jmp     MapBack         the screen back at $E000
 
-s_seen  fcc     "SEEN "
+s_seen  fcc     "MAPPED "
         fcb     0
 s_100   fcc     "100"
         fcb     0

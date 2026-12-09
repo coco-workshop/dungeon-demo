@@ -6,6 +6,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased] (branch `views`)
 
 ### Added
+- **MAPPED nn%** replaces SEEN nn% under the map (it read oddly next to the warnings).
 - **Map warnings:** while the map is up, its bottom line shows **SPOTTED!** (yellow) when a monster is hunting you and **ATTACKED!** (red) when one is in your square or has just struck.
 
 ### Changed
