@@ -45,7 +45,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder that **?** brings up the help.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
-5. **Torch:** how much fuel your torch has left.
+5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
 6. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
 7. **Compass:** N, E, S and W round a cross, with small marks between them; the way you face is the yellow arm and letter. As you turn, it swings through the diagonal with the view.
 

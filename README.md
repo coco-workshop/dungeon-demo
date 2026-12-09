@@ -12,8 +12,9 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **A 3D dungeon** on a 320×225, 16-colour screen: the view at top left, an info panel at top right, a message log below them and a status bar along the bottom.
 - **Ten levels**, each a new random maze of corridors and rooms, with doors, locked doors and keys, traps and secret doors. Find the stairs down on each.
 - **Light:** your torch burns down as time passes, and the dark closes in.
-- **Monsters** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
-- **A map** that fills in as you explore, showing only what you've seen.
+- **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
+- **A map** that fills in as you explore, showing only what you've seen, with a legend.
+- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
@@ -45,6 +46,8 @@ In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-
 | S | search for traps and secret doors |
 | M | map on/off |
 | T | smooth steps on/off |
+| N | sound on/off |
+| L | the map's legend (while the map is up) |
 | ? or H | help |
 
 ## For programmers
