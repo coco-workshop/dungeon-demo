@@ -1,4 +1,4 @@
-# DUNGEON — a first-person dungeon crawler demo for the Tandy Color Computer 3
+# Dungeon Escape — a first-person dungeon crawler demo for the Tandy Color Computer 3
 
 A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversation with Claude AI.
 
@@ -14,7 +14,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Light:** your torch burns down as time passes, and the dark closes in.
 - **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
-- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound.
+- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound. With 512K, footsteps, fights, bumps, pickups, discoveries and deaths use sampled sounds, and you can hear monsters nearby.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
@@ -31,8 +31,8 @@ The game needs a **CoCo 3 with 128K** or more.
 
 | File | Use |
 |---|---|
-| [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. |
-| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary. |
+| [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. It also holds `SOUNDS.DAT`, the sampled sounds, which the game reads itself on a 512K machine (it takes a few seconds from a floppy). |
+| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary (without the disk's SOUNDS.DAT it plays only the simpler sounds). |
 
 In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-ram 128` or `-ram 512` both work).
 
@@ -56,4 +56,4 @@ How it works (the 3D view, drawing fast, sprites, memory, the disk and the 6309)
 
 ## Licence
 
-Software GPL-3.0-or-later; see [LICENSE](LICENSE). Documentation CC BY-SA 4.0.
+Software GPL-3.0-or-later; see [LICENSE](LICENSE). Documentation CC BY-SA 4.0. One sound, the door's creak, is cut from a recording under the Pixabay Content License, not these licences: see [tools/samples](tools/samples/README.md).

@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.21.0] - 2026-12-09
+
+### Added
+- **The game is called Dungeon Escape.** The title screen has E S C A P E under the big DUNGEON; the docs use the new name. The files on the disk keep their names (`DUNGEON.BIN`, `LOADM"DUNGEON"`).
+- **Sampled sound effects on 512K:** a chop when a blow lands (a clank on a skeleton, a clang on an orc), a whoosh for a miss, a soft thud for a wall, a light tinkle for a pickup, a faint hiss and rattle on finding a trap or a secret door, **footsteps** (heel and toe on stone, the two feet in turn) and a **death**: a groan, the body falling and its weapon clattering after it, in place of the beeps. **Doors:** a short, quiet creak as one opens, cut from a recording of a real old door (alex_jauk on Pixabay, Pixabay Content License; see [tools/samples](tools/samples/README.md)); unlocking is the key going in and turning and the bolt clacking back. **And the rest:** a blow landing on you and your gasp; a trap snapping shut; a locked door's handle shaken; a soft knock on a hollow wall; the torch going out with a soft, steamy sizzle. A fresh torch catches with one soft woof; as it burns low the flame gutters (at each of the two warnings). A monster that wakes and starts to hunt you makes its noise, loud: the first you may know of it. No synthesized effects are left on 512K, only the music.
+- **Monsters can be heard:** every few seconds the nearest monster within 7 steps (walking distance, so round corners) makes its own noise, quieter the farther it is: squeaks, hisses, a squelch, a chitter, a cackle, a shriek, rattling bones, a grunt, a roar, a moan. Even ones you can't see. Samples play through four volume tables (full, 0.7, 0.45, 0.25) at the end of each page. Made by [tools/pcm.py](tools/pcm.py) from shaped noise and decaying partials, 8,000 samples a second, 88K in `SOUNDS.DAT` on the disk (30 sounds packed into 11 pages). At start the game reads it with Disk BASIC's DSKCON into pages $00-$0A (PcmLoad); the FIRQ plays a byte a sample, mapping the page in at $2000 for a moment. The sample player lives at $0C00-$0CFF, below the stack (it loads with the view data and is copied there). Without the file, Disk BASIC or 512K, the synthesized sounds play as before.
+- [tools/sfxwav.py](tools/sfxwav.py) saves the synthesized sounds and tunes as WAV files, sample for sample as the player makes them.
+- The test emulator can be given a disk image, with a DSKCON that reads it. It checks that no read lands on Disk BASIC's NMI return ($0982).
+- If the samples don't load, the log says so at start: SOUND SAMPLES NOT LOADED (n), n how far it got (0 no Disk BASIC, 1 not 512K, 2 the FAT, 3 no SOUNDS.DAT, 4 reading it).
+
+### Changed
+- **You see as far as your torch shows, and one square more:** past the lit squares, one square of dotted outline (and glowing eyes), then nothing. The Ahead line reports only what you can see, and says DARKNESS beyond.
+- **A sixth sense:** now and then (1 in 8 after a move) a hidden trap or a secret door next to you gives itself away as a feeling, without saying where: SOMETHING FEELS WRONG HERE. or YOU FEEL A FAINT DRAFT. Search to find it.
+- **Traps are harder to find:** spotting one as you walk needs the torchlight and is 1 in 4 next to you, 1 in 6 two squares away (was 1 in 2, 3 or 4, up to 3 squares, even in the dark); a search finds a trap 1 time in 2 (was 3 in 4).
+- **Samples cost less CPU:** a FIRQ of their own (FirqP, below the stack) with the sample's address and volume-table entry patched into its instructions and a $80 end marker, about 80 cycles a sample instead of 115; and the sounds with nothing much above 2-2.5 kHz (thud, whoosh, knock, the guttering torch, the creak, the torch lighting and going out, the slime, wraith, orc and troll) play at 5,000-6,000 samples a second instead of 8,000. A sample now takes about a third of a 6809's time while it plays, a quarter for the slower ones. A 6309 runs the same FIRQ (a 6309-only one, working in E and F, crashed on a 6309 in VCC; it is left out for now). The synthesizer's FIRQ lost its sample test too.
+- The assembler takes `<` for direct-page addressing; the test emulator runs direct-page instructions.
+- **Unlocking and opening are two steps:** walking into a locked door with a key unlocks it (the padlock goes) but leaves it shut; walk into it again to open it.
+- The GIME timer's clock is set once at start, not with each sound.
+- The GIME setup and the palette moved to the one-shot area, and the messages' sound table out of low RAM, to make room.
+- The disk's files fill granules from 32 up, then from 31 down, as RS-DOS does, so the whole disk can be used.
+
 ## [0.20.1] - 2026-12-09
 
 ### Fixed

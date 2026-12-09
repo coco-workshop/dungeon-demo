@@ -110,6 +110,8 @@ def assemble(src):
                               elif -128<=v<=127: pb=0x88|rr; post=[v&0xFF]
                               else: pb=0x89|rr; post=[v>>8&0xFF,v&0xFF]
                       b=opc(idx)+[pb]+post
+                  elif opd.startswith('<') and dr is not None:   # direct page (DP is 0)
+                      v=ev(opd[1:],S,strict); b=opc(dr)+[v&0xFF]
                   else:
                       v=ev(opd,S,strict); b=opc(ext)+[v>>8&0xFF,v&0xFF]
               else: raise ValueError('unknown op '+op)

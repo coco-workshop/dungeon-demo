@@ -1,5 +1,5 @@
 ********************************************************************
-* DUNGEON.ASM  -  CoCo 3 dungeon-crawl screen layout demo
+* DUNGEON.ASM  -  Dungeon Escape, a CoCo 3 dungeon crawl
 *
 * 320x192, 16 colours (GIME), laid out as:
 *   3D view     192x128  top left   (bytes 0-95,   rows 0-127)
@@ -104,6 +104,15 @@ floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (N)
+fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
+fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
+pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
+fpg     equ     LOWVAR+31       the page of the sample playing
+PCMPG   equ     $00             the samples' first page (and up: on a
+*                               512K CoCo 3, pages $00-$2F are free)
+NPCMPG  equ     16              pages for them at most
+LOW2    equ     $0C00           more code, below the stack (which never
+*                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
 MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
@@ -112,6 +121,8 @@ start   orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
+        jsr     PcmLoad         the samples, from the disk, while
+*                               Disk BASIC is still there to read it
         sta     $FFDF           all-RAM mode
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags must
@@ -153,6 +164,13 @@ st_low  lda     ,x+             to low RAM
 st_lv   clr     ,x+
         cmpx    #LOWRUN
         blo     st_lv
+        ldx     #low2img-$8000  the samples' player, below the stack
+*                               (from the view data, still at $6000)
+        ldu     #LOW2
+st_l2   lda     ,x+
+        sta     ,u+
+        cmpx    #low2end-$8000
+        blo     st_l2
         inc     flfsr
         lda     $FFA6           the sprites to the view work page
         pshs    a               (mapped at $C000 a moment)
@@ -188,41 +206,7 @@ st_dat  ldd     ,x++
         sta     $FF01
         sta     $FF03
 
-* --- GIME setup ---------------------------------------------------
-        lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
-        sta     $FF90           GIME FIRQs on (only the timer's: sound)
-        clr     $FF91           MMU task 0
-        clr     $FF92           no GIME IRQs
-        clr     $FF93           no GIME FIRQs
-        lda     #$39            $2000-$5FFF: the normal RAM pages
-        sta     $FFA1           (view buffer, map, stack)
-        inca
-        sta     $FFA2
-        lda     #$30            physical pages $30-$33 ($60000-$67FFF)
-        sta     $FFA3           -> logical $6000-$DFFF (the screen)
-        inca
-        sta     $FFA4
-        inca
-        sta     $FFA5
-        inca
-        sta     $FFA6
-
-        ldx     #palette        load all 16 palette registers
-        ldu     #$FFB0
-pal_lp  lda     ,x+
-        sta     ,u+
-        cmpu    #$FFC0
-        bne     pal_lp
-
-        lda     #$80            graphics mode, 1 scan line per row
-        sta     $FF98
-        lda     #$7E            225 lines, 160 bytes/row, 16 colours
-        sta     $FF99
-        clr     $FF9A           black border
-        clr     $FF9C           no vertical fine scroll
-        ldd     #$C000          video start = $60000 / 8 (screen A)
-        std     $FF9D
-        clr     $FF9F           no HVEN, no horizontal offset
+        jsr     GimeIni         the GIME: mode, MMU, palette, video
 
         lda     #$7E            sound: the FIRQ vector ($FFF6) leads to
         sta     $FEF4           $FEF4: a jump to the player there
@@ -232,6 +216,7 @@ pal_lp  lda     ,x+
         sta     $FF20
         lda     #$3C
         sta     $FF23
+        jsr     PcmChk          the samples loaded (PcmLoad)?
         andcc   #$BF            FIRQs on (IRQs stay off); the timer
 *                               runs only while a sound plays
 
@@ -255,6 +240,15 @@ ini_lp  jsr     MapBack
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
+        lda     plstage         the samples didn't load: say how far
+        cmpa    #5              it got (0 no Disk BASIC, 1 not 512K,
+        beq     st_snd          2 FAT, 3 no SOUNDS.DAT, 4 reading it)
+        adda    #'0
+        sta     m_nsc
+        lda     #10
+        ldx     #m_nosnd
+        jsr     LogLine
+st_snd
         tst     is6309
         beq     st_n63
         lda     #11
@@ -486,6 +480,7 @@ k_log   jsr     LogLine
 k_fin   tst     hp              look ahead for traps (if alive)
         beq     k_fin2
         jsr     Spot
+        jsr     Sense           (and maybe a feeling about this place)
 k_fin2  jsr     Redraw
         jsr     DrawInfo
         jsr     DrawStatus
@@ -513,8 +508,8 @@ k_lock  ldx     #m_locked
         tst     keys
         lbeq    k_log           no key: it stays shut
         dec     keys
-        lda     #O_OPEN
-        sta     oval
+        lda     #O_DOOR         unlocked, but still shut: walk into
+        sta     oval            it again to open it
         lda     tx
         ldb     ty
         jsr     SetObj
@@ -587,7 +582,7 @@ ks_lp   lda     gdir
         beq     ks_sec
         cmpa    #O_TRAP
         bne     ks_nx
-        lda     #4              3 in 4 chance to find each one
+        lda     #2              1 in 2 chance to find each one
         jsr     RandN
         tsta
         beq     ks_nx
@@ -626,9 +621,9 @@ ks_sec  lda     #4              3 in 4: a secret door! it becomes a
         bra     ks_nx
 
 ********************************************************************
-* Spot: each hidden trap in the corridor ahead (up to 3 squares,
-* stopping at walls and doors) may be noticed: 1 in 2 next to you,
-* 1 in 3 two squares away, 1 in 4 three away.
+* Spot: each hidden trap in the torchlit corridor ahead (stopping at
+* walls and doors) may be noticed: 1 in 4 next to you, 1 in 6 two
+* squares away.
 ********************************************************************
 Spot    lda     posx
         sta     cx
@@ -638,6 +633,9 @@ Spot    lda     posx
 sp_lp   lda     facing
         jsr     Step
         inc     dep
+        lda     dep             only in the torchlight
+        cmpa    light
+        bhs     sp_x
         lda     cx
         ldb     cy
         jsr     GetCell
@@ -652,8 +650,9 @@ sp_lp   lda     facing
         bls     sp_x            a closed door blocks the view
 sp_1    cmpa    #O_TRAP
         bne     sp_nx
-        lda     dep
+        lda     dep             a chance of 1 in 2 x (distance + 1)
         inca
+        lsla
         jsr     RandN
         tsta
         bne     sp_nx
@@ -1937,7 +1936,8 @@ id_2b   lda     itick           monsters in view: every 32 ticks
         eora    #1
         sta     aframe
         inc     ievent
-id_3    clr     actm            monsters: count down each type's
+id_3    jsr     Growl           now and then, a monster near you
+        clr     actm            monsters: count down each type's
         clr     actm+1          pace; those due act (a bit each)
         ldx     #mcd
         ldu     #mper
@@ -2089,6 +2089,7 @@ mm_lp   lda     mmi
 mm_wk   lda     OBJ-MAP,x
         ora     #$80
         sta     OBJ-MAP,x
+        jsr     WakeSnd         it makes its noise: it has seen you
         bra     mm_go
 mm_awk  lda     mdst            awake: lost beyond 8 steps
         cmpa    #8
@@ -3156,8 +3157,8 @@ df_go   ldx     fptr
         lsra
         lsra
         anda    #7
-        cmpa    #5
-        bhs     df_no           beyond sight: leave it dark
+        cmpa    light           beyond the torch's reach and the one
+        bhi     df_no           square of outline past it: dark
         ldy     wcptr
         lda     a,y
         sta     wcol
@@ -3840,8 +3841,8 @@ DoSprite
         lbeq    qsp_x
         sta     ccx
         ldb     8,u
-        cmpb    #5
-        lbhs    qsp_x
+        cmpb    light           (no further than the walls show)
+        lbhi    qsp_x
         ldx     wcptr
         clr     cdark
         tst     b,x
@@ -5346,7 +5347,9 @@ st_w1b  ldx     #aheadw
         lsla
         ldu     a,x
         jsr     PutStr
-        tst     akind
+        lda     akind           (no distance for an open passage or
+        beq     st_x            darkness)
+        cmpa    #11
         beq     st_x
 st_w2   lda     #11             ", n AWAY"
         clrb
@@ -5376,7 +5379,9 @@ sc_1    sta     ,u+
 
 * Look: the first thing straight ahead (up to 6 squares): akind =
 * 0 passage, 1 wall, 2 monster (amon = type, ahp = its HP), 3 door,
-* 4 locked door, 5 open door, 6 stairs, 7 key, 8 trap; adist
+* 4 locked door, 5 open door, 6 stairs, 7 key, 8 trap, 9 torch,
+* 10 weapon, 11 darkness (past what the torch shows: lit squares and
+* one of outline); adist
 Look    lda     posx
         sta     cx
         lda     posy
@@ -5388,6 +5393,13 @@ Look    lda     posx
 lk_lp   lda     facing
         jsr     Step
         inc     adist
+        lda     adist           past the torch's reach and the square
+        cmpa    light           of outline beyond it: only darkness
+        bls     lk_0
+        lda     #11
+        sta     akind
+        rts
+lk_0
         lda     cx
         ldb     cy
         jsr     GetCell
@@ -5433,14 +5445,15 @@ lk_3    ldx     #lkmap
         rts
 lk_nx   lda     adist
         cmpa    #6
-        blo     lk_lp
+        lblo    lk_lp
         rts
 
 lkmap   fcb     0,6,0,8,3,4,7,5,9   object code -> akind
 iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
+        fdb     shtorch,0,0
         fdb     shtorch
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
-        fdb     s_torch
+        fdb     s_torch,0,s_dark
 stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
 *                                   is right of it)
         fcb     6,197,32,8,$55      HP bar frame
@@ -5995,6 +6008,9 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
+m_nosnd fcc     "SOUND SAMPLES NOT LOADED ("
+m_nsc   fcc     "0)."
+        fcb     0
 m_hello1 fcc    "WELCOME. THE WAY OUT IS TEN LEVELS DOWN."
         fcb     0
 m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
@@ -6048,6 +6064,8 @@ s_comma fcc     ", "
 s_away  fcc     " AWAY"
         fcb     0
 s_pass  fcc     "AN OPEN PASSAGE"
+        fcb     0
+s_dark  fcc     "DARKNESS"
         fcb     0
 s_wall  fcc     "A WALL"
         fcb     0
@@ -6172,6 +6190,7 @@ kills   fcb     0
 regen   fcb     0
 tick    fdb     0
 seed    fdb     1
+
 
 * Work variables (rx..rc must stay in this order). Everything from
 * here to varend is cleared at start: RAM holds garbage at power-on.
@@ -6546,7 +6565,8 @@ fq_s    stx     sfxp
 fq_x    puls    x,y
         ldd     fsv
         rti
-fq_e    clr     $FF93           all done: no more FIRQs, and the DAC
+fq_e    clr     fvol            (nothing playing: Growl may)
+        clr     $FF93           all done: no more FIRQs, and the DAC
         lda     #$80            back to its middle
         sta     $FF20
         clr     fvol2
@@ -6557,7 +6577,11 @@ Sfx     tsta
         beq     sx_x
         tst     fquiet          (sound off: nothing)
         bne     sx_x
-        pshs    d,x,cc
+        tst     pcmok           a sampled one instead?
+        beq     sx_syn
+        jsr     PcmTry
+        bcs     sx_x
+sx_syn  pshs    d,x,cc
         orcc    #$50
         clr     fmus
         clr     fvol2
@@ -6588,12 +6612,13 @@ Music   tst     fquiet
         lda     #MDV2
         sta     fdvol2
 sx_go   stx     sfxp
+        clr     fpcm
+        ldd     #Firq           the synthesizer's FIRQ (PcmPlay points
+        std     $FEF5           it at FirqP)
         lda     #1              (its first part starts at the first
         sta     fseg            sample)
         sta     fcnt
         clr     fvol
-        lda     #$20            the timer at 3.58 MHz
-        sta     $FF91
         ldd     #SNDPER
         stb     $FF95
         sta     $FF94           (this starts it)
@@ -6605,6 +6630,7 @@ sx_x    rts
 SndOff  pshs    a,cc
         orcc    #$50
         clr     $FF93
+        clr     fpcm
         clr     fvol2
         lda     #$80
         sta     $FF20
@@ -6625,7 +6651,7 @@ sn_x    puls    d,y,pc
 * --- sfx begin (generated by tools/sfx.py) ---
 * each sound: parts of ticks, step, step change, volume, volume
 * drop, noise; 0 ends it
-sfxtab  fdb     sx_creak,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle
+sfxtab  fdb     sx_creak,sx_creak,sx_hurt,sx_pickup,sx_step,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle,sx_step
 sx_creak
         fcb     6,25,154,255,1,84,4,0
         fcb     5,19,160,0,219,76,4,0
@@ -6670,6 +6696,9 @@ sx_found
         fcb     0
 sx_fizzle
         fcb     40,0,0,0,218,80,4,1
+        fcb     0
+sx_step
+        fcb     3,76,205,241,199,24,8,1
         fcb     0
 * the notes' phase steps, C1 to C6 (0: a rest)
 notes   fdb     0
@@ -6716,52 +6745,67 @@ twin
         fcb     42,46,17
         fcb     84,51,15
         fcb     0
+* --- sfx end ---
+* --- sfxmsg begin (generated by tools/sfx.py) ---
+* each sound's sample (0: none), from sound 0
+pcmof   fcb     0,22,23,25,29,30,26,5,27,1,4,24,10,6,9,28,7
 * messages and the sound each plays (SndMsg); 0 ends
 msgsfx
         fdb     m_open
         fcb     1
         fdb     m_unlock
-        fcb     1
-        fdb     m_locked
         fcb     2
+        fdb     m_locked
+        fcb     6
         fdb     m_bump
-        fcb     3
+        fcb     7
         fdb     m_hollow
-        fcb     4
-        fdb     m_youhit
-        fcb     5
-        fdb     m_swing
-        fcb     6
-        fdb     m_ymiss
-        fcb     6
-        fdb     m_miss
-        fcb     6
-        fdb     m_hits
-        fcb     7
-        fdb     m_trap
-        fcb     7
-        fdb     m_dies
         fcb     8
-        fdb     m_key
+        fdb     m_youhit
         fcb     9
-        fdb     m_take
-        fcb     9
-        fdb     m_torch
-        fcb     9
-        fdb     m_secret
+        fdb     m_swing
         fcb     10
-        fdb     m_found
+        fdb     m_ymiss
         fcb     10
-        fdb     m_spot
+        fdb     m_miss
         fcb     10
-        fdb     m_out
+        fdb     m_hits
         fcb     11
+        fdb     m_trap
+        fcb     3
+        fdb     m_dies
+        fcb     12
+        fdb     m_key
+        fcb     13
+        fdb     m_take
+        fcb     13
+        fdb     m_torch
+        fcb     4
+        fdb     m_secret
+        fcb     14
+        fdb     m_found
+        fcb     14
+        fdb     m_spot
+        fcb     14
+        fdb     m_out
+        fcb     15
+        fdb     m_lower
+        fcb     5
+        fdb     m_flick
+        fcb     5
+        fdb     m_fwd
+        fcb     16
+        fdb     m_back
+        fcb     16
+        fdb     m_avoid
+        fcb     16
         fdb     0
         fcb     0
-* --- sfx end ---
+* --- sfxmsg end ---
 lowtop
         dephase
 lowend
+
 * the tunes (read where they load: only played before the first level
 * is made over them)
 * --- tunes begin (generated by tools/sfx.py) ---
@@ -6823,11 +6867,201 @@ tdread
 * --- tunes end ---
 ********************************************************************
 * TitleScreen: the start screen. DUNGEON in big block letters (with
-* a shadow), a lit doorway between two torches, and a key to begin.
+* a shadow) over E S C A P E, a lit doorway between two torches, and a key to begin.
 * How long you take to press it seeds the dice. It lives in the
 * one-shot area (see the sound player): it is shown only before the
 * first level is built over it.
 ********************************************************************
+* GimeIni: set up the GIME (start only, so in the one-shot area)
+GimeIni
+        lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
+        sta     $FF90           GIME FIRQs on (only the timer's: sound)
+        lda     #$20            MMU task 0; the timer at 3.58 MHz
+        sta     $FF91
+        clr     $FF92           no GIME IRQs
+        clr     $FF93           no GIME FIRQs
+        lda     #$39            $2000-$5FFF: the normal RAM pages
+        sta     $FFA1           (view buffer, map, stack)
+        inca
+        sta     $FFA2
+        lda     #$30            physical pages $30-$33 ($60000-$67FFF)
+        sta     $FFA3           -> logical $6000-$DFFF (the screen)
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
+        inca
+        sta     $FFA6
+
+        ldx     #palette        load all 16 palette registers
+        ldu     #$FFB0
+pal_lp  lda     ,x+
+        sta     ,u+
+        cmpu    #$FFC0
+        bne     pal_lp
+
+        lda     #$80            graphics mode, 1 scan line per row
+        sta     $FF98
+        lda     #$7E            225 lines, 160 bytes/row, 16 colours
+        sta     $FF99
+        clr     $FF9A           black border
+        clr     $FF9C           no vertical fine scroll
+        ldd     #$C000          video start = $60000 / 8 (screen A)
+        std     $FF9D
+        clr     $FF9F           no HVEN, no horizontal offset
+        rts
+
+
+* PcmChk: did PcmLoad read every sample? (plstage 5)
+PcmChk  lda     plstage
+        cmpa    #5
+        bne     pc_x
+        inc     pcmok
+pc_x    rts
+
+* PcmLoad: read SOUNDS.DAT (the sampled sounds, tools/pcm.py) from the
+* disk the game came from into page PCMPG, through Disk BASIC's DSKCON,
+* first thing at start (BASIC's low RAM is still intact). Track 17
+* holds the FAT (sector 2) and the directory (3-11); a file is a chain
+* of granules, 9 sectors each, two to a track. No Disk BASIC, or no
+* such file, and the game makes do with its synthesized sounds.
+* (Disk BASIC's RAM from $0800 holds what its NMI needs to finish a
+* read, so only its sector buffers at $0600-$07FF are used.)
+DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
+DCTRK   equ     $EC             track, sector, buffer, status
+DCSEC   equ     $ED
+DCBPT   equ     $EE
+DCSTA   equ     $F0
+PcmLoad ldd     $C000           Disk BASIC starts "DK"
+        cmpd    #$444B
+        lbne    pl_x
+        inc     plstage         (how far it got: 5 = all read)
+        lda     #$30            512K? (on 128K page $00 is $30 again)
+        sta     $FFA1
+        clr     $2000
+        lda     #PCMPG
+        sta     $FFA1
+        lda     #$A5
+        sta     $2000
+        lda     #$30
+        sta     $FFA1
+        lda     $2000
+        ldb     #$39
+        stb     $FFA1
+        tsta
+        lbne    pl_x
+        inc     plstage
+        ldx     #$0600          the FAT, to $0600 (Disk BASIC's own
+*                               sector buffers, $0600-$07FF: the rest
+*                               of its RAM, the NMI's return among it,
+*                               must be left alone)
+        ldb     #2
+        jsr     pl_rd
+        lbne    pl_x
+        inc     plstage
+        ldb     #3              the directory, a sector at a time
+pl_dir  ldx     #$0700
+        jsr     pl_rd
+        lbne    pl_x
+pl_ent  lda     ,x              (0: deleted; $FF: the end)
+        lbeq    pl_nx
+        inca
+        lbeq    pl_x
+        ldu     #pl_nam
+        pshs    x
+        ldb     #11
+pl_cmp  lda     ,x+
+        cmpa    ,u+
+        lbne    pl_ne
+        decb
+        bne     pl_cmp
+        puls    x
+        inc     plstage
+        ldb     13,x            found: its first granule
+        lda     #PCMPG          into the pages from PCMPG, each at
+        sta     pl_pg           $2000 in turn
+        sta     $FFA1
+        ldy     #$2000
+pl_gr   pshs    b               a granule: its track and sector
+        lsrb
+        cmpb    #17             (track 17, the directory's, skipped)
+        blo     pl_g1
+        incb
+pl_g1   stb     DCTRK
+        lda     ,s
+        anda    #1
+        ldb     #9
+        mul
+        incb
+        stb     DCSEC
+        puls    b
+        ldx     #$0600          what follows it, from the FAT
+        lda     b,x
+        ldb     #9              sectors in it: 9, or for the last
+        cmpa    #$C0            ($C0 + n) n
+        blo     pl_s
+        tfr     a,b
+        andb    #$1F
+pl_s    pshs    a,b
+pl_sec  cmpy    #$4000          a page full: the next
+        blo     pl_s1
+        lda     pl_pg
+        inca
+        cmpa    #PCMPG+NPCMPG   (no more than that)
+        bhs     pl_end
+        sta     pl_pg
+        sta     $FFA1
+        ldy     #$2000
+pl_s1   tfr     y,x
+        ldb     DCSEC
+        bsr     pl_rd1
+        bne     pl_end
+        leay    256,y
+        inc     DCSEC
+        dec     1,s
+        bne     pl_sec
+        puls    a,b
+        tfr     a,b             the next granule
+        cmpa    #$C0
+        blo     pl_gr
+        inc     plstage
+        bra     pl_dn
+pl_end  leas    2,s
+pl_dn   lda     #$39
+        sta     $FFA1
+pl_x    orcc    #$50            (in case DSKCON let interrupts in)
+        clr     $FF40           the disk controller quiet: motor off,
+        lda     #$3B            no NMI from it; and should one come,
+        sta     $FEFD           it returns at once (RTI), as Disk
+        rts                     BASIC's handler won't be there
+pl_ne   puls    x
+pl_nx   leax    32,x
+        cmpx    #$0800
+        lblo    pl_ent
+        ldb     DCSEC
+        incb
+        cmpb    #12
+        lblo    pl_dir
+        bra     pl_x
+* read sector B of track 17 (pl_rd) or of DCTRK (pl_rd1) to X; Z set if
+* all went well
+pl_rd   lda     #17
+        sta     DCTRK
+pl_rd1  stb     DCSEC
+        stx     DCBPT
+        lda     #2
+        sta     DCOPC
+        pshs    x,y,u
+        ldx     $C004
+        jsr     ,x
+        puls    x,y,u
+        tst     DCSTA
+        rts
+pl_pg   rmb     1
+plstage fcb     0
+pl_nam  fcc     "SOUNDS  DAT"
+
+
 TitleScreen
         jsr     ToBuffer
         clr     rx              a black view
@@ -6844,6 +7078,10 @@ TitleScreen
         ldd     #0              then the letters, tan
         ldx     #$EE00
         jsr     ts_let
+        jsr     PrintAt         under it, ESCAPE
+        fcb     31,40,11,0
+        fcc     "E S C A P E"
+        fcb     0
         ldu     #tsdoor         the doorway and torches
         jsr     DrawRects
         jsr     PrintAt
@@ -8713,6 +8951,207 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
+* GrowlD: the nearest monster within 7 steps (DIST, as the monsters
+* last measured it) makes its noise, from the samples (10 + type),
+* at a volume by its distance; not while another sound plays
+GrowlD  jsr     Rand            the next in 1.5-3.6 s
+        andb    #127
+        addb    #90
+        stb     gcd
+        tst     pcmok
+        beq     gl_none
+        tst     fpcm            (something playing: not now)
+        bne     gl_none
+        tst     fvol
+        bne     gl_none
+        ldx     #OBJ
+        ldd     #$08FF          nearest so far (8: none), its type
+gl_scan   ldb     ,x
+        cmpb    #O_MON
+        blo     gl_next
+        cmpa    DIST-OBJ,x
+        bls     gl_next
+        lda     DIST-OBJ,x
+        andb    #$0F
+        stb     gltyp
+gl_next    leax    1,x
+        cmpx    #OBJ+NCELL
+        blo     gl_scan
+        cmpa    #8
+        bhs     gl_none
+        ldx     #glvol
+        lda     a,x
+        sta     pvol
+        ldb     gltyp
+        addb    #11
+        jsr     PcmPlay
+gl_none    rts
+glvol   fcb     0,0,1,1,2,2,3,3 volume by distance 0-7
+gltyp   rmb     1
+********************************************************************
+* More of the player, copied to LOW2 at start: playing samples. It
+* loads with the view data (at $6000, before that is copied to its
+* page), so it takes no room from the one-shot area.
+* Always mapped, and never in the samples' window ($2000-$3FFF).
+********************************************************************
+low2img
+        phase   LOW2
+* PcmTry: A = a sound: if it has a sample (pcmof), play that (at
+* full volume) and return carry set; else carry clear. A blow that lands is a chop, a
+* clank on bone (skeletons), a clang on armour (orcs); footsteps take
+* turns. Called by Sfx.
+PcmTry  pshs    d,x,cc
+        ldx     #pcmof
+        ldb     a,x
+        beq     pt_no
+        cmpb    #1
+        bne     pt_go
+        lda     mtype
+        cmpa    #4
+        bne     pt_1
+        ldb     #3
+pt_1    cmpa    #5
+        bne     pt_go
+        ldb     #2
+pt_go   cmpb    #7              a footstep: left, right, left...
+        bne     pt_g1
+        lda     steps
+        lsra
+        bcc     pt_g1
+        incb
+pt_g1   clr     pvol
+        bsr     PcmPlay
+        puls    cc,d,x
+        orcc    #1
+        rts
+pt_no   puls    cc,d,x
+        andcc   #$FE
+        rts
+
+* PcmPlay: play sample B (from 1) at volume pvol (0 loudest-3)
+PcmPlay pshs    d,x,cc
+        lda     pvol            its volume table, at the page's end
+        ldb     #64             ($3F00 + 64 x volume)
+        mul
+        stb     <fvlo
+        ldb     2,s             (B, as it came)
+        orcc    #$50
+        lda     #PCMPG          its page, start, end and timer period,
+        sta     $FFA1           from the table in the first page
+        lda     #7
+        mul
+        addd    #$2000-3
+        tfr     d,x
+        lda     ,x+
+        sta     fpg
+        ldd     ,x              its start, patched into FirqP
+        std     fp_ld+1
+        ldx     4,x
+        lda     #$39
+        sta     $FFA1
+        lda     #1
+        sta     fpcm
+        clr     fvol            (a sound cut short is over)
+        clr     fvol2
+        ldd     #FirqP          the FIRQ for samples
+        std     $FEF5
+        tfr     x,d
+        stb     $FF95
+        sta     $FF94
+        lda     #$20
+        sta     $FF93
+        puls    cc,d,x,pc
+
+* Growl: once a VBL (Idle): now and then the nearest monster within
+* 7 steps makes its noise, quieter the farther it is (GrowlD, in the
+* view data page)
+Growl   dec     gcd
+        bne     gr_x
+        lda     #DATAPG
+        sta     $FFA7
+        jsr     GrowlD
+        jmp     MapBack
+gr_x    rts
+* WakeSnd: A = a monster's object byte: it has just woken to hunt
+* you, and makes its noise, loud (keeps all)
+WakeSnd tst     pcmok
+        beq     ws_x
+        pshs    d
+        anda    #$0F
+        tfr     a,b
+        addb    #11
+        clr     pvol
+        jsr     PcmPlay
+        puls    d
+ws_x    rts
+* FirqP: the FIRQ while a sample plays, one level each time. The
+* sample's page goes in at $2000 for a moment (this is never what was
+* interrupted: it runs below the stack); its address and its volume
+* table entry are patched into the instructions themselves, so only D
+* is used. A level is 0-63; $80 ends the sample.
+FirqP   std     <fsv
+        lda     $FF93           acknowledge the timer
+        lda     <fpg
+        sta     $FFA1
+fp_ld   ldb     $2000           the next level (address patched)
+        bmi     fp_end
+        addb    <fvlo           through the volume table
+        stb     fp_tb+2
+fp_tb   lda     $3F00           (low byte patched)
+        sta     $FF20
+        lda     #$39
+        sta     $FFA1
+        inc     fp_ld+2         on to the next
+        bne     fp_x
+        inc     fp_ld+1
+fp_x    ldd     <fsv
+        rti
+fp_end  lda     #$39            the end: the program's page back, no
+        sta     $FFA1           more FIRQs, the DAC to its middle
+        clr     $FF93
+        lda     #$80
+        sta     $FF20
+        clr     <fpcm
+        ldd     <fsv
+        rti
+* Sense: now and then (1 in 8 after a move) a hidden trap or a secret
+* door next to you gives itself away as a feeling, without saying
+* where: search to find it.
+Sense   lda     #8
+        jsr     RandN
+        tsta
+        bne     sn_x9
+        clr     gdir
+sn_lp9   ldb     gdir
+        ldx     #dirx
+        lda     b,x
+        adda    posx
+        ldx     #diry
+        ldb     b,x
+        addb    posy
+        jsr     GetObj
+        ldx     #m_draft
+        cmpa    #O_SECRT
+        beq     sn_say9
+        ldx     #m_uneasy
+        cmpa    #O_TRAP
+        beq     sn_say9
+        inc     gdir
+        lda     gdir
+        cmpa    #4
+        blo     sn_lp9
+sn_x9    rts
+sn_say9  lda     #10
+        jmp     LogLine
+m_draft fcc     "YOU FEEL A FAINT DRAFT."
+        fcb     0
+m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
+        fcb     0
+pvol    fcb     0               the next sample's volume (0-3)
+gcd     fcb     120             1/60 s to the next growl
+low2top
+        dephase
+low2end
 dataend
 
 ********************************************************************

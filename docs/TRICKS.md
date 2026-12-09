@@ -1,4 +1,4 @@
-# DUNGEON: technical brief
+# Dungeon Escape: technical brief
 
 How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time monsters and a ten-level game, on one floppy disk. No spoilers. To play, see the [user guide](USER_GUIDE.md); to build or change the game, and for all the numbers, see [TECHNICAL.md](TECHNICAL.md), which has spoilers. Text CC BY-SA 4.0.
 
@@ -82,7 +82,8 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$0000-$03FF` | BASIC's low RAM, free once the game has taken over: the sound player and its variables, copied there at start |
 | `$0400-$07FF` | the font, split into nibbles at start-up (1K) |
 | `$0800-$0BFF` | the text journal (1K) |
-| `$0C00-$0DFF` | the stack |
+| `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
+| `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
 | `$0E00-$49DF` | the program and its variables |
 | `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the title screen and its tune, the sprites and the font, all used or copied at start |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
@@ -98,6 +99,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$35` | **the view data page**: view tables, floor grid end points, the help pages, the map's icons and code. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
 | `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, and the sprites, copied there |
 | `$37` | free |
+| `$00-$0A` | on a 512K CoCo 3: the sampled sounds, read from `SOUNDS.DAT` at start |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
 
 **Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`: the log's and the status bar's rows) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
@@ -118,7 +120,14 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 
 **The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a sound plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself and uses nothing else; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
 
-**Sounds as recipes, not recordings.** There's no room for sampled sounds. Each effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+**Sounds as recipes.** Each synthesized effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+
+**And as recordings, with 512K.** The sounds that matter most (a blow landing, a miss, walking into a wall, picking something up) are also samples: a chop, a clank on bone, a clang on armour, a whoosh, a soft thud, a light tinkle, a hiss and rattle for a discovery, footsteps (the two feet in turn), a death, a door's creak and a key in a lock, being hurt, a trap, a locked handle, a hollow knock, the torch going out, and a noise for each kind of monster: every effect, so only the music is still synthesized. They're made on the PC from shaped noise and decaying partials ([tools/pcm.py](../tools/pcm.py)), all but the door's creak, which is cut from a recording ([tools/samples](../tools/samples/README.md)), 8,000 samples a second (5,000-6,000 for the duller ones), a level (0-63) each, 88K in all. They live in `SOUNDS.DAT` on the disk, and in pages `$00-$0A`, which only a 512K machine has.
+
+- **Reading the file.** The first thing the game does, while Disk BASIC is still intact, is check for it (`DK` at `$C000`), check for 512K (on 128K page `$00` is page `$30` again), and read `SOUNDS.DAT` with Disk BASIC's own `DSKCON`: the FAT and the directory from track 17, then the file's granules straight into the pages. No file, no disk BASIC or only 128K: the synthesized sounds play instead. Three things bit on a real machine (none showed in the test emulator): Disk BASIC's RAM from `$0800` holds where its NMI returns to when a read ends, so the FAT and directory go in its sector buffers at `$0600-$07FF`; DSKCON leaves interrupts on, so they're masked again afterwards; and the disk controller is switched off, with an `RTI` at the NMI vector, before the game maps over Disk BASIC. If the samples don't load, the log says so at start, with how far it got.
+- **Playing a sample.** The FIRQ switches the sample's page in at `$2000` for the moment it takes to read one byte, then puts the program's page back. It runs from low RAM, so the program it interrupted is never the one it switched out. Each level goes out through one of four volume tables kept at the end of every page (full down to a quarter), so a sound can be played quieter at no extra cost. The samples have a FIRQ of their own, which patches the sample's address and its volume-table entry into its own instructions, so it needs no register but D and no end test but a $80 marker: about 80 cycles a sample, a third of a 6809 at 8,000 a second, for the fraction of a second a sound lasts. A 6309 runs the same code (native mode makes it quicker).
+- **Hearing monsters.** A monster that wakes to hunt you makes its noise at once, loud. After that, every few seconds the nearest monster within 7 steps makes its noise. The monsters already keep everyone's walking distance from you (to hunt you), so the volume follows it: a monster round a corner sounds farther off than one in plain sight.
+- **Room below the stack.** The program is all but full, so the sample player (and the sixth sense, which tells you a trap or secret door is near) lives at `$0C00-$0D7F`: the stack starts at `$0E00` and has never been seen to come down past `$0DE0`.
 
 **The messages pick the sounds.** Every event already writes a line to the log, so LogPut looks the message up in a table and plays its sound. No game code had to change.
 
@@ -127,6 +136,8 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 **A home in BASIC's old RAM.** The player has to be in memory whatever the MMU is showing, and the program's pages are full. BASIC's low RAM ($0000-$03FF) is free once the game has taken over, so the player loads at $5800, where the level's arrays go later, and is copied down at start-up. The assembler's `phase` lets it be assembled for where it runs.
 
 ## The disk
+
+**Two files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above).
 
 **`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
 

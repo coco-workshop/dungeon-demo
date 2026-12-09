@@ -1,6 +1,6 @@
-# DUNGEON — User Guide
+# Dungeon Escape — User Guide
 
-*For version 0.20.1. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.21. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
@@ -24,16 +24,16 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-DUNGEON needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
+Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
 
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K) |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K; `-ram 512` for the better sounds) |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
+**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. On a CoCo 3 with **512K**, started from the disk, every sound effect is recorded-style, and you can **hear monsters** near you, louder as they get closer, even ones you can't see; on 128K they're simpler (a step is a faint tick). A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -46,7 +46,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
-6. **Ahead:** what is straight in front of you and how far. A monster is shown with its hit points.
+6. **Ahead:** what is straight in front of you and how far, as far as you can see. A monster is shown with its hit points.
 7. **Compass:** N, E, S and W round a cross, with small marks between them; the way you face is the yellow arm and letter. As you turn, it swings through the diagonal with the view.
 
 ## Keys
@@ -91,7 +91,8 @@ Your torch lights the way, and it burns whether you move or not.
 - A fresh torch lights your square and the two ahead. The gauge in the status bar shows how much is left: a fresh torch lasts a few minutes.
 - "YOUR TORCH BURNS LOWER.": it lights one square less.
 - "YOUR TORCH IS FLICKERING.": only your own square is lit, and the walls start to flicker.
-- "YOUR TORCH BURNS OUT. IT IS DARK!": nothing is lit. Dotted outlines still show where the walls are, and monsters' eyes still glow.
+- "YOUR TORCH BURNS OUT. IT IS DARK!": nothing is lit.
+- Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **DARKNESS**.
 
 ![The torch burning down](images/light_preview.png)
 
@@ -127,19 +128,20 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 - **Stairs down:** walk onto them to go down to the next level.
 - **Doors:** wooden, with a barred window and an iron knob. Walk into one to open it.
-- **Locked doors:** these have a brass padlock on them. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key and it opens, using up the key. The key is somewhere on the same level.
+- **Locked doors:** these have a brass padlock on them. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key to unlock it, using up the key, then walk into it again to open it. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The info panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
 - **Traps:** hidden dart traps are scattered about.
-  - **Spotting:** as you walk you may spot one ahead: "YOU SPOT A TRAP AHEAD!". The nearer it is, the better your chance.
+  - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "SOMETHING FEELS WRONG HERE." It doesn't say where. Searching is how to find out.
+  - **Spotting:** as you walk you may spot one ahead, in the torchlight: "YOU SPOT A TRAP AHEAD!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
   - **Known traps:** you step around them safely.
   - **Unknown traps:** stepping on one hurts.
 
 ## Secret doors
 
-Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
+Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Now and then, standing next to one, you may also feel "A FAINT DRAFT." without being told where. Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
 
 ![Finding a secret door](images/guide_secret.png)
 
@@ -147,7 +149,7 @@ Some walls are really **secret doors**. They look exactly like wall, but walking
 
 ![The monsters, two squares away and in your square](images/monsters_preview.png)
 
-Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think.
+Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think. With 512K you can often hear one before you see it.
 
 - **Asleep,** a monster potters about near where it started. Some wander a lot, some hardly move.
 - **It wakes** when you come close, or when it comes into your torchlight.

@@ -69,15 +69,26 @@ class CPU:
         if t==8: o=s.f8(); return (R+(o-256 if o>127 else o))&0xFFFF
         if t==9: o=s.f16(); return (R+o)&0xFFFF
         raise Exception('idx %02x'%pb)
-    def ea(s,mode):
-        return s.ea_idx() if mode==2 else s.f16()
+    def ea(s,mode):     # 1 direct (DP is 0 here), 2 indexed, 3 extended
+        return s.ea_idx() if mode==2 else (s.f8() if mode==1 else s.f16())
     def sub8(s,a,b):
         r=a-b; s.C=int(r<0); s.V=int(((a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
     def add8(s,a,b):
         r=a+b; s.C=r>>8&1; s.V=int((~(a^b)&(a^r))>>7&1); r&=0xFF; s.nz8(r); return r
     def push(s,v): s.s=(s.s-1)&0xFFFF; s.wr(s.s,v)
     def pull(s): v=s.rd(s.s); s.s=(s.s+1)&0xFFFF; return v
+    dsk=None        # an RS-DOS disk image: Disk BASIC's DSKCON (reads) at $C100
+    def dskcon(s):
+        t,sec=s.rd(0xEC),s.rd(0xED); buf=s.rd(0xEE)<<8|s.rd(0xEF)
+        o=(t*18+sec-1)*256
+        # Disk BASIC keeps what its NMI needs to finish a read at $0982:
+        # a read over it crashes a real machine
+        assert not (buf<=0x0986 and buf+256>0x0982), 'DSKCON buffer $%04X over Disk BASIC\'s NMI vector'%buf
+        for i in range(256): s.wr((buf+i)&0xFFFF,s.dsk[o+i])
+        s.wr(0xF0,0)
+        s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS
     def step(s):
+        if s.dsk is not None and s.pc==0xC100: s.dskcon(); return
         # GIME timer: counts at 3.58 MHz (about 9 counts per instruction
         # here); its FIRQ, when enabled and not masked, goes via $FEF4
         per=s.m[0xFF94]<<8|s.m[0xFF95]
@@ -107,6 +118,22 @@ class CPU:
                 s.md=s.f8(); return
             if full==0x10B6 and getattr(s,'h6309',False):   # LDW ext (6309)
                 s.w=s.rd16(s.f16()); s.nz16(s.w); return
+            if getattr(s,'h6309',False) and full in (0x1186,0x1196,0x11B6,0x11B7,0x11E6,0x11DB,0x11F7,0x11F6,0x105C):
+                # the 6309's E, F and W, as the sample FIRQ uses them
+                e=getattr(s,'e',0); f=getattr(s,'f',0); w=getattr(s,'w',0)
+                if full==0x105C: w=(w+1)&0xFFFF; s.nz16(w); s.w=w; return
+                if full==0x1186: e=s.f8()
+                elif full==0x1196: e=s.rd(s.f8())
+                elif full==0x11B6: e=s.rd(s.f16())
+                elif full==0x11B7: s.wr(s.f16(),e); s.nz8(e); return
+                elif full==0x11E6:
+                    pb=s.f8(); assert pb==0x8F, 'only ,W'; f=s.rd(w)
+                elif full==0x11F6: f=s.rd(s.f16())
+                elif full==0x11DB: f=s.add8(f,s.rd(s.f8()))
+                elif full==0x11F7: s.wr(s.f16(),f); s.nz8(f); return
+                if full in (0x1186,0x1196,0x11B6): s.e=e; s.nz8(e); s.V=0
+                else: s.f=f; s.nz8(f); s.V=0 if full in (0x11E6,0x11F6) else s.V
+                return
             if full==0x1138 and getattr(s,'h6309',False):   # TFM r0+,r1+ (6309)
                 pb=s.f8(); regs={1:'x',2:'y',3:'u'}
                 r0,r1=regs[pb>>4],regs[pb&15]
@@ -166,6 +193,7 @@ class CPU:
         if op==0x1F:
             pb=s.f8(); src,dst=pb>>4,pb&15
             g={0:lambda:s.a<<8|s.b,1:lambda:s.x,2:lambda:s.y,3:lambda:s.u,4:lambda:s.s,8:lambda:s.a,9:lambda:s.b}[src]()
+            if dst==6: s.w=g; return       # TFR r,W (6309)
             if dst==0: s.a,s.b=g>>8&0xFF,g&0xFF
             elif dst==8: s.a=g&0xFF
             elif dst==9: s.b=g&0xFF
@@ -231,8 +259,8 @@ class CPU:
             elif lo==0xF: r=0; s.nz8(0); s.C=0
             else: raise Exception('op %02x'%op)
             setattr(s,reg,r); return
-        if hi in(6,7):
-            e=s.ea(2 if hi==6 else 3)
+        if hi in(0,6,7):
+            e=s.ea({0:1,6:2,7:3}[hi])
             if lo==0xE: s.pc=e; return
             v=s.rd(e)
             if lo==0xF: s.wr(e,0); s.nz8(0); s.C=0
