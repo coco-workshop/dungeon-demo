@@ -32,4 +32,5 @@ if __name__=='__main__':
         C.setmap(c,M,{(7,6):4,(5,6):0x12,(8,3):0x11})
         for k,v in (('posx',8),('posy',7),('facing',0)): c.wr(S[k],v)
     fr=run([1,3,4,4],setup)
-    C.sheet([(l+' %d'%i,im) for i,(l,im) in enumerate(fr)],os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'images', 'turn45_preview.png'),cols=4)
+    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build'), exist_ok=True)
+    C.sheet([(l+' %d'%i,im) for i,(l,im) in enumerate(fr)],os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'turn45_preview.png'),cols=4)

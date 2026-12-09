@@ -23,6 +23,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - The GIME timer's clock is set once at start, not with each sound.
 - The GIME setup and the palette moved to the one-shot area, and the messages' sound table out of low RAM, to make room.
 - The disk's files fill granules from 32 up, then from 31 down, as RS-DOS does, so the whole disk can be used.
+- **Fewer, more useful pictures in the docs:** the README shows the title, the game screen and the map; the guide drops the walking, every-monster and monsters-in-your-square sheets, shows the torch at its four levels and the things you find as close-ups, two attack-arrow views, and one monster icon for all eleven. Pictures are taken with the samples loaded.
 
 ## [0.20.1] - 2026-12-09
 

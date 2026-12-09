@@ -140,8 +140,9 @@ def map_icons():
     """the map's icons, labelled, in the game's colours"""
     import mapicons as MI
     c = C.boot(); P = C.pal(c)
+    # one monster stands for them all: the guide doesn't show them
     names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
-             'rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll', 'spider', 'imp', 'wraith', 'vampire', '', '']
+             'a monster', '', '', '', '', '', '', '', '', '', '', '', '']
     icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
     labels = [n for n in names if n]
     SX, SY, CW = 8, 12, 96
@@ -165,8 +166,19 @@ def things():
                   (5, 'locked door'), (3, 'trap (found)'), (7, 'open doorway')):
         setup(c, corridor(), {(8, 8): o})
         if o == 9: c.wr(S['MHP'] + 8 * W + 8, 1)
-        C.view(c, 8, 9, 0, 'STAND'); shots.append((nm, C.grab(c)))
-    C.sheet(shots, IMG + 'guide_things.png', cols=4)
+        C.view(c, 8, 9, 0, 'STAND'); shots.append((nm, C.grab(c).crop((64, 40, 320, 256))))
+    crops(shots, IMG + 'guide_things.png', cols=4)
+
+
+def crops(shots, path, cols=4):
+    """a sheet of close crops, each labelled"""
+    w, h = shots[0][1].size
+    rows = -(-len(shots) // cols)
+    im = Image.new('RGB', (cols * (w + 8), rows * (h + 22)), (50, 50, 50)); d = ImageDraw.Draw(im)
+    for j, (lab, sh) in enumerate(shots):
+        x0 = (j % cols) * (w + 8); y0 = (j // cols) * (h + 22)
+        im.paste(sh, (x0, y0 + 20)); d.text((x0 + 4, y0 + 4), lab, fill=(255, 255, 255))
+    im.save(path)
 
 
 def monsters():
@@ -183,22 +195,22 @@ def monsters():
         C.view(c, 8, 9, 0, 'STAND'); im = C.grab(c)
         shots.append((nm + ' in your square', im))
         if nm in ('rat', 'slime', 'goblin', 'skeleton', 'troll'): close.append((nm + ' in your square', im))
-    C.sheet(shots, IMG + 'monsters_preview.png', cols=4)
-    C.sheet(close, IMG + 'in_your_square.png', cols=5)
+    os.makedirs(IMG + '../../build', exist_ok=True)
+    C.sheet(shots, IMG + '../../build/monsters_preview.png', cols=4)
+    C.sheet(close, IMG + '../../build/in_your_square.png', cols=5)
 
 
 def attacks():
-    """attack arrows: troll in front, attacks from the sides and behind"""
+    """attack arrows: a goblin in front, attacks from the side and behind"""
     c = C.boot(); shots = []
     M = corridor(); M[9][7] = '.'; M[9][9] = '.'
-    for lab, hits in (('hit from in front', {0: 0xDD}), ('missed from behind', {2: 0xBB}),
-                      ('hit from the left, missed from the right', {3: 0xDD, 1: 0xBB}),
-                      ('three at once', {0: 0xDD, 3: 0xBB, 2: 0xDD})):
+    for lab, hits in (('hit from in front', {0: 0xDD}),
+                      ('hit from the left, missed from behind', {3: 0xDD, 2: 0xBB})):
         setup(c, M, {}, pos=(8, 9))
-        c.wr(S['foeo'], 0x16); c.wr(S['foeh'], 9)
+        c.wr(S['foeo'], 0x13); c.wr(S['foeh'], 5)
         for d, col in hits.items(): c.wr(S['hitt'] + d, 30); c.wr(S['hitc'] + d, col)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((lab, C.grab(c)))
-    C.sheet(shots, IMG + 'attack_indicator.png', cols=4)
+    C.sheet(shots, IMG + 'attack_indicator.png', cols=2)
 
 
 def light():
@@ -207,7 +219,6 @@ def light():
     for fuel, lab in ((100, 'torch bright: 3 squares'), (40, 'burning lower: 2'), (20, 'flickering: 1'), (0, 'burnt out')):
         setup(c, M, {(9, 8): 4}, pos=(8, 9), fuel=fuel)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((lab, C.grab(c)))
-        C.view(c, 8, 9, 0, 'DIAG'); shots.append((lab + ', turning', C.grab(c)))
     C.sheet(shots, IMG + 'light_preview.png', cols=4)
 
 
@@ -243,8 +254,8 @@ def help_pages():
 
 
 if __name__ == '__main__':
-    for f in (start_screens, level_screens, game_screen, map_screen, map_icons, things, monsters, attacks, light, secret, help_pages):
+    # (monsters() and capturn.py make sheets of every monster and of
+    # walking: kept for checking, but not in the docs, which show no
+    # monster but the goblin and no more corridors than they need)
+    for f in (start_screens, level_screens, game_screen, map_screen, map_icons, things, attacks, light, secret, help_pages):
         f(); print(f.__name__, 'done', flush=True)
-    import subprocess
-    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capturn.py')], check=True)
-    print('capturn done')

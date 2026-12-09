@@ -5,7 +5,6 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 **How to play:** the [user guide](docs/USER_GUIDE.md). It, and this page, have no spoilers.
 
 ![Title screen](docs/images/title_screen.png)
-![Walking and turning](docs/images/turn45_preview.png)
 
 ## What it is
 
@@ -18,12 +17,8 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
-![Monsters](docs/images/monsters_preview.png)
-![Torch light](docs/images/light_preview.png)
-![Map with fog of war](docs/images/fog_preview.png)
-![Monsters in your square](docs/images/in_your_square.png)
-![Attack indicators](docs/images/attack_indicator.png)
-![Level screens](docs/images/level_screen.png)
+![The game screen](docs/images/guide_screen.png)
+![The map, with only what you've seen](docs/images/fog_preview.png)
 
 ## Running it
 

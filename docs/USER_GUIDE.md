@@ -78,7 +78,6 @@ A key you press while the game is still drawing your last move is not lost: it i
 
 Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Press **T** to switch these off ("SMOOTH STEPS OFF: ONE FRAME A MOVE."): each move then draws only its new view, almost twice as fast. **T** again switches them back on.
 
-![Walking and turning](images/turn45_preview.png)
 
 Walking into a wall does nothing but hurt your pride: "OUCH! A WALL BLOCKS THE WAY." Walking into a closed door opens it, and it stays open.
 
@@ -111,7 +110,7 @@ The map starts blank and fills in as you explore:
 - **Your torchlight:** the squares it reaches go on the map, along with the walls at the edge of the light. Nothing behind a wall is shown until you go and look.
 - **The eight squares around you:** their walls and doors always go on the map, even in total darkness, as if you felt your way.
 
-![What the map shows](images/guide_map_icons.png)
+![What the map shows (each kind of monster has its own icon)](images/guide_map_icons.png)
 
 Press **L** while the map is up for the legend. Dark grey squares are walls and light grey squares open floor. On the floor, from left to right above:
 
@@ -147,7 +146,6 @@ Some walls are really **secret doors**. They look exactly like wall, but walking
 
 ## Monsters
 
-![The monsters, two squares away and in your square](images/monsters_preview.png)
 
 Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think. With 512K you can often hear one before you see it.
 
@@ -169,7 +167,6 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
 - **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together.
 
-![A monster in your square](images/in_your_square.png)
 ![Attack arrows](images/attack_indicator.png)
 
 - **Backing off:** a side with a monster on it blocks that way, but you can leave through any free side. The monster stays in the square you left, one square from you, and chases you again.
