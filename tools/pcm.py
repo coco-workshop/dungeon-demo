@@ -200,12 +200,12 @@ def creak(d=0.70):
     its pitch wandering, and a low groan of the timber"""
     r = np.random.default_rng(17)
     t = t_(d)
-    rate = glide(t, 120, 230, 180, 300, 210, 150) * (1 + 0.08 * low(r.standard_normal(len(t)), 20, 2) * 6)
+    rate = glide(t, 80, 140, 110, 170, 125, 90) * (1 + 0.08 * low(r.standard_normal(len(t)), 20, 2) * 6)
     ph = np.cumsum(rate) / HI
     imp = np.diff(np.floor(ph), prepend=0) * (0.6 + 0.4 * r.random(len(t)))
-    squeal = voice(imp * 40, [(850, 1), (1600, 0.8), (2500, 0.35)])
-    groan = band(r.standard_normal(len(t)), 120, 400) * 0.25
-    e = np.clip(t / 0.06, 0, 1) * np.clip((t[-1] - t) / 0.18, 0, 1)
+    squeal = low(voice(imp * 40, [(500, 1), (900, 0.6), (1500, 0.2)]), 1800, 2)
+    groan = band(r.standard_normal(len(t)), 100, 350) * 0.3
+    e = np.clip(t / 0.08, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
     return (squeal + groan) * e
 
 
@@ -278,10 +278,10 @@ def rattle():
 
 
 def knock():
-    """a hollow wall: two soft knocks like the bump, with a low boom of
+    """a hollow wall: a soft knock like the bump, with a low boom of
     empty space behind the stone"""
-    t = t_(0.50); out = np.zeros_like(t)
-    for at, amt in ((0.0, 1.0), (0.18, 0.85)):
+    t = t_(0.30); out = np.zeros_like(t)
+    for at, amt in ((0.0, 1.0),):
         st = int(at * HI); tt = t[:len(t) - st]
         knk = low(noise(len(tt)), 400, 4) * env(tt, 0.006, 0.02) * 2.5 + sine(tt, 85, 60) * env(tt, 0.006, 0.035)
         hollow = (sine(tt, 190) * 0.6 + sine(tt, 290) * 0.3) * env(tt, 0.008, 0.07)
@@ -290,19 +290,15 @@ def knock():
 
 
 def fizzle():
-    """the torch dies, as if plunged in water: a steamy sizzle that
-    sinks away, with a few bubbles"""
+    """the torch dies, as if plunged in water: a soft, steamy sizzle
+    that sinks away"""
     r = np.random.default_rng(45)
-    t = t_(0.75)
-    crackle = (r.random(len(t)) < 0.06) * r.uniform(0.5, 1.5, len(t))
-    am = low(crackle, 400, 1) * 12 + 0.35
-    hiss = sweep_band(r.standard_normal(len(t)), t, [3200, 2600, 1800, 1200], q=1.2) * am
-    e = np.clip(t / 0.015, 0, 1) * np.exp(-t / 0.25)
-    out = hiss * e
-    for at, f in ((0.18, 380), (0.31, 520), (0.42, 300)):
-        st = int(at * HI); tt = t[:int(0.05 * HI)]
-        out[st:st + len(tt)] += sine(tt, glide(tt, f, f * 2.2)) * env(tt, 0.003, 0.015) * 0.35
-    return out
+    t = t_(0.70)
+    crackle = (r.random(len(t)) < 0.05) * r.uniform(0.5, 1.2, len(t))
+    am = low(crackle, 200, 1) * 8 + 0.5
+    hiss = sweep_band(r.standard_normal(len(t)), t, [2200, 1700, 1200, 800], q=1.2) * am
+    e = np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.25)
+    return low(hiss * e, 2600, 2)
 
 
 REST = {'hurt_grunt': hurt_grunt, 'hurt_blow': hurt_blow, 'trap_spikes': trap_spikes,
@@ -605,7 +601,7 @@ def make(name):
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, 0.75)
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, 0.65)
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
@@ -642,7 +638,7 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
-RESTPEAK = {'trap_spikes': 0.55, 'knock': 0.45}
+RESTPEAK = {'trap_spikes': 0.55, 'knock': 0.45, 'fizzle': 0.55}
 
 
 def rest(out):
