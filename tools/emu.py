@@ -81,6 +81,9 @@ class CPU:
     def dskcon(s):
         t,sec=s.rd(0xEC),s.rd(0xED); buf=s.rd(0xEE)<<8|s.rd(0xEF)
         o=(t*18+sec-1)*256
+        # Disk BASIC keeps what its NMI needs to finish a read at $0982:
+        # a read over it crashes a real machine
+        assert not (buf<=0x0986 and buf+256>0x0982), 'DSKCON buffer $%04X over Disk BASIC\'s NMI vector'%buf
         for i in range(256): s.wr((buf+i)&0xFFFF,s.dsk[o+i])
         s.wr(0xF0,0)
         s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS

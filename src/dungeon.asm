@@ -7000,6 +7000,8 @@ palette
 * holds the FAT (sector 2) and the directory (3-11); a file is a chain
 * of granules, 9 sectors each, two to a track. No Disk BASIC, or no
 * such file, and the game makes do with its synthesized sounds.
+* (Disk BASIC's RAM from $0800 holds what its NMI needs to finish a
+* read, so only its sector buffers at $0600-$07FF are used.)
 DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
 DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
@@ -7024,13 +7026,16 @@ PcmLoad ldd     $C000           Disk BASIC starts "DK"
         tsta
         lbne    pl_x
         inc     plstage
-        ldx     #$0800          the FAT, to $0800
+        ldx     #$0600          the FAT, to $0600 (Disk BASIC's own
+*                               sector buffers, $0600-$07FF: the rest
+*                               of its RAM, the NMI's return among it,
+*                               must be left alone)
         ldb     #2
         jsr     pl_rd
         lbne    pl_x
         inc     plstage
         ldb     #3              the directory, a sector at a time
-pl_dir  ldx     #$0900
+pl_dir  ldx     #$0700
         jsr     pl_rd
         lbne    pl_x
 pl_ent  lda     ,x              (0: deleted; $FF: the end)
@@ -7065,7 +7070,7 @@ pl_g1   stb     DCTRK
         incb
         stb     DCSEC
         puls    b
-        ldx     #$0800          what follows it, from the FAT
+        ldx     #$0600          what follows it, from the FAT
         lda     b,x
         ldb     #9              sectors in it: 9, or for the last
         cmpa    #$C0            ($C0 + n) n
@@ -7102,7 +7107,7 @@ pl_dn   lda     #$39
 pl_x    rts
 pl_ne   puls    x
 pl_nx   leax    32,x
-        cmpx    #$0A00
+        cmpx    #$0800
         lblo    pl_ent
         ldb     DCSEC
         incb
