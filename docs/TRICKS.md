@@ -12,7 +12,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | Disk | `DUNGEON.BIN`, 20K in four blocks; `LOADM` alone starts it |
 | Source | one 7,000-line assembly file and seventeen Python tools |
 
-**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
+**Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 
 ## The 3D view
 
@@ -107,11 +107,23 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's 51
 
 ## The 6309
 
-The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an interrupt, which doesn't matter here: interrupts are always off.
+The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an interrupt, which doesn't matter here: the only interrupt is the sound's FIRQ, which pushes just PC and CC in either mode.
 
 Where a 6309 instruction does a job better, the game uses it when it can: the message log is scrolled with `TFM X+,Y+`, which copies a row at 3 cycles a byte (the 6809 code takes about 5.5). The big fills stay as they are: pushing 6 bytes with `PSHU` is still faster than `TFM`.
 
 The test emulator can pretend to be a 6309 for those instructions, and the screens it shows come out the same byte for byte either way.
+
+## Sound
+
+**The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a sound plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself and uses nothing else; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
+
+**Sounds as recipes, not recordings.** There's no room for sampled sounds. Each effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Fourteen sounds take 372 bytes ([tools/sfx.py](../tools/sfx.py) writes them).
+
+**The messages pick the sounds.** Every event already writes a line to the log, so LogPut looks the message up in a table and plays its sound. No game code had to change.
+
+**A tune for the title.** Tunes are written as in The Long Dusk (`D4:4 F4:2 ...`, in eighths) for two voices: a tune and a bass heartbeat, two square waves added together. They're played only on the title screen, before the first level is built over where they load.
+
+**A home in BASIC's old RAM.** The player has to be in memory whatever the MMU is showing, and the program's pages are full. BASIC's low RAM ($0000-$03FF) is free once the game has taken over, so the player loads at $5800, where the level's arrays go later, and is copied down at start-up. The assembler's `phase` lets it be assembled for where it runs.
 
 ## The disk
 

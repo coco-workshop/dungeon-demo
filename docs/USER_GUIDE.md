@@ -31,7 +31,9 @@ DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as o
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
 | XRoar | Choose a CoCo 3 with 512K and an RGB monitor: `-machine coco3 -ram 512 -tv-input rgb` |
 
-The title screen waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
+The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
+
+**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, keys and torches chime, and the stairs lead you down a scale. Turn the volume up on your monitor, TV or emulator.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 

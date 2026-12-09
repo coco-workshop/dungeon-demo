@@ -13,7 +13,7 @@ T={
 }
 W16={'subd','cmpd','cmpy','cmpx','addd','ldd','ldx','ldu','ldy','lds','cmpu'}
 INH={'abx':0x3A,'lsla':0x48,'asla':0x48,'lslb':0x58,'clra':0x4F,'clrb':0x5F,'deca':0x4A,'decb':0x5A,'inca':0x4C,
-     'incb':0x5C,'nega':0x40,'rolb':0x59,'rorb':0x56,'negb':0x50,'lsra':0x44,'lsrb':0x54,'tsta':0x4D,'mul':0x3D,'rts':0x39,'rola':0x49,'rora':0x46,'tstb':0x5D,'sex':0x1D,'asra':0x47,'asrb':0x57}
+     'incb':0x5C,'nega':0x40,'rolb':0x59,'rorb':0x56,'negb':0x50,'lsra':0x44,'lsrb':0x54,'tsta':0x4D,'mul':0x3D,'rts':0x39,'rola':0x49,'rora':0x46,'tstb':0x5D,'sex':0x1D,'asra':0x47,'asrb':0x57,'rti':0x3B}
 IMM8={'orcc':0x1A,'andcc':0x1C}
 LBR={'lble':0x102F,'lbge':0x102C,'lblt':0x102D,'lbgt':0x102E,'lbmi':0x102B,'lblo':0x1025,'lbhi':0x1022,'lbls':0x1023,'lbhs':0x1024,'lbeq':0x1027,'lbne':0x1026,'lbra':0x16}
 BR={'bls':0x23,'bra':0x20,'bcc':0x24,'bhs':0x24,'bpl':0x2A,'bhi':0x22,'blo':0x25,'bcs':0x25,'bne':0x26,'beq':0x27,'bsr':0x8D,'bmi':0x2B,'bge':0x2C,'blt':0x2D,'bgt':0x2E,'ble':0x2F}
@@ -53,7 +53,7 @@ def assemble(src):
             if label in seen: raise SystemExit('line %s: label %s already defined at line %s'%(n,label,seen[label]))
             seen[label]=n
     for pas in (0,1):
-        strict=pas==1; pc=0; mem={}; start=None; exe=None
+        strict=pas==1; pc=0; mem={}; start=None; exe=None; off=0
         for n,label,op,opd in L:
             if op=='equ': S[label]=ev(opd,S,strict); continue
             if label: 
@@ -63,6 +63,8 @@ def assemble(src):
             b=[]
             try:
               if op=='org': pc=ev(opd,S,strict); continue
+              if op=='phase': v=ev(opd,S,strict); off=pc-v; pc=v; continue    # assemble for v, store here
+              if op=='dephase': pc+=off; off=0; continue
               if op=='end': exe=ev(opd,S,strict) if opd else None; break
               if op=='rmb': pc+=ev(opd,S,strict); continue
               if op=='fcb': b=[ev(v,S,strict)&0xFF for v in opd.split(',')]
@@ -71,15 +73,15 @@ def assemble(src):
               elif op in IMM8: b=[IMM8[op],ev(opd[1:],S,strict)&0xFF]
               elif op in LBR:
                   t=ev(opd,S,strict); c=LBR[op]; n=2 if c<0x100 else 4
-                  off=(t-(pc+(3 if c<0x100 else 4)))&0xFFFF
-                  b=([c] if c<0x100 else [c>>8,c&0xFF])+[off>>8,off&0xFF]
+                  bo=(t-(pc+(3 if c<0x100 else 4)))&0xFFFF
+                  b=([c] if c<0x100 else [c>>8,c&0xFF])+[bo>>8,bo&0xFF]
               elif op=='fdb':
                   b=[]
                   for v in opd.split(','): w=ev(v,S,strict)&0xFFFF; b+=[w>>8,w&0xFF]
               elif op in BR:
-                  t=ev(opd,S,strict); off=t-(pc+2)
-                  if strict and not -128<=off<=127: raise ValueError('branch out of range')
-                  b=[BR[op],off&0xFF]
+                  t=ev(opd,S,strict); bo=t-(pc+2)
+                  if strict and not -128<=bo<=127: raise ValueError('branch out of range')
+                  b=[BR[op],bo&0xFF]
               elif op in('tfr','exg'):
                   r1,r2=[RC[r.lower()] for r in opd.split(',')]; b=[0x1F if op=='tfr' else 0x1E,r1<<4|r2]
               elif op in('pshs','puls','pshu','pulu'):
@@ -115,7 +117,7 @@ def assemble(src):
                 if strict: raise SystemExit('line %d: %s %s: %s'%(n,op,opd,e))
                 b=[0]*4
             if start is None: start=pc
-            for i,v in enumerate(b): mem[pc+i]=v
+            for i,v in enumerate(b): mem[pc+off+i]=v
             pc+=len(b)
     return mem,S,exe
 if __name__=='__main__':

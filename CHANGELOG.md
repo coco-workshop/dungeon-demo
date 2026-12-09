@@ -3,7 +3,13 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased] (branch `traps`)
+## [Unreleased] (branches `traps`, `sound`)
+
+### Added
+- **Sound**, after The Long Dusk's player: the GIME timer's FIRQ makes 3,000 samples a second for the 6-bit DAC while something plays (and is off otherwise). Fourteen effects made of pitch slides and fades of square waves or noise ([tools/sfx.py](tools/sfx.py)): doors creak and rattle, walls thud and sound hollow, blows, misses, wounds, deaths, pickups, discoveries, the stairs, the torch going out, death and the way out. The log's messages pick them (LogPut), so no game code changed.
+- **Title music:** something dreadful in D minor over a bass heartbeat, two voices, looping till a key.
+- The player lives in BASIC's old low RAM ($0000-$03FF), copied there at start; the tunes are read where they load ($5800 up) before the first level is built. The assembler learnt `phase`/`dephase` and `rti`; the test emulator has the CC flags, `RTI` and the GIME timer's FIRQ.
+
 
 ### Changed
 - **Things on the floor are pixel art now**, like the monsters (tools/sprites.py): a found trap is a red-rimmed pit of steel spikes, and the key, the spare torch (with its flame), the stairs and each weapon (dagger, sword or axe, as it really is) are drawn in more detail. They stand on the floor at their own heights, instead of all lying flat.

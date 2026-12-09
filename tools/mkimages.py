@@ -21,6 +21,8 @@ binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
 binf+=bytes([0xFF,0,0,exe>>8,exe&255])
 (lo,game),(lo2,game2),(lo3,game3)=blocks
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
+assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
+assert S['tuneend']<=0x5C00, 'sound player and tunes run into the font: $%04X'%S['tuneend']
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])

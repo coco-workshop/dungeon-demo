@@ -73,6 +73,34 @@ O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 * LOADM starts the game by itself: the last thing it loads is a jump
 * here at PRHOOK, which BASIC calls when it is about to print OK.
 PRHOOK  equ     $0167
+LOWVAR  equ     $0000           sound player's variables ($0000-$001F)
+LOWRUN  equ     $0020           and its code and tables (to $03FF),
+*                               copied there at start from $5800
+*                               (BASIC's low RAM is free by then)
+SNDPER  equ     1193            timer counts between samples (3 kHz)
+STICK   equ     24              samples per sound tick (8 ms)
+fsv     equ     LOWVAR          FIRQ: saved D
+fph     equ     LOWVAR+2        phase
+fstep   equ     LOWVAR+4        phase step (pitch)
+fdstep  equ     LOWVAR+6        its change per tick
+fvol    equ     LOWVAR+8        volume
+fdvol   equ     LOWVAR+9        its drop per tick
+fcnt    equ     LOWVAR+10       samples to the next tick
+fseg    equ     LOWVAR+11       ticks left in this part
+sfxp    equ     LOWVAR+12       the next part
+fnoise  equ     LOWVAR+14       this part is noise
+flfsr   equ     LOWVAR+15       the noise
+fph2    equ     LOWVAR+16       second voice (tunes): phase, step,
+fstep2  equ     LOWVAR+18
+fvol2   equ     LOWVAR+20       volume, its drop per tick
+fdvol2  equ     LOWVAR+21
+fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
+floop   equ     LOWVAR+23       where the tune starts again
+fsmp    equ     LOWVAR+25       the first voice's sample
+MVOL1   equ     60              a tune's note volumes: the tune,
+MVOL2   equ     44              the bass
+MDV1    equ     1               and how fast they die away (per tick)
+MDV2    equ     3
 start   orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
@@ -108,6 +136,18 @@ st_fnt  ldb     ,x+             per row: the left 4 pixels as an
         cmpx    #font+512
         blo     st_fnt
 
+        ldx     #lowimg         the sound player, from where it loads
+        ldu     #LOWRUN
+st_low  lda     ,x+             to low RAM
+        sta     ,u+
+        cmpx    #lowend
+        blo     st_low
+        ldx     #LOWVAR
+st_lv   clr     ,x+
+        cmpx    #LOWRUN
+        blo     st_lv
+        inc     flfsr
+
 * --- PIA 0: keyboard columns out ($FF02), rows in ($FF00) ---------
         clr     $FF01           select data direction registers
         clr     $FF03
@@ -119,8 +159,8 @@ st_fnt  ldb     ,x+             per row: the left 4 pixels as an
         sta     $FF03
 
 * --- GIME setup ---------------------------------------------------
-        lda     #$4C            CoCo 3 mode, MMU on, FExx constant
-        sta     $FF90
+        lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
+        sta     $FF90           GIME FIRQs on (only the timer's: sound)
         clr     $FF91           MMU task 0
         clr     $FF92           no GIME IRQs
         clr     $FF93           no GIME FIRQs
@@ -153,6 +193,17 @@ pal_lp  lda     ,x+
         ldd     #$C000          video start = $60000 / 8 (screen A)
         std     $FF9D
         clr     $FF9F           no HVEN, no horizontal offset
+
+        lda     #$7E            sound: the FIRQ vector ($FFF6) leads to
+        sta     $FEF4           $FEF4: a jump to the player there
+        ldd     #Firq
+        std     $FEF5
+        lda     #$80            the DAC to its middle, and on
+        sta     $FF20
+        lda     #$3C
+        sta     $FF23
+        andcc   #$BF            FIRQs on (IRQs stay off); the timer
+*                               runs only while a sound plays
 
 * --- draw the first screen ----------------------------------------
         jsr     ToScreen
@@ -871,7 +922,10 @@ TitleScreen
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
-        jmp     AnyKey
+        ldx     #tdread         something dreadful, till a key
+        jsr     Music
+        jsr     AnyKey
+        jmp     SndOff
 * draw the letter list at offset A (bytes), B (rows) in colour X high
 ts_let  std     tsoff
         tfr     x,d
@@ -4961,7 +5015,8 @@ pn_1    pshs    a
 LogLine pshs    x
         bsr     LogStart
         puls    x
-LogPut  tfr     x,u             X -> more text for the same line
+LogPut  jsr     SndMsg          (a message may have a sound)
+        tfr     x,u             X -> more text for the same line
         jsr     PutStr
         lda     tcol            remember how long the line is
         sta     loglen+6
@@ -6316,6 +6371,366 @@ qmode   rmb     1
 * (varend: first address after the program and its variables)
 varend
 ramend
+********************************************************************
+* The sound player. Loads at $5800 (where the level's arrays go
+* later), runs from low RAM (LOWRUN), copied there at start. The GIME timer's FIRQ, 3,000 times a second while a sound
+* plays, makes one sample: a square wave or noise at the part's pitch
+* and volume, out to the 6-bit DAC. Every STICK samples the pitch and
+* volume move on, and at the end of a part the next one starts. Only
+* D is used (saved), and the rest of the program needn't know.
+********************************************************************
+        org     $5800
+lowimg
+        phase   LOWRUN
+Firq    std     fsv
+        lda     $FF93           acknowledge the timer
+        ldd     fph
+        addd    fstep
+        std     fph
+        bcc     fq_1
+        ldb     flfsr           once round: the noise steps on
+        lslb
+        bcc     fq_0
+        eorb    #$1D
+fq_0    stb     flfsr
+fq_1    tst     fnoise
+        beq     fq_2
+        lda     flfsr
+fq_2    tsta                    the wave's high or low half
+        bmi     fq_m
+        lda     #$80
+        adda    fvol
+        bra     fq_o
+fq_m    lda     #$80
+        suba    fvol
+fq_o    tst     fvol2           a second voice?
+        beq     fq_w
+        sta     fsmp
+        ldd     fph2
+        addd    fstep2
+        std     fph2
+        tsta
+        bmi     fq_n2
+        lda     fsmp
+        adda    fvol2
+        bra     fq_w
+fq_n2   lda     fsmp
+        suba    fvol2
+fq_w    anda    #$FC            (the DAC is bits 2-7)
+        sta     $FF20
+        dec     fcnt
+        beq     fq_t
+        ldd     fsv
+        rti
+fq_t    pshs    x,y             a tick: pitch and volume move on
+        lda     #STICK
+        sta     fcnt
+        ldd     fstep
+        addd    fdstep
+        std     fstep
+        lda     fvol
+        suba    fdvol
+        bcc     fq_3
+        clra
+fq_3    sta     fvol
+        lda     fvol2
+        suba    fdvol2
+        bcc     fq_4
+        clra
+fq_4    sta     fvol2
+        dec     fseg
+        bne     fq_x
+        ldx     sfxp            the next part
+fq_nx   lda     ,x+
+        beq     fq_e            (0: the end; $FF: a tune starts again)
+        cmpa    #$FF
+        bne     fq_p
+        ldx     floop
+        bra     fq_nx
+fq_p    sta     fseg
+        tst     fmus
+        bne     fq_mu
+        ldd     ,x++            a sound's part: pitch, its change,
+        std     fstep           volume, its drop, noise
+        ldd     ,x++
+        std     fdstep
+        ldd     ,x++
+        sta     fvol
+        stb     fdvol
+        lda     ,x+
+        sta     fnoise
+        bra     fq_s
+fq_mu   ldy     #notes          a tune's part: a note for each voice
+        ldb     ,x+             ($FF: carry on; 0: a rest)
+        cmpb    #$FF
+        beq     fq_u2
+        clr     fvol
+        tstb
+        beq     fq_u2
+        lslb
+        ldd     b,y
+        std     fstep
+        lda     #MVOL1
+        sta     fvol
+fq_u2   ldb     ,x+
+        cmpb    #$FF
+        beq     fq_s
+        clr     fvol2
+        tstb
+        beq     fq_s
+        lslb
+        ldd     b,y
+        std     fstep2
+        lda     #MVOL2
+        sta     fvol2
+fq_s    stx     sfxp
+fq_x    puls    x,y
+        ldd     fsv
+        rti
+fq_e    clr     $FF93           all done: no more FIRQs, and the DAC
+        lda     #$80            back to its middle
+        sta     $FF20
+        clr     fvol2
+        bra     fq_x
+
+* Sfx: play sound A (1 up; 0: none), in place of anything playing
+Sfx     tsta
+        beq     sx_x
+        pshs    d,x,cc
+        orcc    #$50
+        clr     fmus
+        clr     fvol2
+        deca
+        lsla
+        ldx     #sfxtab
+        ldx     a,x
+        bra     sx_go
+* Music: play the tune at X, over and over, till SndOff
+Music   pshs    d,x,cc
+        orcc    #$50
+        stx     floop
+        lda     #1
+        sta     fmus
+        ldd     #0
+        std     fdstep
+        sta     fnoise
+        lda     #MDV1
+        sta     fdvol
+        lda     #MDV2
+        sta     fdvol2
+sx_go   stx     sfxp
+        lda     #1              (its first part starts at the first
+        sta     fseg            sample)
+        sta     fcnt
+        clr     fvol
+        lda     #$20            the timer at 3.58 MHz
+        sta     $FF91
+        ldd     #SNDPER
+        stb     $FF95
+        sta     $FF94           (this starts it)
+        lda     #$20            its FIRQs on
+        sta     $FF93
+        puls    cc,d,x
+sx_x    rts
+* SndOff: silence
+SndOff  pshs    a,cc
+        orcc    #$50
+        clr     $FF93
+        clr     fvol2
+        lda     #$80
+        sta     $FF20
+        puls    a,cc,pc
+
+* SndMsg: X = a message: play its sound, if it has one (keeps all)
+SndMsg  pshs    d,y
+        ldy     #msgsfx
+sn_lp   lda     2,y
+        beq     sn_x
+        cmpx    ,y
+        beq     sn_hit
+        leay    3,y
+        bra     sn_lp
+sn_hit  jsr     Sfx
+sn_x    puls    d,y,pc
+
+* --- sfx begin (generated by tools/sfx.py) ---
+* each sound: parts of ticks, step, step change, volume, volume
+* drop, noise; 0 ends it
+sfxtab  fdb     sx_creak,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_stairs,sx_dead,sx_win,sx_fizzle
+sx_creak
+        fcb     6,25,154,255,1,84,4,0
+        fcb     5,19,160,0,219,76,4,0
+        fcb     12,23,229,255,19,68,4,0
+        fcb     0
+sx_rattle
+        fcb     3,204,205,0,0,108,24,1
+        fcb     3,0,22,0,0,0,0,0
+        fcb     3,204,205,0,0,108,24,1
+        fcb     3,0,22,0,0,0,0,0
+        fcb     5,170,171,0,0,96,20,1
+        fcb     0
+sx_thud
+        fcb     12,7,174,255,174,120,8,0
+        fcb     0
+sx_knock
+        fcb     4,13,167,255,38,108,28,0
+        fcb     6,0,22,0,0,0,0,0
+        fcb     4,13,167,255,38,108,28,0
+        fcb     0
+sx_hit
+        fcb     5,136,137,238,239,120,20,1
+        fcb     8,11,24,255,65,96,12,0
+        fcb     0
+sx_swish
+        fcb     15,76,205,250,225,48,4,1
+        fcb     0
+sx_hurt
+        fcb     18,20,123,255,74,120,8,0
+        fcb     0
+sx_dies
+        fcb     32,35,215,255,10,112,4,0
+        fcb     0
+sx_pickup
+        fcb     7,75,24,0,0,88,4,0
+        fcb     12,112,164,0,0,88,8,0
+        fcb     0
+sx_found
+        fcb     7,56,82,0,0,88,4,0
+        fcb     7,75,24,0,0,88,4,0
+        fcb     13,93,222,0,0,88,8,0
+        fcb     0
+sx_stairs
+        fcb     8,44,161,0,0,88,8,0
+        fcb     8,37,140,0,0,88,8,0
+        fcb     8,29,200,0,0,88,8,0
+        fcb     8,25,23,0,0,88,8,0
+        fcb     16,18,198,0,0,88,4,0
+        fcb     0
+sx_dead
+        fcb     75,25,154,255,180,120,4,0
+        fcb     0
+sx_win
+        fcb     15,44,161,0,0,88,4,0
+        fcb     15,56,60,0,0,88,4,0
+        fcb     15,66,231,0,0,88,4,0
+        fcb     40,89,88,0,0,96,4,0
+        fcb     0
+sx_fizzle
+        fcb     40,0,0,0,218,80,4,1
+        fcb     0
+* messages and the sound each plays (SndMsg); 0 ends
+msgsfx
+        fdb     m_open
+        fcb     1
+        fdb     m_unlock
+        fcb     1
+        fdb     m_locked
+        fcb     2
+        fdb     m_bump
+        fcb     3
+        fdb     m_hollow
+        fcb     4
+        fdb     m_youhit
+        fcb     5
+        fdb     m_swing
+        fcb     6
+        fdb     m_miss
+        fcb     6
+        fdb     m_hits
+        fcb     7
+        fdb     m_trap
+        fcb     7
+        fdb     m_dies
+        fcb     8
+        fdb     m_key
+        fcb     9
+        fdb     m_take
+        fcb     9
+        fdb     m_torch
+        fcb     9
+        fdb     m_secret
+        fcb     10
+        fdb     m_found
+        fcb     10
+        fdb     m_spot
+        fcb     10
+        fdb     m_desc
+        fcb     11
+        fdb     m_dead
+        fcb     12
+        fdb     m_win
+        fcb     13
+        fdb     m_out
+        fcb     14
+        fdb     0
+        fcb     0
+* --- sfx end ---
+lowtop
+        dephase
+lowend
+* the tunes (read where they load: only played before the first level
+* is made over them)
+* --- tunes begin (generated by tools/sfx.py) ---
+* the notes' phase steps (0: a rest)
+notes   fdb     0,1201,1273,1604,3028,3208,3600,3815,4282,4806,5092,6055,6415,7201,7629
+* tdread: parts of ticks, tune note, bass note; $FF: again
+tdread
+        fcb     20,0,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     60,255,255
+        fcb     20,12,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     20,255,255
+        fcb     40,14,255
+        fcb     20,13,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     60,255,255
+        fcb     20,0,1
+        fcb     20,255,255
+        fcb     20,255,1
+        fcb     60,255,255
+        fcb     20,12,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     20,255,255
+        fcb     40,11,255
+        fcb     20,12,1
+        fcb     20,255,255
+        fcb     20,255,1
+        fcb     60,255,255
+        fcb     20,0,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     60,255,255
+        fcb     20,10,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     20,255,255
+        fcb     40,9,255
+        fcb     20,8,2
+        fcb     20,255,255
+        fcb     20,255,2
+        fcb     60,7,255
+        fcb     20,6,1
+        fcb     20,255,255
+        fcb     20,255,1
+        fcb     20,255,255
+        fcb     40,4,255
+        fcb     20,5,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     60,255,255
+        fcb     20,0,3
+        fcb     20,255,255
+        fcb     20,255,3
+        fcb     60,255,255
+        fcb     $FF
+* --- tunes end ---
+tuneend
+
 * The font (ASCII $20-$5F) loads as a second block at $5C00, where
 * the level goes later: it is split into FONT2 at start-up.
         org     $5C00
@@ -7662,6 +8077,7 @@ legend  fcb     4,3,14
         fcc     "ANY KEY: BACK"
         fcb     0
         fcb     $FF
+
 * --- mapicons begin (generated by tools/mapicons.py) ---
 mi_pn   fcb     $00,$0B,$B0,$00,$00,$BB,$BB,$00,$0B,$BB
         fcb     $BB,$B0,$00,$0B,$B0,$00,$00,$0B,$B0,$00
