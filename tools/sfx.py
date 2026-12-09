@@ -32,11 +32,6 @@ SFX = {
     'dies':   [(256, 420, 60, 112, 0, SQ)],
     'pickup': [(56, 880, 880, 88, 64, SQ), (96, 1320, 1320, 88, 0, SQ)],
     'found':  [(56, 660, 660, 88, 72, SQ), (56, 880, 880, 88, 72, SQ), (104, 1100, 1100, 88, 0, SQ)],
-    'stairs': [(64, 523, 523, 88, 40, SQ), (64, 440, 440, 88, 40, SQ), (64, 349, 349, 88, 40, SQ),
-               (64, 294, 294, 88, 40, SQ), (128, 220, 220, 88, 0, SQ)],
-    'dead':   [(600, 300, 40, 120, 0, SQ)],
-    'win':    [(120, 523, 523, 88, 64, SQ), (120, 659, 659, 88, 64, SQ), (120, 784, 784, 88, 64, SQ),
-               (320, 1047, 1047, 96, 0, SQ)],
     'fizzle': [(320, 3000, 400, 80, 0, NZ)],
 }
 # the message that plays each (see LogPut)
@@ -44,22 +39,37 @@ MSG = [('m_open', 'creak'), ('m_unlock', 'creak'), ('m_locked', 'rattle'), ('m_b
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_miss', 'swish'),
        ('m_hits', 'hurt'), ('m_trap', 'hurt'), ('m_dies', 'dies'), ('m_key', 'pickup'),
        ('m_take', 'pickup'), ('m_torch', 'pickup'), ('m_secret', 'found'), ('m_found', 'found'),
-       ('m_spot', 'found'), ('m_desc', 'stairs'), ('m_dead', 'dead'), ('m_win', 'win'),
-       ('m_out', 'fizzle')]
+       ('m_spot', 'found'), ('m_out', 'fizzle')]
 
 
 # Tunes, written as in The Long Dusk's genmusic.py: "NOTE:eighths",
 # R a rest. Two voices: a tune and a bass, the same length. In the bass
 # a rest just lets the last note die away.
-EIGHTH = 20                              # ticks per eighth (160 ms)
+# name: (tune, bass, ticks per eighth, loops?, where: 'low' (always
+# there) or 'image' (where it loads: only before the first level))
 TUNES = {
     # something dreadful, for the title: a slow tune in D minor over a
     # heartbeat
     'tdread': ("R:6  D4:4 F4:2  E4:6  R:6  D4:4 C#4:2  D4:6  R:6  "
                "A#3:4 A3:2  G3:3 F3:3  E3:4 C#3:2  D3:6  R:6",
                ' '.join('%s:1 R:1 %s:1 R:3' % (n, n) for n in
-                        'D2 D2 D2 A1 D2 A1 D2 D2 A#1 A1 D2 D2'.split())),
+                        'D2 D2 D2 A1 D2 A1 D2 D2 A#1 A1 D2 D2'.split()),
+               20, True, 'image'),
+    # going down: a falling phrase for each level's screen, played a
+    # semitone lower each level deeper
+    'tdown': ("A3:2 A#3:1 A3:3  F3:2 E3:1 D3:3  R:6",
+              "D2:1 R:2 D2:1 R:2  A1:1 R:2 A1:1 R:2  D2:3 R:3",
+              16, False, 'low'),
+    # the end: a dirge when you die, and daylight when you get out
+    'tdeath': ("D4:3 C4:3 A#3:6  A3:3 F3:3 D3:6",
+               "D2:6 A#1:6 F1:6 D2:6",
+               24, True, 'low'),
+    'twin':   ("D4:2 F#4:1 A4:3  B4:2 A4:1 D5:3  C#5:2 B4:1 A4:3  D5:6",
+               "D2:3 A2:3 G2:3 D2:3 A2:3 E2:3 D2:6",
+               14, True, 'low'),
 }
+NLO = 24                                 # the notes: C1 (MIDI 24) up,
+NHI = 84                                 # to C6, a semitone apart
 
 
 def midi(n):
@@ -72,11 +82,11 @@ def notes_of(t):
 
 def tunes():
     """the tunes as parts (ticks, note 1, note 2: an index into notes,
-    0 a rest, $FF carry on), and the notes' phase steps"""
-    used = sorted({midi(n) for a, b in TUNES.values() for v in (a, b) for n, _ in notes_of(v) if n != 'R'})
-    ix = {m: i + 1 for i, m in enumerate(used)}
+    0 a rest, $FF carry on), and the notes' phase steps: a semitone
+    apart, so moving the table pointer transposes a tune"""
+    ix = {m: m - NLO + 1 for m in range(NLO, NHI + 1)}
     out = {}
-    for name, (a, b) in TUNES.items():
+    for name, (a, b, EIGHTH, loop, where) in TUNES.items():
         ev = []
         for v, rest in ((a, 0), (b, 255)):
             t = 0; e = {}
@@ -95,8 +105,8 @@ def tunes():
             while ticks > 255:
                 parts.append((255, n1, n2)); n1 = n2 = 255; ticks -= 255
             parts.append((ticks, n1, n2))
-        out[name] = parts
-    steps = [0] + [step(440 * 2 ** ((m - 69) / 12)) for m in used]
+        out[name] = (parts, loop, where)
+    steps = [0] + [step(440 * 2 ** ((m - 69) / 12)) for m in range(NLO, NHI + 1)]
     return out, steps
 
 
@@ -129,6 +139,22 @@ def main():
             total += 8
         out.append('        fcb     0')
         total += 1
+    tn, steps = tunes()
+    out.append('* the notes\' phase steps, C1 to C6 (0: a rest)')
+    out.append('notes   fdb     0')
+    for i in range(1, len(steps), 12):
+        out.append('        fdb     ' + ','.join(str(v) for v in steps[i:i + 12]))
+    total += 2 * len(steps)
+
+    def tune(name, parts, loop):
+        o = ['* %s: parts of ticks, tune note, bass note; %s' % (name, '$FF: again' if loop else '0: the end'), name]
+        for p in parts:
+            o.append('        fcb     %d,%d,%d' % p)
+        o.append('        fcb     %s' % ('$FF' if loop else '0'))
+        return o, 3 * len(parts) + 1
+    for name, (parts, loop, where) in tn.items():
+        if where == 'low':
+            o, n = tune(name, parts, loop); out += o; total += n
     out.append('* messages and the sound each plays (SndMsg); 0 ends')
     out.append('msgsfx')
     for m, n in MSG:
@@ -142,17 +168,11 @@ def main():
     s = open(ASM).read()
     a = s.index('* --- sfx begin'); b = s.index('* --- sfx end ---') + len('* --- sfx end ---')
     s = s[:a] + '\n'.join(out) + s[b:]
-    tn, steps = tunes()
-    o2 = ['* --- tunes begin (generated by tools/sfx.py) ---', '* the notes\' phase steps (0: a rest)']
-    o2.append('notes   fdb     ' + ','.join(str(v) for v in steps))
-    tb = 2 * len(steps)
-    for name, parts in tn.items():
-        o2.append('* %s: parts of ticks, tune note, bass note; $FF: again' % name)
-        o2.append(name)
-        for p in parts:
-            o2.append('        fcb     %d,%d,%d' % p)
-        o2.append('        fcb     $FF')
-        tb += 3 * len(parts) + 1
+    o2 = ['* --- tunes begin (generated by tools/sfx.py) ---']
+    tb = 0
+    for name, (parts, loop, where) in tn.items():
+        if where == 'image':
+            o, n = tune(name, parts, loop); o2 += o; tb += n
     o2.append('* --- tunes end ---')
     a = s.index('* --- tunes begin'); b = s.index('* --- tunes end ---') + len('* --- tunes end ---')
     s = s[:a] + '\n'.join(o2) + s[b:]

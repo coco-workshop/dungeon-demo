@@ -33,7 +33,7 @@ DUNGEON needs a **Tandy Color Computer 3 with 512K**, or an emulator set up as o
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, keys and torches chime, and the stairs lead you down a scale. Turn the volume up on your monitor, TV or emulator.
+**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -61,6 +61,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 | **M** | Show or hide the map. |
 | **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
+| **N** | Sound on or off. |
 | **L** | While the map is up: its legend, what each picture on the map means. Any key goes back. |
 
 The title, level and end screens take any key.

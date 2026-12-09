@@ -75,7 +75,7 @@ O_MON   equ     $10             monster, $10 + type (0-6); +$80 awake
 PRHOOK  equ     $0167
 LOWVAR  equ     $0000           sound player's variables ($0000-$001F)
 LOWRUN  equ     $0020           and its code and tables (to $03FF),
-*                               copied there at start from $5800
+*                               copied there at start from $5700
 *                               (BASIC's low RAM is free by then)
 SNDPER  equ     1193            timer counts between samples (3 kHz)
 STICK   equ     24              samples per sound tick (8 ms)
@@ -97,6 +97,8 @@ fdvol2  equ     LOWVAR+21
 fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
 floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
+fnotes  equ     LOWVAR+26       the notes table, moved to transpose
+fquiet  equ     LOWVAR+28       sound off (N)
 MVOL1   equ     60              a tune's note volumes: the tune,
 MVOL2   equ     44              the bass
 MDV1    equ     1               and how fast they die away (per tick)
@@ -267,6 +269,8 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_attack
         cmpa    #8              8 T: smooth steps on or off
         lbeq    k_smth
+        cmpa    #12             12 N: sound on or off
+        lbeq    k_snd
         cmpa    #11             11 L: the map's legend (only while
         bne     mn_1            the map is up)
         tst     mapmode
@@ -640,6 +644,17 @@ sp_x    rts
 
 * --- fight the monster at tx,ty -----------------------------------
 * --- T: smooth steps (the in-between frames) on or off -------------
+k_snd   jsr     SndOff          N: sound off, or on again
+        lda     fquiet
+        eora    #1
+        sta     fquiet
+        ldx     #m_sndon
+        tsta
+        beq     kn_1
+        ldx     #m_sndof
+kn_1    lda     #11
+        jmp     k_log
+
 k_smth  lda     nosmth
         eora    #1
         sta     nosmth
@@ -885,6 +900,10 @@ ls_lv   jsr     PrintAt
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
+        ldx     #tdown          going down: a falling phrase, a
+        ldb     level           semitone lower each level
+        decb
+        jsr     Music
         jsr     AnyKey
         lda     #1
         sta     idleon
@@ -923,6 +942,7 @@ TitleScreen
         fcb     0
         jsr     Present
         ldx     #tdread         something dreadful, till a key
+        clrb
         jsr     Music
         jsr     AnyKey
         jmp     SndOff
@@ -1009,6 +1029,7 @@ shtitle
 ********************************************************************
 EndScreen
         clr     idleon
+        sta     endwin          (its music, at the end)
         pshs    a
         jsr     ToBuffer
         clr     rx
@@ -1076,7 +1097,14 @@ es_com  stx     esshp
         fcc     "PRESS A KEY TO PLAY"
         fcb     0
         jsr     Present
-        jmp     AnyKey
+        ldx     #tdeath         a dirge, or daylight, till a key
+        tst     endwin
+        beq     es_m
+        ldx     #twin
+es_m    clrb
+        jsr     Music
+        jsr     AnyKey
+        jmp     SndOff
 
 shskull fcb     48,0,208,144,$AA    a skull
         fcb     80,144,176,208,$AA
@@ -1860,6 +1888,7 @@ keytab  fcb     $F7,$08         UP
         fcb     $7F,$20         / (and ?) (row 5, column 7)
         fcb     $FE,$02         H (row 1, column 0)
         fcb     $EF,$02         L (row 1, column 4)
+        fcb     $BF,$02         N (row 1, column 6)
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -5967,6 +5996,10 @@ m_upon  fcc     " IS UPON YOU!"
         fcb     0
 m_block fcc     " BLOCKS YOUR WAY!"
         fcb     0
+m_sndon fcc     "SOUND ON."
+        fcb     0
+m_sndof fcc     "SOUND OFF."
+        fcb     0
 m_smon  fcc     "SMOOTH STEPS ON."
         fcb     0
 m_smoff fcc     "SMOOTH STEPS OFF: ONE FRAME A MOVE."
@@ -6095,6 +6128,7 @@ chead   fcb     0                   Compass: heading in eighths
 mtot    fdb     0                   the map: open squares, those seen,
 mseen   fdb     0
 fihgt   fcb     0                   FloorItem: height, 16ths of the strip
+endwin  fcb     0                   EndScreen: 1 you got out, 0 you died
 wstep   fcb     0                   DoorBits: the window's bar spacing,
 wx      fcb     0                   and the next column,
 wcnt    fcb     0                   and the columns left
@@ -6373,14 +6407,14 @@ qmode   rmb     1
 varend
 ramend
 ********************************************************************
-* The sound player. Loads at $5800 (where the level's arrays go
+* The sound player. Loads at $5700 (where the level's arrays go
 * later), runs from low RAM (LOWRUN), copied there at start. The GIME timer's FIRQ, 3,000 times a second while a sound
 * plays, makes one sample: a square wave or noise at the part's pitch
 * and volume, out to the 6-bit DAC. Every STICK samples the pitch and
 * volume move on, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
 ********************************************************************
-        org     $5800
+        org     $5700
 lowimg
         phase   LOWRUN
 Firq    std     fsv
@@ -6461,7 +6495,7 @@ fq_p    sta     fseg
         lda     ,x+
         sta     fnoise
         bra     fq_s
-fq_mu   ldy     #notes          a tune's part: a note for each voice
+fq_mu   ldy     fnotes          a tune's part: a note for each voice
         ldb     ,x+             ($FF: carry on; 0: a rest)
         cmpb    #$FF
         beq     fq_u2
@@ -6497,6 +6531,8 @@ fq_e    clr     $FF93           all done: no more FIRQs, and the DAC
 * Sfx: play sound A (1 up; 0: none), in place of anything playing
 Sfx     tsta
         beq     sx_x
+        tst     fquiet          (sound off: nothing)
+        bne     sx_x
         pshs    d,x,cc
         orcc    #$50
         clr     fmus
@@ -6506,9 +6542,17 @@ Sfx     tsta
         ldx     #sfxtab
         ldx     a,x
         bra     sx_go
-* Music: play the tune at X, over and over, till SndOff
-Music   pshs    d,x,cc
+* Music: play the tune at X (over and over if it ends with $FF; SndOff
+* stops it), B semitones lower than written
+Music   tst     fquiet
+        bne     sx_x
+        pshs    d,x,cc
         orcc    #$50
+        lslb
+        negb
+        sex
+        addd    #notes
+        std     fnotes
         stx     floop
         lda     #1
         sta     fmus
@@ -6557,7 +6601,7 @@ sn_x    puls    d,y,pc
 * --- sfx begin (generated by tools/sfx.py) ---
 * each sound: parts of ticks, step, step change, volume, volume
 * drop, noise; 0 ends it
-sfxtab  fdb     sx_creak,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_stairs,sx_dead,sx_win,sx_fizzle
+sfxtab  fdb     sx_creak,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle
 sx_creak
         fcb     6,25,154,255,1,84,4,0
         fcb     5,19,160,0,219,76,4,0
@@ -6600,25 +6644,54 @@ sx_found
         fcb     7,75,24,0,0,88,4,0
         fcb     13,93,222,0,0,88,8,0
         fcb     0
-sx_stairs
-        fcb     8,44,161,0,0,88,8,0
-        fcb     8,37,140,0,0,88,8,0
-        fcb     8,29,200,0,0,88,8,0
-        fcb     8,25,23,0,0,88,8,0
-        fcb     16,18,198,0,0,88,4,0
-        fcb     0
-sx_dead
-        fcb     75,25,154,255,180,120,4,0
-        fcb     0
-sx_win
-        fcb     15,44,161,0,0,88,4,0
-        fcb     15,56,60,0,0,88,4,0
-        fcb     15,66,231,0,0,88,4,0
-        fcb     40,89,88,0,0,96,4,0
-        fcb     0
 sx_fizzle
         fcb     40,0,0,0,218,80,4,1
         fcb     0
+* the notes' phase steps, C1 to C6 (0: a rest)
+notes   fdb     0
+        fdb     714,757,802,850,900,954,1010,1070,1134,1201,1273,1349
+        fdb     1429,1514,1604,1699,1800,1907,2021,2141,2268,2403,2546,2697
+        fdb     2858,3028,3208,3398,3600,3815,4041,4282,4536,4806,5092,5395
+        fdb     5715,6055,6415,6797,7201,7629,8083,8563,9072,9612,10184,10789
+        fdb     11431,12110,12830,13593,14402,15258,16165,17127,18145,19224,20367,21578
+        fdb     22861
+* tdown: parts of ticks, tune note, bass note; 0: the end
+tdown
+        fcb     16,34,15
+        fcb     16,255,255
+        fcb     16,35,255
+        fcb     16,34,15
+        fcb     32,255,255
+        fcb     16,30,10
+        fcb     16,255,255
+        fcb     16,29,255
+        fcb     16,27,10
+        fcb     32,255,255
+        fcb     48,0,15
+        fcb     48,255,255
+        fcb     0
+* tdeath: parts of ticks, tune note, bass note; $FF: again
+tdeath
+        fcb     72,39,15
+        fcb     72,37,255
+        fcb     144,35,11
+        fcb     72,34,6
+        fcb     72,30,255
+        fcb     144,27,15
+        fcb     $FF
+* twin: parts of ticks, tune note, bass note; $FF: again
+twin
+        fcb     28,39,15
+        fcb     14,43,255
+        fcb     42,46,22
+        fcb     28,48,20
+        fcb     14,46,255
+        fcb     42,51,15
+        fcb     28,50,22
+        fcb     14,48,255
+        fcb     42,46,17
+        fcb     84,51,15
+        fcb     $FF
 * messages and the sound each plays (SndMsg); 0 ends
 msgsfx
         fdb     m_open
@@ -6655,14 +6728,8 @@ msgsfx
         fcb     10
         fdb     m_spot
         fcb     10
-        fdb     m_desc
-        fcb     11
-        fdb     m_dead
-        fcb     12
-        fdb     m_win
-        fcb     13
         fdb     m_out
-        fcb     14
+        fcb     11
         fdb     0
         fcb     0
 * --- sfx end ---
@@ -6672,61 +6739,59 @@ lowend
 * the tunes (read where they load: only played before the first level
 * is made over them)
 * --- tunes begin (generated by tools/sfx.py) ---
-* the notes' phase steps (0: a rest)
-notes   fdb     0,1201,1273,1604,3028,3208,3600,3815,4282,4806,5092,6055,6415,7201,7629
 * tdread: parts of ticks, tune note, bass note; $FF: again
 tdread
-        fcb     20,0,3
+        fcb     20,0,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     60,255,255
-        fcb     20,12,3
+        fcb     20,39,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     20,255,255
-        fcb     40,14,255
-        fcb     20,13,3
+        fcb     40,42,255
+        fcb     20,41,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     60,255,255
-        fcb     20,0,1
+        fcb     20,0,10
         fcb     20,255,255
-        fcb     20,255,1
+        fcb     20,255,10
         fcb     60,255,255
-        fcb     20,12,3
+        fcb     20,39,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     20,255,255
-        fcb     40,11,255
-        fcb     20,12,1
+        fcb     40,38,255
+        fcb     20,39,10
         fcb     20,255,255
-        fcb     20,255,1
+        fcb     20,255,10
         fcb     60,255,255
-        fcb     20,0,3
+        fcb     20,0,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     60,255,255
-        fcb     20,10,3
+        fcb     20,35,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     20,255,255
-        fcb     40,9,255
-        fcb     20,8,2
+        fcb     40,34,255
+        fcb     20,32,11
         fcb     20,255,255
-        fcb     20,255,2
-        fcb     60,7,255
-        fcb     20,6,1
+        fcb     20,255,11
+        fcb     60,30,255
+        fcb     20,29,10
         fcb     20,255,255
-        fcb     20,255,1
+        fcb     20,255,10
         fcb     20,255,255
-        fcb     40,4,255
-        fcb     20,5,3
+        fcb     40,26,255
+        fcb     20,27,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     60,255,255
-        fcb     20,0,3
+        fcb     20,0,15
         fcb     20,255,255
-        fcb     20,255,3
+        fcb     20,255,15
         fcb     60,255,255
         fcb     $FF
 * --- tunes end ---
@@ -7423,11 +7488,14 @@ hlp1
         fcb     40,90,12
         fcc     "THE MAP'S LEGEND (ON THE MAP)"
         fcb     0
-        fcb     4,100,10
-        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A"
+        fcb     4,99,7
+        fcc     "N"
+        fcb     0
+        fcb     40,99,12
+        fcc     "SOUND ON OR OFF"
         fcb     0
         fcb     4,109,10
-        fcc     "MONSTER'S, OR WAIT FOR ONE TO COME TO YOU."
+        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
         fcb     0
         fcb     4,118,11
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
