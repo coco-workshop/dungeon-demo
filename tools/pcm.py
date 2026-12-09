@@ -195,18 +195,17 @@ def reveal():
 
 
 # --- doors -------------------------------------------------------------
-def creak(d=0.70):
-    """an old door on its hinges: a stick-slip squeal through the wood,
-    its pitch wandering, and a low groan of the timber"""
+def creak(d=0.26):
+    """a door opening: a short, quiet creak of the hinge, a dry
+    stick-slip squeak with no voice in it"""
     r = np.random.default_rng(17)
     t = t_(d)
-    rate = glide(t, 85, 125, 140, 120, 95) * (1 + 0.06 * low(r.standard_normal(len(t)), 20, 2) * 6)
+    rate = glide(t, 260, 330, 290) * (1 + 0.05 * low(r.standard_normal(len(t)), 25, 2) * 6)
     ph = np.cumsum(rate) / HI
-    imp = np.diff(np.floor(ph), prepend=0) * (0.6 + 0.4 * r.random(len(t)))
-    squeal = low(voice(imp * 40, [(500, 1), (900, 0.6), (1500, 0.2)]), 1800, 2)
-    groan = band(r.standard_normal(len(t)), 100, 350) * 0.3
-    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 1.5      # one swell
-    return (squeal + groan) * e
+    imp = np.diff(np.floor(ph), prepend=0) * (0.5 + 0.5 * r.random(len(t)))
+    squeak = low(band(imp * 40, 1100, 1900) + band(imp * 25, 2200, 3200), 3400, 2)
+    e = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 2
+    return squeak * e
 
 
 def unlock():
@@ -248,17 +247,19 @@ def hurt_blow():
 
 
 def trap_spikes():
-    """a trap springs: a catch snaps, spikes shoot up"""
+    """a trap springs: a catch snaps and the jaws slam shut, short and
+    hard, with no ring after"""
     r = np.random.default_rng(43)
-    t = t_(0.40); out = np.zeros_like(t)
-    tt = t_(0.05)
-    out[:len(tt)] += band(r.standard_normal(len(tt)), 800, 3000) * env(tt, 0.0003, 0.004) * 2
-    st = int(0.04 * HI); tt = t[:len(t) - st]
-    shing = sum(sine(tt, f) * env(tt, 0.001, r.uniform(0.03, 0.08)) for f in r.uniform(1800, 3800, 8)) * 0.25
-    shing += band(r.standard_normal(len(tt)), 2000, 3900) * env(tt, 0.002, 0.04) * 0.8
-    out[st:] += shing
-    g = hurt_grunt(); st = int(0.07 * HI); n = min(len(g), len(out) - st)
-    out[st:st + n] += g[:n] * 0.8
+    t = t_(0.18); out = np.zeros_like(t)
+    def at(sec, x):
+        st = int(sec * HI); n = min(len(x), len(out) - st); out[st:st + n] += x[:n]
+    tt = t_(0.04)
+    at(0.0, band(r.standard_normal(len(tt)), 900, 3200) * env(tt, 0.0003, 0.003) * 1.5)
+    tt = t_(0.12)
+    clack = band(r.standard_normal(len(tt)), 600, 3000) * env(tt, 0.0003, 0.008) * 2.2
+    clack += sum(sine(tt, f) * env(tt, 0.0005, 0.012) for f in r.uniform(1500, 3200, 5)) * 0.25
+    clack += sine(tt, 150, 90) * env(tt, 0.001, 0.025) * 0.8
+    at(0.03, clack)
     return out
 
 
@@ -600,7 +601,7 @@ def make(name):
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), 8000, RESTPEAK.get(key, 0.8))
     if name in ('creak', 'unlock'):
-        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.5, 'unlock': 0.65}[name])
+        return coco({'creak': creak, 'unlock': unlock}[name](), 8000, {'creak': 0.35, 'unlock': 0.65}[name])
     if name in SOUNDS:
         return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), 8000, 0.85)
