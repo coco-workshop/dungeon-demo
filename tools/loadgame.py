@@ -12,6 +12,8 @@ def start(c, path, dsk=None):
         # $A7D1, and interrupt vectors that work (BASIC's own, here RTIs)
         for i, v in enumerate((0x9E, 0x8A, 0x30, 0x1F, 0x26, 0xFC, 0x39)): c.wr(0xA7D1 + i, v)
         c.wr(0x8A, 0); c.wr(0x8B, 0); c.wr(0xFEF4, 0x3B); c.wr(0xFEF7, 0x3B)
+        for i, v in enumerate((0x7E, 0xD7, 0xAE)): c.wr(0x0109 + i, v)   # its NMI handler
+        for i, v in enumerate((0x16, 0x02, 0x09)): c.wr(0xFEFD + i, v)   # LBRA $0109
     r = open(path, 'rb').read()
     i = 0                                   # DECB blocks: 0, length, address, bytes
     while r[i] == 0:

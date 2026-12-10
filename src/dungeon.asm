@@ -7003,10 +7003,10 @@ pl_kp   lda     ,x+
         sta     ,u+
         decb
         bne     pl_kp
-        ldd     $FEFD
-        std     dbnmi+L2IMG
-        lda     $FEFF
-        sta     dbnmi+2+L2IMG
+        ldd     $0109           its NMI handler: the jump BASIC's
+        std     dbnmi+L2IMG     vector at $FEFD goes to, at $0109
+        lda     $010B           (which the game uses): the jump goes
+        sta     dbnmi+2+L2IMG   straight in $FEFD while saving
         lda     DCDRV
         sta     dbdrv+L2IMG
         inc     dskok+L2IMG
@@ -9364,8 +9364,9 @@ m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
         fcb     0
 pvol    fcb     0               the next sample's volume (0-3)
 * for saving: what Disk BASIC's disk routine keeps in RAM ($097E-$0989:
-* where each drive's head is, its NMI's return...), its NMI vector at
-* $FEFD and the drive the game came from, as they were at start
+* where each drive's head is, its NMI's return...), the jump to its NMI
+* handler (from $0109, where BASIC's vector at $FEFD leads) and the
+* drive the game came from, as they were at start
 dbstash rmb     12
 dbnmi   rmb     3
 dbdrv   rmb     1
