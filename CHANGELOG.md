@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Added
+- **Save and load.** **K** saves the game to `DUNGEON.SAV` on the game's disk (GAME SAVED.); **L** loads it, after asking (PRESS L AGAIN TO LOAD.). On the map, **L** is still the legend. One saved game per disk: the level, your health, torch, weapon, keys, kills, the map you've seen and every monster where it was. The build makes `DUNGEON.SAV` empty at full size (19 sectors), so the game never allocates disk space; a stamp in its first sector refuses a save from another build. Errors say so in the log: THERE'S NO SAVED GAME YET., DISK ERROR. (write-protected, or no disk), NO DUNGEON.SAV ON THE DISK., NEEDS DISK BASIC. (started without it). A load that fails part way starts a new game.
+- How it works: at start, while Disk BASIC is still intact, the game copies its page ($3E) into the free page $37 and keeps the 12 bytes of its RAM at $097E-$0989, its NMI vector and the drive. Each save or load swaps them back in for a moment (interrupts and sound off, 0.89 MHz, the direct-page variables and $0700-$07FF kept aside) and calls DSKCON a sector at a time. The code is in the view data page.
+- The help page lists **K L**: save, load (on the map, L: legend).
+- The test emulator's DSKCON writes too; [tools/stress.py](tools/stress.py) presses K and L as well.
+
 ## [0.21.1] - 2026-12-09
 
 ### Changed

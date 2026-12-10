@@ -55,6 +55,9 @@ g=addfile('DUNGEON','BIN',2,0,binf,0,32)
 # reads SOUNDS.DAT itself at start (PcmLoad)
 snd=open(os.path.join(SRC,'sounds.snd'),'rb').read()
 g=addfile('SOUNDS','DAT',1,0,snd,1,g)
+# the saved game (K saves, L loads): the game writes into it, so it is
+# made here at its full size, empty (it starts "DESV" once saved)
+g=addfile('DUNGEON','SAV',1,0,bytes(256*(S['SVSEC']+1)),2,g)
 o=sec(17,2); dsk[o:o+256]=fat
 open(OUT+'DUNGEON.dsk','wb').write(dsk)
 print("bin",len(binf),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))

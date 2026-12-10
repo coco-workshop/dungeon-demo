@@ -26,8 +26,10 @@
 * Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
 * also go in pages $00-$0A): two 320x225 screens, A at
 * physical $60000 (pages $30-$34) and B at $76000 ($3B-$3F), flipped
-* at vertical blank; the view data page $35 and work page $36; $38-$3A
-* hold the program, its variables and the level (see TRICKS.md).
+* at vertical blank; the view data page $35 and work page $36; $37 a
+* copy of Disk BASIC's page $3E, for saving (K) and loading (L) with
+* its DSKCON; $38-$3A hold the program, its variables and the level
+* (see TRICKS.md).
 ********************************************************************
 
 SCREEN  equ     $6000           logical address of the screen
@@ -113,6 +115,10 @@ fpg     equ     LOWVAR+31       the page of the sample playing
 PCMPG   equ     $00             the samples' first page (and up: on a
 *                               512K CoCo 3, pages $00-$2F are free)
 NPCMPG  equ     16              pages for them at most
+L2IMG   equ     low2img-$8000-LOW2  (LOW2's image, as loaded at $6000)
+QBUF    equ     MAP+7*NCELL     the flood queue: scratch for saving
+SVBEG   equ     posx            what a saved game holds: the player's
+SVSEC   equ     (MAP+7*NCELL-SVBEG+255)/256  state and the level
 LOW2    equ     $0C00           more code, below the stack (which never
 *                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
@@ -285,6 +291,9 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
+        cmpa    #11             11 L: the map's legend (while the map
+        beq     mn_l            is up), else load the saved game
+        clr     ldask           (anything else: L must ask again)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
         cmpa    #6              6 S
@@ -295,11 +304,17 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_smth
         cmpa    #12             12 N: sound on or off
         lbeq    k_snd
-        cmpa    #11             11 L: the map's legend (only while
-        bne     mn_1            the map is up)
-        tst     mapmode
-        lbeq    main
-        jmp     k_legend
+        cmpa    #13             13 K: save the game
+        beq     k_save
+        bra     mn_1
+mn_l    tst     mapmode
+        lbne    k_legend
+        lda     #DATAPG         (both in the view data page)
+        sta     $FFA7
+        jmp     LoadD
+k_save  lda     #DATAPG
+        sta     $FFA7
+        jmp     SaveD
 mn_1
         cmpa    #9              9 ? (/) or H: help
         lbhs    k_help
@@ -701,6 +716,10 @@ k_legend
         lda     #DATAPG
         sta     $FFA7
         jmp     LegendPg
+ks_new  jsr     MapBack
+        jmp     NewGame
+ks_end  jsr     MapBack         (saving, loading: back from the data
+        jmp     k_fin2          page)
 kl_end  jsr     MapBack
         jsr     Present
         jsr     AnyKey
@@ -1844,6 +1863,7 @@ keytab  fcb     $F7,$08         UP
         fcb     $FE,$02         H (row 1, column 0)
         fcb     $EF,$02         L (row 1, column 4)
         fcb     $BF,$02         N (row 1, column 6)
+        fcb     $F7,$02         K (row 1, column 3)
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -6146,6 +6166,7 @@ m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
         fcb     0
 
 * Player state
+ldask   fcb     0               L pressed once: a second loads
 posx    fcb     1
 posy    fcb     1
 facing  fcb     2                   0 N, 1 E, 2 S, 3 W
@@ -6930,6 +6951,7 @@ pc_x    rts
 * (Disk BASIC's RAM from $0800 holds what its NMI needs to finish a
 * read, so only its sector buffers at $0600-$07FF are used.)
 DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
+DCDRV   equ     $EB
 DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
 DCBPT   equ     $EE
@@ -6938,6 +6960,30 @@ PcmLoad ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
         inc     plstage         (how far it got: 5 = all read)
+        lda     #$37            for saving later: Disk BASIC's own
+        sta     $FFA1           page (at $C000) copied to page $37,
+        ldx     #$C000          and what its disk routine keeps in
+        ldu     #$2000          RAM, into the image of LOW2 (still in
+pl_cpy  ldd     ,x++            the view data, at $6000)
+        std     ,u++
+        cmpx    #$E000
+        blo     pl_cpy
+        lda     #$39
+        sta     $FFA1
+        ldx     #$097E
+        ldu     #dbstash+L2IMG
+        ldb     #12
+pl_kp   lda     ,x+
+        sta     ,u+
+        decb
+        bne     pl_kp
+        ldd     $FEFD
+        std     dbnmi+L2IMG
+        lda     $FEFF
+        sta     dbnmi+2+L2IMG
+        lda     DCDRV
+        sta     dbdrv+L2IMG
+        inc     dskok+L2IMG
         lda     #$30            512K? (on 128K page $00 is $30 again)
         sta     $FFA1
         clr     $2000
@@ -8140,10 +8186,10 @@ hlp1
         fcc     "THIS HELP"
         fcb     0
         fcb     4,90,7
-        fcc     "L"
+        fcc     "K  L"
         fcb     0
         fcb     40,90,12
-        fcc     "THE MAP'S LEGEND (ON THE MAP)"
+        fcc     "SAVE, LOAD (ON THE MAP, L: LEGEND)"
         fcb     0
         fcb     4,99,7
         fcc     "N"
@@ -8953,6 +8999,313 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
+* --- saving and loading (K, L), in the view data page ---------------
+* The saved game is DUNGEON.SAV on the game's disk (made by the build,
+* SVSEC+1 sectors): sector 0 a stamp, then the player's state and the
+* level, from SVBEG on. Disk BASIC's disk routine, DSKCON, does the
+* reading and writing: for each go, its page goes back at $C000 (from
+* the copy made at start in page $37), with what it keeps in RAM, its
+* NMI vector and 0.89 MHz; the sound stops meanwhile.
+SaveD   jsr     DskGo           (Disk BASIC, and the file)
+        lbne    sv_say
+        ldx     #svstamp        sector 0: the stamp
+        ldu     #QBUF+512
+        ldb     #10
+sv_st   lda     ,x+
+        sta     ,u+
+        decb
+        bne     sv_st
+        ldx     #QBUF+512
+        clrb
+        lda     #3
+        jsr     DskRw
+        lbne    sv_err
+        ldx     #SVBEG          then the game
+        ldb     #1
+sv_lp   lda     #3
+        jsr     DskRw
+        lbne    sv_err
+        leax    256,x
+        incb
+        cmpb    #SVSEC+1
+        blo     sv_lp
+        ldx     #m_saved
+        lda     #11
+        lbra    sv_say
+sv_err  ldx     #m_dkerr
+        lda     #13
+sv_say  pshs    a,x
+        jsr     DskOff
+        puls    a,x
+        jsr     LogLine
+        jmp     ks_end
+
+* LoadD: L outside the map: the first press asks; pressed again
+* straight after (no other key between), it loads
+LoadD   tst     ldask
+        bne     ld_go
+        inc     ldask
+        ldx     #m_ldask
+        lda     #11
+        jsr     LogLine
+        jmp     ks_end
+ld_go   clr     ldask           (a third press asks again)
+        jsr     DskGo
+        lbne    sv_say
+        ldx     #QBUF+512       its stamp: this version's save?
+        clrb
+        lda     #2
+        jsr     DskRw
+        lbne    sv_err
+        ldx     #QBUF+512
+        ldu     #svstamp
+        ldb     #10
+ld_st   lda     ,x+
+        cmpa    ,u+
+        lbne    ld_none
+        decb
+        bne     ld_st
+        ldy     #keep           what the game keeps of now, not of
+        ldu     #QBUF+768       then: which screen is hidden, the
+ld_k1   ldx     ,y++            CPU, the log's state...
+        beq     ld_rd
+        ldb     ,y+
+ld_k2   lda     ,x+
+        sta     ,u+
+        decb
+        bne     ld_k2
+        bra     ld_k1
+ld_rd   ldx     #SVBEG
+        ldb     #1
+ld_lp   lda     #2
+        jsr     DskRw
+        lbne    ld_bad
+        leax    256,x
+        incb
+        cmpb    #SVSEC+1
+        blo     ld_lp
+        jsr     ld_back
+        clr     mapmode         the 3D view, everything drawn anew
+        ldx     #shp
+        ldb     #8
+        jsr     ld_ff
+        ldx     #osg1
+        ldb     #4
+        jsr     ld_ff
+        ldx     #osg2
+        ldb     #4
+        jsr     ld_ff
+        lda     #$FF
+        sta     swpn
+        sta     ocomp
+        ldx     #m_loaded
+        lda     #11
+        lbra    sv_say
+ld_bad  jsr     ld_back         (half read: the game is in pieces;
+        jsr     DskOff          a fresh game is safest)
+        ldx     #m_dkerr
+        lda     #13
+        jsr     LogLine
+        jmp     ks_new
+ld_none ldx     #m_nosav
+        lda     #13
+        lbra    sv_say
+ld_back ldy     #keep           put back what was kept
+        ldu     #QBUF+768
+lb_1    ldx     ,y++
+        beq     lb_x
+        ldb     ,y+
+lb_2    lda     ,u+
+        sta     ,x+
+        decb
+        bne     lb_2
+        bra     lb_1
+lb_x    rts
+ld_ff   lda     #$FF
+lf_1    sta     ,x+
+        decb
+        bne     lf_1
+        rts
+
+* DskGo: Disk BASIC in, and DUNGEON.SAV found (its first granule in
+* svg); Z set if so, else X = what to say, A = its colour
+DskGo   tst     dskok
+        bne     dg_1
+        ldx     #m_nodsk
+        lda     #13
+        andcc   #$FB
+        rts
+dg_1    jsr     DskOn
+        lda     #17             the FAT
+        sta     DCTRK
+        ldx     #QBUF
+        ldb     #2
+        jsr     DskSec
+        bne     dg_err
+        ldb     #3              the directory
+dg_dir  ldx     #QBUF+256
+        jsr     DskSec
+        bne     dg_err
+dg_ent  lda     ,x
+        beq     zdg_nx_
+        inca
+        beq     dg_no
+        ldu     #s_savf
+        pshs    x
+        ldb     #11
+dg_cmp  lda     ,x+
+        cmpa    ,u+
+        bne     dg_ne
+        decb
+        bne     dg_cmp
+        puls    x
+        lda     13,x
+        sta     svg
+        clra                    (Z: found)
+        rts
+dg_ne   puls    x
+zdg_nx_   leax    32,x
+        cmpx    #QBUF+512
+        blo     dg_ent
+        ldb     DCSEC
+        incb
+        cmpb    #12
+        blo     dg_dir
+dg_no   ldx     #m_nofil
+        lda     #13
+        andcc   #$FB
+        rts
+dg_err  ldx     #m_dkerr
+        lda     #13
+        andcc   #$FB
+        rts
+
+* DskOn / DskOff: the machine as DSKCON wants it, and back. What it
+* keeps in RAM changes places with ours (and back again, the same way)
+DskOn   orcc    #$50
+        jsr     SndOff
+        sta     $FFD8           0.89 MHz, for real drives
+        bsr     DskSwap
+        lda     $FFA6
+        sta     QBUF+810
+        lda     #$37            Disk BASIC at $C000
+        sta     $FFA6
+        rts
+DskOff  orcc    #$50
+        clr     $FF40           motor off
+        bsr     DskSwap
+        lda     QBUF+810
+        sta     $FFA6
+        sta     $FFD9
+        rts
+DskSwap ldx     #$097E          its RAM, as it was at start
+        ldu     #dbstash
+        ldb     #12
+        bsr     Swap
+        ldx     #$FEFD          its NMI vector (ours is an RTI)
+        ldb     #3
+        bsr     Swap
+        ldx     #DCOPC          its variables, where our sound player
+        ldu     #QBUF+800       lives now
+        ldb     #7
+        bsr     Swap
+        ldx     #$0700          (a write checks the sector by reading
+        ldu     #QBUF+864       it to $0700, over half our font)
+        clrb
+Swap    lda     ,x
+        pshs    a
+        lda     ,u
+        sta     ,x+
+        puls    a
+        sta     ,u+
+        decb
+        bne     Swap
+        rts
+
+* DskRw: A = 2 read, 3 write; sector B of DUNGEON.SAV, to or from X.
+* Z set if all went well
+DskRw   pshs    a,b,x
+        lda     svg
+dr_g    cmpb    #9              9 sectors to a granule
+        blo     dr_1
+        subb    #9
+        ldx     #QBUF           follow the FAT
+        lda     a,x
+        cmpa    #68
+        bhs     dr_bad
+        bra     dr_g
+dr_1    pshs    b
+        tfr     a,b             its track: 2 granules each, 17 skipped
+        lsrb
+        cmpb    #17
+        blo     dr_2
+        incb
+dr_2    stb     DCTRK
+        anda    #1              its sector: 1-9 or 10-18
+        ldb     #9
+        mul
+        addb    ,s+
+        incb
+        lda     ,s              the operation
+        ldx     2,s
+        jsr     DskSec1
+        puls    a,b,x,pc
+dr_bad  andcc   #$FB
+        puls    a,b,x,pc
+* DskSec: read sector B of track DCTRK to X (DskSec1: operation in A)
+DskSec  lda     #2
+DskSec1 stb     DCSEC
+        sta     DCOPC
+        stx     DCBPT
+        lda     dbdrv
+        sta     DCDRV
+        pshs    x,y,u
+        ldx     $C004
+        jsr     ,x
+        puls    x,y,u
+        orcc    #$50            (it lets interrupts in)
+        tst     DCSTA
+        rts
+
+* what a saved game must match: a stamp, and where things are
+svstamp fcc     "DESV"
+        fdb     SVBEG,varend,dataend
+* what loading keeps of the game now: address, bytes (0 ends)
+keep    fdb     back
+        fcb     1
+        fdb     is6309
+        fcb     1
+        fdb     nosmth
+        fcb     1
+        fdb     jptr
+        fcb     2
+        fdb     loglen
+        fcb     7
+        fdb     jrep
+        fcb     2
+        fdb     akhook
+        fcb     2
+        fdb     idleon
+        fcb     1
+        fdb     tick
+        fcb     2
+        fdb     0
+svg     fcb     0               DUNGEON.SAV's first granule
+s_savf  fcc     "DUNGEON SAV"
+m_saved fcc     "GAME SAVED."
+        fcb     0
+m_loaded fcc    "GAME LOADED."
+        fcb     0
+m_ldask fcc     "PRESS L AGAIN TO LOAD."
+        fcb     0
+m_dkerr fcc     "DISK ERROR."
+        fcb     0
+m_nosav fcc     "THERE'S NO SAVED GAME YET."
+        fcb     0
+m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
+        fcb     0
+m_nodsk fcc     "NEEDS DISK BASIC."
+        fcb     0
 * GrowlD: the nearest monster within 7 steps (DIST, as the monsters
 * last measured it) makes its noise, from the samples (10 + type),
 * at a volume by its distance; not while another sound plays
@@ -9150,6 +9503,13 @@ m_draft fcc     "YOU FEEL A FAINT DRAFT."
 m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
         fcb     0
 pvol    fcb     0               the next sample's volume (0-3)
+* for saving: what Disk BASIC's disk routine keeps in RAM ($097E-$0989:
+* where each drive's head is, its NMI's return...), its NMI vector at
+* $FEFD and the drive the game came from, as they were at start
+dbstash rmb     12
+dbnmi   rmb     3
+dbdrv   rmb     1
+dskok   fcb     0               Disk BASIC was there at start
 gcd     fcb     120             1/60 s to the next growl
 low2top
         dephase

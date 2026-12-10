@@ -19,8 +19,9 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 9. [Monsters](#monsters)
 10. [Fighting](#fighting)
 11. [Levels and death](#levels-and-death)
-12. [Tips](#tips)
-13. [For programmers](#for-programmers)
+12. [Saving the game](#saving-the-game)
+13. [Tips](#tips)
+14. [For programmers](#for-programmers)
 
 ## Getting started
 
@@ -64,7 +65,8 @@ On a 512K machine the game reads its sounds from the disk as it starts, which ta
 | **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
 | **N** | Sound on or off. |
-| **L** | While the map is up: its legend, what each picture on the map means. Any key goes back. |
+| **K** | Save the game (see [Saving the game](#saving-the-game)). |
+| **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
 
 The title, level and end screens take any key.
 
@@ -178,6 +180,21 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 Going down the stairs gives you a short rest, which heals a little. Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
 
 You have **one life**. If your hit points reach 0, the game is over, and the next game starts again from level 1. Get to the bottom of the dungeon, and find out what's there.
+
+## Saving the game
+
+Press **K** to save the game, at any moment you're waiting at the keys. It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **GAME SAVED.** There is one saved game: saving again replaces it.
+
+Press **L** to load it. The first press asks (**PRESS L AGAIN TO LOAD.**); press **L** again straight away to load, or any other key to carry on. You are back where you saved, with the same level, health, torch, weapon, keys and map, and the log says **GAME LOADED.** (On the map, **L** shows the legend instead: put the map away first.)
+
+The drive runs for a moment each time, and the sound stops while it does. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
+
+| Message | What it means |
+|---|---|
+| THERE'S NO SAVED GAME YET. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
+| DISK ERROR. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
+| NO DUNGEON.SAV ON THE DISK. | The disk in the drive isn't the game's disk. |
+| NEEDS DISK BASIC. | The game was started without Disk BASIC (from the plain `DUNGEON.BIN`, say), so it can't use the disk. |
 
 ## Tips
 

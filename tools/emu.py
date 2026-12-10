@@ -84,7 +84,10 @@ class CPU:
         # Disk BASIC keeps what its NMI needs to finish a read at $0982:
         # a read over it crashes a real machine
         assert not (buf<=0x0986 and buf+256>0x0982), 'DSKCON buffer $%04X over Disk BASIC\'s NMI vector'%buf
-        for i in range(256): s.wr((buf+i)&0xFFFF,s.dsk[o+i])
+        if s.rd(0xEA)==3:                       # write
+            for i in range(256): s.dsk[o+i]=s.rd((buf+i)&0xFFFF)
+        else:
+            for i in range(256): s.wr((buf+i)&0xFFFF,s.dsk[o+i])
         s.wr(0xF0,0)
         s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS
     def step(s):
