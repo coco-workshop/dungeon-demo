@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
+## [0.21.1] - 2026-12-09
 
 ### Changed
 - A trap's message says what it is: A SPIKE TRAP HITS YOU FOR n (it said dart, but its picture is a pit of spikes and its sound jaws snapping shut).
