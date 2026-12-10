@@ -7089,7 +7089,11 @@ pl_cmp  lda     ,x+
         sta     pl_pg           $2000 in turn
         sta     $FFA1
         ldy     #$2000
-pl_gr   pshs    b               a granule: its track and sector
+pl_gr   lda     plfl            LOADING... flashes: on and off a
+        eora    #$36            granule at a time (its colour, 11)
+        sta     plfl
+        sta     $FFBB
+        pshs    b               a granule: its track and sector
         lsrb
         cmpb    #17             (track 17, the directory's, skipped)
         blo     pl_g1
@@ -7165,6 +7169,7 @@ pl_rd1  stb     DCSEC
         tst     DCSTA
         rts
 pl_pg   rmb     1
+plfl    fcb     $36             (colour 11 as it is: the first goes off)
 plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
