@@ -6974,11 +6974,10 @@ DCSTA   equ     $F0
 * LoadScr: the game's screen, cleared, with LOADING... on it, while the
 * samples load.
 * Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr ldx     #$FFB0          all 16 colours black first: the font
-ls_blk  clr     ,x+             goes into BASIC's text screen ($0400),
-        cmpx    #$FFC0          which is still what's shown
+LoadScr ldx     #$FFB0          all 16 colours black first (in case
+ls_blk  clr     ,x+             anything shows before the screen's
+        cmpx    #$FFC0          ready)
         blo     ls_blk
-        jsr     FontSp
         jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               it loaded)
         jsr     ToBuffer
@@ -6986,6 +6985,11 @@ ls_blk  clr     ,x+             goes into BASIC's text screen ($0400),
         clr     scok
         ldu     #rects          the screen's frame, as in the game
         jsr     DrawRects
+        jsr     GimeIni         then show it (the 320 screen, A), and
+*                               only then build the font: it goes in
+*                               BASIC's text screen ($0400), which
+*                               was what showed till now
+        jsr     FontSp
         lda     #11
         clrb
         jsr     SetColors
@@ -6993,8 +6997,6 @@ ls_blk  clr     ,x+             goes into BASIC's text screen ($0400),
         std     tcol
         ldu     #s_ldng
         jsr     PutStr
-        jsr     GimeIni         then show it (the 320 screen, A): not
-*                               before, or what was in its memory shows
         ldx     #$FFA3          BASIC's pages back
         lda     #$3B
 ls_pg   sta     ,x+
