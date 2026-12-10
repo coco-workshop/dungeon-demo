@@ -6912,6 +6912,17 @@ tdread
 ********************************************************************
 * GimeIni: set up the GIME (start only, so in the one-shot area)
 GimeIni
+* the video registers first: they count once INIT0 leaves CoCo 2
+* mode, so the picture changes in one go; the colours last
+        lda     #$80            graphics mode, 1 scan line per row
+        sta     $FF98
+        lda     #$7E            225 lines, 160 bytes/row, 16 colours
+        sta     $FF99
+        clr     $FF9A           black border
+        clr     $FF9C           no vertical fine scroll
+        ldd     #$C000          video start = $60000 / 8 (screen A)
+        std     $FF9D
+        clr     $FF9F           no HVEN, no horizontal offset
         lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
         sta     $FF90           GIME FIRQs on (only the timer's: sound)
         lda     #$20            MMU task 0; the timer at 3.58 MHz
@@ -6938,15 +6949,6 @@ pal_lp  lda     ,x+
         cmpu    #$FFC0
         bne     pal_lp
 
-        lda     #$80            graphics mode, 1 scan line per row
-        sta     $FF98
-        lda     #$7E            225 lines, 160 bytes/row, 16 colours
-        sta     $FF99
-        clr     $FF9A           black border
-        clr     $FF9C           no vertical fine scroll
-        ldd     #$C000          video start = $60000 / 8 (screen A)
-        std     $FF9D
-        clr     $FF9F           no HVEN, no horizontal offset
         rts
 
 
@@ -6985,6 +6987,7 @@ ls_blk  clr     ,x+             anything shows before the screen's
         clr     scok
         ldu     #rects          the screen's frame, as in the game
         jsr     DrawRects
+        jsr     WaitVBL         (at the top of a frame)
         jsr     GimeIni         then show it (the 320 screen, A), and
 *                               only then build the font: it goes in
 *                               BASIC's text screen ($0400), which
