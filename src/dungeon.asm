@@ -6976,11 +6976,7 @@ DCSTA   equ     $F0
 * LoadScr: the game's screen, cleared, with LOADING... on it, while the
 * samples load.
 * Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr ldx     #$FFB0          all 16 colours black first (in case
-ls_blk  clr     ,x+             anything shows before the screen's
-        cmpx    #$FFC0          ready)
-        blo     ls_blk
-        jsr     MapFront        screen A at $6000 (back is 1, B, as
+LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               it loaded)
         jsr     ToBuffer
         inc     jrep            (no journal: it loaded as 0)
@@ -7089,11 +7085,13 @@ pl_cmp  lda     ,x+
         sta     pl_pg           $2000 in turn
         sta     $FFA1
         ldy     #$2000
-pl_gr   lda     plfl            LOADING... flashes: on and off a
-        eora    #$36            granule at a time (its colour, 11)
+pl_gr   bitb    #1              LOADING... flashes: on or off every
+        bne     pl_gr1          other granule (its colour, 11)
+        lda     plfl
+        eora    #$36
         sta     plfl
         sta     $FFBB
-        pshs    b               a granule: its track and sector
+pl_gr1  pshs    b               a granule: its track and sector
         lsrb
         cmpb    #17             (track 17, the directory's, skipped)
         blo     pl_g1
