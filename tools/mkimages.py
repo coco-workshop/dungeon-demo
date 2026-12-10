@@ -19,7 +19,10 @@ assert S['svaend']<=S['SVPGB']<=S['SVPG']+0x200 and S['svbend']<=0xFE00, 'save p
 assert S['sprtop']<=S['SVPG']-0x2000, 'sprites run into the save page'
 assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
 blocks[-1]=(0x6000,blocks[-1][1])
-binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)
+# the block in BASIC's text screen ($0400) loads last, so its bytes
+# show there only for a moment before the game starts
+order=sorted(blocks,key=lambda b:b[0]==0x0400)
+binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
 binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
