@@ -84,6 +84,11 @@ class CPU:
         # Disk BASIC keeps what its NMI needs to finish a read at $0982:
         # a read over it crashes a real machine
         assert not (buf<=0x0986 and buf+256>0x0982), 'DSKCON buffer $%04X over Disk BASIC\'s NMI vector'%buf
+        # what the real one needs: BASIC's ZERO at $8A, Color BASIC's
+        # delay at $A7D1, and FIRQ/IRQ vectors that are safe to take
+        assert s.rd(0x8A)==0 and s.rd(0x8B)==0, 'DSKCON: ZERO ($8A) is not 0'
+        assert all(s.rd(0xA7D1+i)==v for i,v in enumerate((0x9E,0x8A,0x30,0x1F,0x26,0xFC,0x39))), 'DSKCON: no delay routine at $A7D1'
+        assert s.rd(0xFEF4)==0x3B and s.rd(0xFEF7)==0x3B, 'DSKCON: unsafe FIRQ/IRQ vectors'
         if s.rd(0xEA)==3:                       # write
             for i in range(256): s.dsk[o+i]=s.rd((buf+i)&0xFFFF)
         else:

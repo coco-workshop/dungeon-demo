@@ -297,9 +297,9 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         beq     mn_l            is up), else load the saved game
         cmpa    #13             13 K save, 14 ENTER or F1 the menu,
         bhs     k_data          15 P pause (16, 17: save, load now)
-        clr     ldask           (anything else: K, L must ask again)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
+        clr     ldask           (any other key: K, L must ask again)
         cmpa    #6              6 S
         lbeq    k_search
         cmpa    #7              7 space: attack
@@ -9463,6 +9463,16 @@ m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
         fcb     0
 m_nodsk fcc     "NEEDS DISK BASIC."
         fcb     0
+* What else DSKCON needs while it runs (changing places with what's
+* there): BASIC's ZERO ($8A, its time-outs count from it), Color
+* BASIC's delay at $A7D1 (it waits there for the motor), and, as it
+* lets interrupts in, FIRQ and IRQ vectors that just return
+dbz     fdb     0
+dbdly   fcb     $9E,$8A         LDX <$8A
+        fcb     $30,$1F         LEAX -1,X
+        fcb     $26,$FC         BNE *-2
+        fcb     $39             RTS
+dbirq   fcb     $3B,$3B,$3B,$3B,$3B,$3B   RTI
 svbend
         dephase
 dataend
@@ -9688,6 +9698,16 @@ DskSwap ldx     #$097E          its RAM, as it was at start
         bsr     Swap
         ldx     #$FEFD          its NMI vector (ours is an RTI)
         ldb     #3
+        bsr     Swap
+        ldx     #$8A            ZERO, the delay, the FIRQ and IRQ
+        ldu     #dbz            vectors (see dbz)
+        ldb     #2
+        bsr     Swap
+        ldx     #$A7D1
+        ldb     #7
+        bsr     Swap
+        ldx     #$FEF4
+        ldb     #6
         bsr     Swap
         ldx     #DCOPC          its variables, where our sound player
         ldu     #QBUF+800       lives now

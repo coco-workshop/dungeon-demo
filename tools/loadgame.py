@@ -8,6 +8,10 @@ def start(c, path, dsk=None):
     if dsk is not None:
         c.dsk = bytearray(dsk)
         for a, v in ((0xC000, 0x44), (0xC001, 0x4B), (0xC004, 0xC1), (0xC005, 0x00)): c.wr(a, v)
+        # and what DSKCON uses of the rest of BASIC: ZERO, the delay at
+        # $A7D1, and interrupt vectors that work (BASIC's own, here RTIs)
+        for i, v in enumerate((0x9E, 0x8A, 0x30, 0x1F, 0x26, 0xFC, 0x39)): c.wr(0xA7D1 + i, v)
+        c.wr(0x8A, 0); c.wr(0x8B, 0); c.wr(0xFEF4, 0x3B); c.wr(0xFEF7, 0x3B)
     r = open(path, 'rb').read()
     i = 0                                   # DECB blocks: 0, length, address, bytes
     while r[i] == 0:
