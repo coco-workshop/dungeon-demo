@@ -6975,13 +6975,12 @@ DCSTA   equ     $F0
 * LoadScr: the game's screen, cleared, with LOADING... on it, while the
 * samples load (the save page's first part was in the text screen).
 * Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr jsr     FontSp
-        jsr     GimeIni         (the 320 screen, A shown)
+LoadScr bsr     BasPg           (the program's own pages at $2000)
+        jsr     FontSp
         jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               it loaded)
         jsr     ToBuffer
-        lda     #1              (no journal)
-        sta     jrep
+        inc     jrep            (no journal: it loaded as 0)
         clr     scok
         ldu     #rects          the screen's frame, as in the game
         jsr     DrawRects
@@ -6992,8 +6991,10 @@ LoadScr jsr     FontSp
         std     tcol
         ldu     #s_ldng
         jsr     PutStr
-        ldx     #$FFA3          BASIC's pages back
-        lda     #$3B
+        jsr     GimeIni         then show it (the 320 screen, A): not
+*                               before, or what was in its memory shows
+BasPg   ldx     #$FFA1          BASIC's pages back
+        lda     #$39
 ls_pg   sta     ,x+
         inca
         cmpa    #$40
