@@ -6985,8 +6985,12 @@ ls_blk  clr     ,x+             anything shows before the screen's
         jsr     ToBuffer
         inc     jrep            (no journal: it loaded as 0)
         clr     scok
-        ldu     #rects          the screen's frame, as in the game
-        jsr     DrawRects
+        clr     rx              all black
+        clr     ry
+        ldd     #160*256+225
+        std     rw
+        clr     rc
+        jsr     FillRect
         jsr     WaitVBL         (at the top of a frame)
         jsr     GimeIni         then show it (the 320 screen, A), and
 *                               only then build the font: it goes in
@@ -6996,7 +7000,7 @@ ls_blk  clr     ,x+             anything shows before the screen's
         lda     #11
         clrb
         jsr     SetColors
-        ldd     #LDX*256+60
+        ldd     #LDX*256+108        (in the middle)
         std     tcol
         ldu     #s_ldng
         jsr     PutStr
@@ -7009,7 +7013,7 @@ ls_pg   sta     ,x+
         rts
 s_ldng  fcc     "LOADING..."
         fcb     0
-LDX     equ     36
+LDX     equ     65
 PcmLoad jsr     LoadScr         first the loading screen
         ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
