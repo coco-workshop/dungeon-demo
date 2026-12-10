@@ -12,20 +12,18 @@ blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
 # the view data is assembled for $E000 (where it is mapped while the
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
 assert blocks[-1][0]==0xE000 and len(blocks[-1][1])<=0x1E00, ('view data', hex(blocks[-1][0]), len(blocks[-1][1]))
-# the save page: its first part in BASIC's text screen, the rest with
-# the view data. Nothing may load above $7E00: BASIC's stack and
-# strings are there while LOADM runs
-assert S['svaend']<=S['SVPGB']<=S['SVPG']+0x200 and S['svbend']<=0xFE00, 'save page full: $%04X $%04X'%(S['svaend'],S['svbend'])
+# the save page (assembled at $0400 for $FA00 in the view work page)
+assert S['svaend']<=0xFE00, 'save page full: $%04X'%S['svaend']
 assert S['sprtop']<=S['SVPG']-0x2000, 'sprites run into the save page'
 assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
 blocks[-1]=(0x6000,blocks[-1][1])
-# the block in BASIC's text screen ($0400) loads last, so its bytes
-# show there only for a moment before the game starts,
-order=sorted(blocks,key=lambda b:b[0]==0x0400)
-# and just before it, 16 zeros into the palette ($FFB0-$FFBF): the
-# screen goes black, so they don't show at all (the game sets its own)
-i=[lo for lo,g in order].index(0x0400)
-order.insert(i,(0xFFB0,bytes(16)))
+# the save page loads straight into the view work page: a byte into the
+# MMU first maps that page at $2000 for LOADM, and another maps the
+# program's page back (nothing loads in BASIC's text screen, so nothing
+# shows; nothing loads above $7E00 either, where BASIC's stack is)
+sv=[g for lo,g in blocks if lo==0x0400][0]
+order=[(lo,g) for lo,g in blocks if lo!=0x0400]
+order+=[(0xFFA1,bytes([0x36])),(S['SVPG']-0xC000,sv),(0xFFA1,bytes([0x39]))]
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
