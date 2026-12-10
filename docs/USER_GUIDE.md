@@ -36,7 +36,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 
 **Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
-On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
+On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy (a little longer in some emulators); the screen says LOADING... meanwhile. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
