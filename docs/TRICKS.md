@@ -73,7 +73,7 @@ shgob   fcb     55,21,201,78,$01
 
 ## Memory
 
-The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's memory. Everything fits in the top 128K (pages `$30-$3F`), so a 128K CoCo 3 is enough.
+The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's memory. The game itself fits in the top 128K (pages `$30-$3F`), so a 128K CoCo 3 is enough to play. The sampled sounds are the one thing that needs more: on a 512K machine they go in pages `$00-$0A`, and on 128K the game plays its synthesized sounds instead.
 
 ### What the 6809 sees
 

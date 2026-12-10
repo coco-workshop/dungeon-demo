@@ -21,8 +21,10 @@
 * Exit:   press RESET
 *
 * Takes over the machine: interrupts off, BASIC ROM pages unmapped.
-* Plain 6809 code, so it also runs unchanged on a 6309.
-* Needs 128K (it uses only pages $30-$3F): two 320x225 screens, A at
+* 6809 code; on a 6309 it switches to native mode and uses a few of
+* its instructions (TFM for the text journal).
+* Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
+* also go in pages $00-$0A): two 320x225 screens, A at
 * physical $60000 (pages $30-$34) and B at $76000 ($3B-$3F), flipped
 * at vertical blank; the view data page $35 and work page $36; $38-$3A
 * hold the program, its variables and the level (see TRICKS.md).
