@@ -9091,7 +9091,7 @@ PauseD  ldx     #m_pause
         jmp     ks_end
 
 * MenuD: ENTER or F1: the game menu, over the view and the panel, like
-* the help pages. The game waits while it's up. A key 1-6 chooses
+* the help pages. The game waits while it's up. A key 1-5 chooses
 * (by handing main a key to act on), any other goes back
 MenuD   jsr     ToBuffer
         clr     rx
@@ -9115,7 +9115,7 @@ mn_a    bsr     MnList
 mn_b    bsr     MnList
         clr     jrep
         jsr     ShowKey
-        ldx     #mnkeys         which of 1-6 is down
+        ldx     #mnkeys         which of 1-5 is down
         ldb     #$FD
 mk_lp   stb     $FF02
         lda     $FF00
@@ -9124,7 +9124,7 @@ mk_lp   stb     $FF02
         leax    1,x
         lslb
         orb     #1
-        cmpb    #$7F
+        cmpb    #$BF            (past 5)
         bne     mk_lp
         jmp     kh_end0
 mk_got  lda     ,x
@@ -9144,7 +9144,7 @@ MnList  lda     ,u+             lines: x, row, colour, text, 0;
         jsr     PutStr
         bra     MnList
 ml_x    rts
-mnkeys  fcb     16,17,9,12,8,15 what 1-6 do: the keys they stand for
+mnkeys  fcb     16,17,9,12,8    what 1-5 do: the keys they stand for
 mnpg    fcb     4,4,14
         fcc     "GAME MENU"
         fcb     0
@@ -9162,9 +9162,6 @@ mnpg    fcb     4,4,14
         fcb     0
         fcb     4,60,12
         fcc     "5  SMOOTH STEPS:"
-        fcb     0
-        fcb     4,70,12
-        fcc     "6  PAUSE"
         fcb     0
         fcb     4,92,10
         fcc     "THE GAME WAITS WHILE THIS MENU IS UP."

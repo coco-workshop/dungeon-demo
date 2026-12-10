@@ -81,7 +81,6 @@ Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Pr
 1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): from the menu there's no need to press twice.
 3. **Help**: the help pages, as with **?**.
 4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); choosing one turns it the other way, as **N** and **T** do.
-6. **Pause**, as **P** does.
 
 ### Help
 
