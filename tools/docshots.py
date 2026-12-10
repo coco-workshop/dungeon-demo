@@ -95,6 +95,7 @@ def game_screen():
                    ('YOU TURN RIGHT.', 10), ('YOU LIGHT A FRESH TORCH.', 11)):
         log(c, m, col)
     frame(c)
+    full(c, 3).save(IMG + 'game_screen.png')        # plain, for the README
     im = full(c, 3); d = ImageDraw.Draw(im)
     try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 28)
     except Exception: fnt = ImageFont.load_default()

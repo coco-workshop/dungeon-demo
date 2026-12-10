@@ -17,7 +17,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
-![The game screen](docs/images/guide_screen.png)
+![The game screen](docs/images/game_screen.png)
 ![The map, with only what you've seen](docs/images/fog_preview.png)
 
 ## Running it
