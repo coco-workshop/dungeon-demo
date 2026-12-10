@@ -22,7 +22,7 @@
 *
 * Takes over the machine: interrupts off, BASIC ROM pages unmapped.
 * 6809 code; on a 6309 it switches to native mode and uses a few of
-* its instructions (TFM for the text journal).
+* its instructions (TFM to scroll the log).
 * Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
 * also go in pages $00-$0A): two 320x225 screens, A at
 * physical $60000 (pages $30-$34) and B at $76000 ($3B-$3F), flipped
@@ -6051,7 +6051,7 @@ m_miss  fcc     " MISSES."
         fcb     0
 m_dot   fcc     "."
         fcb     0
-m_trap  fcc     "A DART TRAP HITS YOU FOR "
+m_trap  fcc     "A SPIKE TRAP HITS YOU FOR "
         fcb     0
 m_desc  fcc     "YOU DESCEND TO LEVEL "
         fcb     0

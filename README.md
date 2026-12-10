@@ -13,8 +13,9 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Light:** your torch burns down as time passes, and the dark closes in.
 - **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
-- **Sound and music:** doors that creak, blows that land, and music on the title, each level and the end, through the CoCo's own sound. With 512K, footsteps, fights, bumps, pickups, discoveries and deaths use sampled sounds, and you can hear monsters nearby.
+- **Sound and music** through the CoCo's own sound: music on the title, each level and the end, and an effect for nearly everything that happens. On a 512K machine, started from the disk, every effect is a sampled sound (footsteps, doors, blows, a torch catching) and you can hear monsters nearby; on 128K they are simpler.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
+- **Only what your torch shows:** past its light you see one square of outline, then darkness.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
 ![The game screen](docs/images/game_screen.png)
@@ -29,13 +30,13 @@ The game needs a **CoCo 3 with 128K** or more.
 | [release/DUNGEON.dsk](release/DUNGEON.dsk) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. It also holds `SOUNDS.DAT`, the sampled sounds, which the game reads itself on a 512K machine (it takes a few seconds from a floppy). |
 | [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary (without the disk's SOUNDS.DAT it plays only the simpler sounds). |
 
-In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-ram 128` or `-ram 512` both work).
+In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `-ram 128` plays the game; `-ram 512`, with the disk, also gives the sampled sounds.
 
 ### Keys
 
 | Key | Action |
 |---|---|
-| ↑ / ↓ | walk forward / step back (walk into a door to open it, or into a monster's square to fight it) |
+| ↑ / ↓ | walk forward / step back (walk into a door to open it, or a locked one with a key to unlock it; walk into a monster's square to fight it) |
 | ← / → | turn left / right |
 | Space | attack the monster on the side of your square you face |
 | S | search for traps and secret doors |
@@ -43,7 +44,7 @@ In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`; `-
 | T | smooth steps on/off |
 | N | sound on/off |
 | L | the map's legend (while the map is up) |
-| ? or H | help |
+| ? or H | help (two pages) |
 
 ## For programmers
 

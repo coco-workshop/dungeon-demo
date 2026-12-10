@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Changed
+- A trap's message says what it is: A SPIKE TRAP HITS YOU FOR n (it said dart, but its picture is a pit of spikes and its sound jaws snapping shut).
+- **The docs checked against the game, line by line.** README: every effect has a sound, locked doors, the sight limit, XRoar at 128K and 512K, and a game screen without the guide's numbers. User guide: the sound section (what plays, 128K against 512K, the SOUND SAMPLES NOT LOADED line), locked doors under ↑, spike traps, healing on the stairs, hearing a monster wake, and no more "twice as fast" for smooth steps off. Technical notes: every tool, how to change the sounds, `mhit`/`whit`/`wrec`/`mpool`. Technical brief: the memory map and its addresses, the disk's two files, the synthesizer's registers, the tunes, the sight limit, the tools, and what the emulator's stand-ins hid. The source's header no longer says the game fits 128K, nor that it is plain 6809 code.
+
 ## [0.21.0] - 2026-12-09
 
 ### Added

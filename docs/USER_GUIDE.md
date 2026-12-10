@@ -29,11 +29,13 @@ Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emula
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb` (128K or 512K; `-ram 512` for the better sounds) |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb`, mount the disk and `LOADM"DUNGEON"`. 128K plays the game; `-ram 512` also gives the sampled sounds. |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** doors creak (and rattle when locked), walls thud, blows land, monsters hit you, and keys and torches chime. On a CoCo 3 with **512K**, started from the disk, every sound effect is recorded-style, and you can **hear monsters** near you, louder as they get closer, even ones you can't see; on 128K they're simpler (a step is a faint tick). A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
+**Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
+
+On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -53,7 +55,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 
 | Key | What it does |
 |---|---|
-| **↑** | Walk forward. Walking into a door opens it; walking into a monster's square puts you face to face with it. |
+| **↑** | Walk forward. Walking into a door opens it (a locked one needs a key); walking into a monster's square puts you face to face with it. |
 | **↓** | Step back, without turning round. |
 | **←** / **→** | Turn left / right on the spot. |
 | **Space** | Attack the monster on the side of your square that you face. |
@@ -76,12 +78,11 @@ A key you press while the game is still drawing your last move is not lost: it i
 
 ## Moving around
 
-Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Press **T** to switch these off ("SMOOTH STEPS OFF: ONE FRAME A MOVE."): each move then draws only its new view, almost twice as fast. **T** again switches them back on.
-
+Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Press **T** to switch these off ("SMOOTH STEPS OFF: ONE FRAME A MOVE."): each move then draws only its new view, which is quicker. **T** again switches them back on.
 
 Walking into a wall does nothing but hurt your pride: "OUCH! A WALL BLOCKS THE WAY." Walking into a closed door opens it, and it stays open.
 
-You heal slowly as you walk.
+You heal slowly as you walk, and a little more each time you go down the stairs.
 
 ## Your torch
 
@@ -131,7 +132,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **Keys:** picked up as you walk over them. The info panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
-- **Traps:** hidden dart traps are scattered about.
+- **Traps:** hidden spike traps are scattered about.
   - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "SOMETHING FEELS WRONG HERE." It doesn't say where. Searching is how to find out.
   - **Spotting:** as you walk you may spot one ahead, in the torchlight: "YOU SPOT A TRAP AHEAD!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
@@ -140,17 +141,16 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ## Secret doors
 
-Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Now and then, standing next to one, you may also feel "A FAINT DRAFT." without being told where. Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Some levels have a **hidden room**; where it is, and what it holds, is for you to find out.
+Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Now and then, standing next to one, you may also feel "A FAINT DRAFT." without being told where. Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Somewhere there may be a **hidden room**; where it is, and what it holds, is for you to find out.
 
 ![Finding a secret door](images/guide_secret.png)
 
 ## Monsters
 
-
 Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls, and worse the deeper you go. Some things down there are hard to see until they are right next to you. The monsters live in real time: they keep moving while you stand and think. With 512K you can often hear one before you see it.
 
 - **Asleep,** a monster potters about near where it started. Some wander a lot, some hardly move.
-- **It wakes** when you come close, or when it comes into your torchlight.
+- **It wakes** when you come close, or when it comes into your torchlight. With 512K you'll hear it as it does.
 - **Awake,** it follows you through the corridors, each kind at its own speed.
 - **You can lose it** if you get far enough away.
 
@@ -189,4 +189,4 @@ You have **one life**. If your hit points reach 0, the game is over, and the nex
 
 ## For programmers
 
-How it works (the 3D view, drawing fast, sprites, memory and the 6309) is in the [technical brief](TRICKS.md), which has no spoilers. How to build and change it, and all the numbers, are in [TECHNICAL.md](TECHNICAL.md). That page, the source and the [changelog](../CHANGELOG.md) are **full of spoilers**.
+How it works (the 3D view, drawing fast, sprites, sound, memory, the disk and the 6309) is in the [technical brief](TRICKS.md), which has no spoilers. How to build and change it, and all the numbers, are in [TECHNICAL.md](TECHNICAL.md). That page, the source and the [changelog](../CHANGELOG.md) are **full of spoilers**.

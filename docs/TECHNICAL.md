@@ -2,33 +2,39 @@
 
 **Spoilers!** This page, the source and the [changelog](../CHANGELOG.md) give away what's hidden in the dungeon and how it all adds up. To play first, go back to the [user guide](USER_GUIDE.md).
 
-How it works (the 3D view, drawing fast, sprites, memory and the 6309) is in the [technical brief](TRICKS.md), which has no spoilers.
+How it works (the 3D view, drawing fast, sprites, sound, memory, the disk and the 6309) is in the [technical brief](TRICKS.md), which has no spoilers.
 
 ## Building
 
-Python 3, with Pillow for the pictures, is all you need. The assembler is included.
+Python 3, with Pillow for the pictures, is all you need to build. The assembler is included. Making the sampled sounds again (only when one changes) also needs numpy and scipy.
 
 ```
-python3 tools/build.py          # generate the tables, sprites and font; assemble; write release/
+python3 tools/build.py          # generate the tables, sprites, sounds and font; assemble; write release/
 python3 tools/autopilot.py 200  # play 200 key presses in the emulator, checking every level
 python3 tools/stress.py 1 100   # random RAM at start, then 100 random keys at random moments
-python3 tools/capturn.py        # pictures of a walk and a turn
+python3 tools/docshots.py       # the pictures in docs/images
+python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy, scipy)
 ```
 
-`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.dsk](../release/DUNGEON.dsk).
+`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.dsk](../release/DUNGEON.dsk); the disk also holds `SOUNDS.DAT`, a copy of [src/sounds.snd](../src/sounds.snd).
 
 | Tool | What it does |
 |---|---|
 | [tools/asm6809.py](../tools/asm6809.py) | the 6809 assembler (the subset the game uses); it refuses a label defined twice |
 | [tools/gen3d.py](../tools/gen3d.py) | view tables, floor grids, light tables and the map's line-of-sight table |
-| [tools/sprites.py](../tools/sprites.py) | the monsters, from pixel art |
+| [tools/sprites.py](../tools/sprites.py) | the monsters and the things on the floor, from pixel art |
+| [tools/mapicons.py](../tools/mapicons.py) | the map's icons |
+| [tools/sfx.py](../tools/sfx.py) | the synthesized sounds and the music, and which message plays which sound |
+| [tools/pcm.py](../tools/pcm.py) | the sampled sounds, made from shaped noise and tones (and one recording, in [tools/samples](../tools/samples/README.md)), packed into 8K pages |
+| [tools/sfxwav.py](../tools/sfxwav.py) | the synthesized sounds and tunes as WAV files, sample for sample |
 | [tools/genfont.py](../tools/genfont.py) | the 5×7 font |
 | [tools/mkimages.py](../tools/mkimages.py) | assembles, and writes the `.BIN` and the `.dsk` |
-| [tools/emu.py](../tools/emu.py), [tools/loadgame.py](../tools/loadgame.py) | the test emulator, and starting the game in it as `LOADM` would |
+| [tools/emu.py](../tools/emu.py), [tools/loadgame.py](../tools/loadgame.py) | the test emulator (128K or 512K, 6809 or 6309, with a stand-in for Disk BASIC's DSKCON), and starting the game in it as `LOADM` would |
 | [tools/autopilot.py](../tools/autopilot.py), [tools/stress.py](../tools/stress.py) | robot players |
+| [tools/balance.py](../tools/balance.py) | a bot that plays whole games like a steady player, for balancing |
 | [tools/viewdiff.py](../tools/viewdiff.py) | draws the same views with two builds and compares them byte for byte |
 | [tools/prof.py](../tools/prof.py), [tools/cmpcycles.py](../tools/cmpcycles.py) | cycles per key press, by routine and in all |
-| [tools/cap3d.py](../tools/cap3d.py), [tools/capturn.py](../tools/capturn.py) | screenshots |
+| [tools/cap3d.py](../tools/cap3d.py), [tools/capturn.py](../tools/capturn.py), [tools/docshots.py](../tools/docshots.py) | screenshots: the docs' pictures, and (into `build/`) sheets of every monster and of a walk |
 
 ## Changing it
 
@@ -36,7 +42,8 @@ python3 tools/capturn.py        # pictures of a walk and a turn
 |---|---|
 | the monsters' looks | the art in [tools/sprites.py](../tools/sprites.py) (letters are colours; `M` is the monster's own) |
 | monster hit points, damage, colour, speed, wandering | `mhpini`, `mdmg`, `mcolor`, `mper` and `wchance` in [src/dungeon.asm](../src/dungeon.asm) |
-| which monsters appear on which level | `gm_lp` in `Generate` |
+| which monsters appear on which level | `mpool` (their order) and `gm_lp` in `Generate` (the first level+2 of them) |
+| your chance to hit, a blow's recovery | `mhit`, `whit` and `wrec` |
 | weapons | `wdmg` and `wnames` |
 | how many monsters, traps, doors, rooms and secret doors | `Generate` (`gn_cnt` and the counts above each placing loop) |
 | the hidden room | `Generate`: `hidx`/`hidy`, and the torch and weapon placed in it |
@@ -46,6 +53,9 @@ python3 tools/capturn.py        # pictures of a walk and a turn
 | messages | the `m_` strings near the end of [src/dungeon.asm](../src/dungeon.asm) |
 | the help pages | `hlp1` and `hlp2` (lines of x, row, colour and text) |
 | the letters | [tools/genfont.py](../tools/genfont.py) |
+| a synthesized sound, the music, which message plays what | [tools/sfx.py](../tools/sfx.py) (`SFX`, `TUNES`, `MSG`, and `PCM` for the messages that have a sample) |
+| a sampled sound | its function in [tools/pcm.py](../tools/pcm.py), then run it and build |
+| when monsters are heard | `GrowlD` (distance and volume) and `Growl` (how often) |
 
 The parts of `dungeon.asm` between `--- ... begin (generated by ...) ---` and `--- ... end ---` are rewritten by every build.
 
@@ -74,7 +84,7 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
 - **How monsters behave:** a monster in your square hits half the time. Asleep, it wanders within 3 squares of home. It wakes within 4 walking steps of you, or when it's in your torchlight, and gives up beyond 8.
 - **Sight:** the lit squares and one more in outline; past that nothing is drawn, and the Ahead line says DARKNESS.
 - **The torch:** 100 units, one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 3 squares down to 51, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
-- **Traps:** a dart costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4. After any move, 1 time in 8, a hidden trap or a secret door next to you gives itself away as a feeling ("SOMETHING FEELS WRONG HERE.", "YOU FEEL A FAINT DRAFT."), without saying where.
+- **Traps:** a spike trap costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4. After any move, 1 time in 8, a hidden trap or a secret door next to you gives itself away as a feeling ("SOMETHING FEELS WRONG HERE.", "YOU FEEL A FAINT DRAFT."), without saying where.
 - **A level:**
   - a 24×24 maze of 11×11 cells, with 30 extra openings and 3 to 5 rooms of 2×3 to 3×5 squares;
   - 6 + the level number of monsters and of traps, up to 14 each;
