@@ -9737,6 +9737,7 @@ df_63
         lda     QBUF+810
         sta     $FFA6
         sta     $FFD9
+        andcc   #$BF            FIRQs on again (the sound: IRQs stay off)
         rts
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
