@@ -8,7 +8,7 @@ from emu import CPU
 import autopilot as A
 S=A.S
 labs=sorted((v,k) for k,v in S.items() if 0xE00<=v<0x6000); AD=[a for a,_ in labs]
-KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
+KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8),11:(4,2),13:(3,2),14:(0,0x40),15:(0,4)}
 seed=int(sys.argv[1]); nk=int(sys.argv[2])
 rng=random.Random(seed)
 st={'k':None}
@@ -30,7 +30,7 @@ while n<nk:
     if c.pc==S['gk_scan']:
         since=0
         if st['k'] is None and rng.random()<0.02:
-            st["k"]=rng.choice([3,4,3,4,1,2]); hold=rng.choice([300,3000,30000,200000]); n+=1
+            st["k"]=rng.choice([3,4,3,4,1,2,1,1,11,13,14,15]); hold=rng.choice([300,3000,30000,200000]); n+=1
     if since>8_000_000:
         print('STUCK after',n,'keys'); tr=[]
         for _ in range(3000):

@@ -10,7 +10,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | A step or turn | two views (the in-between frame and the new one), the text and the status bar: about 0.22 s; with smooth steps off (**T**), one view |
 | 6309 | found at start-up and switched to native mode |
 | Sound | a FIRQ for the 6-bit DAC: synthesized at 3,000 samples a second, or sampled at 5,000-8,000 on 512K |
-| Disk | `DUNGEON.BIN`, 27K in four blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds |
+| Disk | `DUNGEON.BIN`, 28K in seven blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
 | Source | one 9,000-line assembly file and twenty-three Python tools |
 
 **Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
@@ -98,8 +98,8 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 |---|---|
 | `$30-$34` and `$3B-$3F` | the two screens, 36,000 bytes each (the second stops short of the constant page in `$3F`) |
 | `$35` | **the view data page**: view tables, floor grid end points, the help pages, the map's icons and code, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
-| `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, and the sprites, copied there |
-| `$37` | free |
+| `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, 1K at `$1A00`), copied there |
+| `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
 | `$00-$0A` | on a 512K CoCo 3 only: the sampled sounds, read from `SOUNDS.DAT` at start |
 
@@ -138,7 +138,9 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 
 ## The disk
 
-**Two files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above). Together they fill most of the disk, so [tools/mkimages.py](../tools/mkimages.py) hands out granules as RS-DOS does, from the middle of the disk outwards both ways.
+**Three files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above); `DUNGEON.SAV` is where it saves a game. Together they fill most of the disk, so [tools/mkimages.py](../tools/mkimages.py) hands out granules as RS-DOS does, from the middle of the disk outwards both ways.
+
+**Saving with a Disk BASIC that isn't there.** Once the game is running, Disk BASIC is gone: the second screen is over its page, the sound player is over its variables in the direct page, and the text journal is over its RAM at `$0800`. So, at start, while it is still intact, the game copies its page into the one free page (`$37`) and keeps the twelve bytes of its RAM that `DSKCON` needs (the drives' head positions, its NMI's return), the jump to its NMI handler and the drive the game came from. `DSKCON` also leans on the rest of BASIC: it waits for the motor in Color BASIC's delay at `$A7D1`, counts its time-outs from BASIC's `ZERO` at `$8A`, lets interrupts in, and its NMI arrives through a jump at `$0109`. All of that is the game's memory now, so for each save those bytes change places too: a 7-byte copy of the delay, two zeros, interrupt vectors that just return, and the NMI handler's jump put straight in the vector. A 6309 drops back to 6809 mode meanwhile: Disk BASIC's NMI handler patches the return address where a 6809 keeps it in the interrupt's stack frame, and in native mode that frame is two bytes longer. To save or load, it switches all that back in for a moment: interrupts and the sound off, 0.89 MHz, the kept bytes changed places with the game's (and the font's half at `$0700`, where a write is checked by reading it back), and the copy of Disk BASIC mapped in at `$C000`. Then it calls `DSKCON` for each sector and changes everything back. The code that does it had no room left in the game's 64K, so it loads straight into the view work page, to run there mapped at `$E000`: `LOADM` writes to any address, the MMU's registers included, so the file has a one-byte block that maps the work page in at `$2000`, then the code, then a one-byte block that maps the program's page back. The file is made at full size by the build, so the game never has to allocate space on the disk: it finds the file in the directory, follows its granules in the FAT, and writes the game's state straight from memory, about 4.5K, from the player's position to the end of the level's tables. A stamp in its first sector says which build wrote it, so a save from another version isn't loaded.
 
 **`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
 
@@ -179,7 +181,7 @@ Everything is built by Python scripts in the repository; no other tools are need
 
 - **Its own 6809 assembler**, in about 130 lines ([tools/asm6809.py](../tools/asm6809.py)), with `phase` and `<` for the direct page. It refuses a label defined twice. (The few 6309 instructions are written as bytes.)
 - **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster and object sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), the map's icons ([tools/mapicons.py](../tools/mapicons.py)), the font ([tools/genfont.py](../tools/genfont.py)), the synthesized sounds and tunes ([tools/sfx.py](../tools/sfx.py)), and the sampled sounds ([tools/pcm.py](../tools/pcm.py)).
-- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank, the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
+- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank, the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads and writes a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
 - **Robot players.** [tools/autopilot.py](../tools/autopilot.py) plays hundreds of key presses, checking every level it makes and stopping if the program goes astray. [tools/stress.py](../tools/stress.py) fills memory with random bytes first, as a real machine would have, and presses random keys at random moments. [tools/balance.py](../tools/balance.py) plays whole games like a steady player, which is how the game was balanced.
 - **A view comparer** ([tools/viewdiff.py](../tools/viewdiff.py)) draws the same views with two builds and compares them byte for byte. Every speed-up was checked with it.
 - **A profiler** ([tools/prof.py](../tools/prof.py)) and a cycle counter ([tools/cmpcycles.py](../tools/cmpcycles.py)).
@@ -192,6 +194,6 @@ Everything is built by Python scripts in the repository; no other tools are need
 - Measure, then optimise. The clever overdraw pass was slower than the overdraw.
 - Look at the overhead, not just the inner loop. The pushes were already as fast as they get; the work around each row was most of the cost.
 - Test on something that complains. My first emulator was kinder than a CoCo 3 about how memory is mapped, and a real machine showed the bug first, as stray pixels.
-- A stand-in hides what the real thing does. The emulator's DSKCON just copied sectors, so it never showed that a real read needs Disk BASIC's NMI vector left alone, or that it leaves interrupts on; its 6309 copied a whole block in one step, so it never showed a sound interrupt landing in the middle of one. A real machine found all three.
+- A stand-in hides what the real thing does. The emulator's DSKCON just copied sectors, so it never showed that a real read needs Disk BASIC's NMI vector left alone, or that it leaves interrupts on; its 6309 copied a whole block in one step, so it never showed a sound interrupt landing in the middle of one. A real machine found all three. And its `LOADM` had no BASIC stack to load over, so a block put at `$7E00` worked there and crashed XRoar; now the loader refuses one. Saving was found the same way, in XRoar's debugger: each thing `DSKCON` borrows from the rest of BASIC is now one the emulator checks for.
 - Estimate, then measure. Two speed-ups that looked big on paper (mirroring the bottom half of the view, and working out wall heights once) came to nothing and to 4%. The biggest saving is the cheapest: drawing fewer frames.
 - Base game rules on the map, not the picture. The fog of war got simpler, faster and more correct once it stopped looking at what had been drawn.

@@ -1,6 +1,6 @@
 # Dungeon Escape — User Guide
 
-*For version 0.21.1. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.22.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
@@ -19,8 +19,9 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 9. [Monsters](#monsters)
 10. [Fighting](#fighting)
 11. [Levels and death](#levels-and-death)
-12. [Tips](#tips)
-13. [For programmers](#for-programmers)
+12. [Saving the game](#saving-the-game)
+13. [Tips](#tips)
+14. [For programmers](#for-programmers)
 
 ## Getting started
 
@@ -35,7 +36,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 
 **Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
 
-On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
+On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy (a little longer in some emulators); the screen says LOADING... meanwhile. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -64,9 +65,22 @@ On a 512K machine the game reads its sounds from the disk as it starts, which ta
 | **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
 | **N** | Sound on or off. |
-| **L** | While the map is up: its legend, what each picture on the map means. Any key goes back. |
+| **Enter** or **F1** | The game menu (below). |
+| **K** | Save the game: press it twice (see [Saving the game](#saving-the-game)). |
+| **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
+| **P** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
 
 The title, level and end screens take any key.
+
+### The game menu
+
+Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Press a number to choose, or any other key to go back:
+
+![The game menu](images/guide_menu.png)
+
+1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): from the menu there's no need to press twice.
+3. **Help**: the help pages, as with **?**.
+4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); choosing one turns it the other way, as **N** and **T** do.
 
 ### Help
 
@@ -178,6 +192,21 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 Going down the stairs gives you a short rest, which heals a little. Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
 
 You have **one life**. If your hit points reach 0, the game is over, and the next game starts again from level 1. Get to the bottom of the dungeon, and find out what's there.
+
+## Saving the game
+
+Choose **1** in the [game menu](#the-game-menu), or press **K** twice, to save the game. (The first **K** asks: **PRESS K AGAIN TO SAVE YOUR GAME.** Any other key carries on.) It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **GAME SAVED.** There is one saved game: saving again replaces it.
+
+Choose **2** in the menu, or press **L** twice, to load it. (The first **L** asks: **PRESS L AGAIN TO LOAD YOUR GAME.**) You are back where you saved, with the same level, health, torch, weapon, keys and map, and the log says **GAME LOADED.** (On the map, **L** shows the legend instead: put the map away first.)
+
+The drive runs for a moment each time, and the sound stops while it does. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
+
+| Message | What it means |
+|---|---|
+| THERE'S NO SAVED GAME YET. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
+| DISK ERROR. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
+| NO DUNGEON.SAV ON THE DISK. | The disk in the drive isn't the game's disk. |
+| NEEDS DISK BASIC. | The game was started without Disk BASIC (from the plain `DUNGEON.BIN`, say), so it can't use the disk. |
 
 ## Tips
 

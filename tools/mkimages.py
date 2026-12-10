@@ -12,14 +12,24 @@ blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
 # the view data is assembled for $E000 (where it is mapped while the
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
 assert blocks[-1][0]==0xE000 and len(blocks[-1][1])<=0x1E00, ('view data', hex(blocks[-1][0]), len(blocks[-1][1]))
+# the save page (assembled at $0400 for $FA00 in the view work page)
+assert S['svaend']<=0xFE00, 'save page full: $%04X'%S['svaend']
+assert S['sprtop']<=S['SVPG']-0x2000, 'sprites run into the save page'
 assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
 blocks[-1]=(0x6000,blocks[-1][1])
-binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)
+# the save page loads straight into the view work page: a byte into the
+# MMU first maps that page at $2000 for LOADM, and another maps the
+# program's page back (nothing loads in BASIC's text screen, so nothing
+# shows; nothing loads above $7E00 either, where BASIC's stack is)
+sv=[g for lo,g in blocks if lo==0x0400][0]
+order=[(lo,g) for lo,g in blocks if lo!=0x0400]
+order+=[(0xFFA1,bytes([0x36])),(S['SVPG']-0xC000,sv),(0xFFA1,bytes([0x39]))]
+binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
 binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
 binf+=bytes([0xFF,0,0,exe>>8,exe&255])
-game=blocks[0][1]
+game=[g for lo,g in blocks if lo==0x0E00][0]
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
 assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
 assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
@@ -55,6 +65,9 @@ g=addfile('DUNGEON','BIN',2,0,binf,0,32)
 # reads SOUNDS.DAT itself at start (PcmLoad)
 snd=open(os.path.join(SRC,'sounds.snd'),'rb').read()
 g=addfile('SOUNDS','DAT',1,0,snd,1,g)
+# the saved game (K saves, L loads): the game writes into it, so it is
+# made here at its full size, empty (it starts "DESV" once saved)
+g=addfile('DUNGEON','SAV',1,0,bytes(256*(S['SVSEC']+1)),2,g)
 o=sec(17,2); dsk[o:o+256]=fat
 open(OUT+'DUNGEON.dsk','wb').write(dsk)
 print("bin",len(binf),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))
