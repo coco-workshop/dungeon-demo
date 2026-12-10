@@ -82,7 +82,7 @@ LOWVAR  equ     $0000           sound player's variables ($0000-$001F)
 LOWRUN  equ     $0020           and its code and tables (to $03FF),
 *                               copied there at start from $5300
 *                               (BASIC's low RAM is free by then)
-IMGORG  equ     $4C00           the one-shot area: what's copied or used
+IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               only at start (sound player, sprites,
 *                               title, font), up to $6000
 SPRPG   equ     $D000           sprites, in the view work page
@@ -148,21 +148,8 @@ st_clr  clr     ,x+             start at 0)
         fcb     $11,$3D,$01     LDMD #1: 6309 native mode (faster)
         inc     is6309
 st_09
-        ldx     #font           split the font for PutChar
-        ldu     #FONT2
-st_fnt  ldb     ,x+             per row: the left 4 pixels as an
-        tfr     b,a             index into ntab (nibble*2), then the
-        lsra                    next 2 as one back into ctab (which
-        lsra                    is just before ntab: -4 + 0..3)
-        lsra
-        anda    #$1E
-        lsrb
-        lsrb
-        andb    #3
-        subb    #4
-        std     ,u++
-        cmpx    #font+512
-        blo     st_fnt
+        jsr     FontSp          split the font for PutChar (again:
+*                               the loading screen's was overwritten)
 
         ldx     #lowimg         the sound player, from where it loads
         ldu     #LOWRUN
@@ -721,6 +708,25 @@ kl_end  jsr     MapBack
         jsr     Present
         jsr     AnyKey
         jmp     k_fin2
+
+* FontSp: split the font for PutChar, into FONT2
+FontSp
+        ldx     #font
+        ldu     #FONT2
+st_fnt  ldb     ,x+             per row: the left 4 pixels as an
+        tfr     b,a             index into ntab (nibble*2), then the
+        lsra                    next 2 as one back into ctab (which
+        lsra                    is just before ntab: -4 + 0..3)
+        lsra
+        anda    #$1E
+        lsrb
+        lsrb
+        andb    #3
+        subb    #4
+        std     ,u++
+        cmpx    #font+512
+        blo     st_fnt
+        rts
 
 * ShowKey: show what's drawn, wait for a key, and map the view data
 * page back (for code there)
@@ -6966,6 +6972,36 @@ DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
 DCBPT   equ     $EE
 DCSTA   equ     $F0
+* LoadScr: the game's screen, cleared, with LOADING... on it, while the
+* samples load (the save page's first part was in the text screen).
+* Disk BASIC's pages go back afterwards: it still has the reading to do
+LoadScr jsr     FontSp
+        jsr     GimeIni         (the 320 screen, A shown)
+        jsr     MapFront        screen A at $6000 (back is 1, B, as
+*                               it loaded)
+        jsr     ToBuffer
+        lda     #1              (no journal)
+        sta     jrep
+        clr     scok
+        ldu     #rects          the screen's frame, as in the game
+        jsr     DrawRects
+        lda     #11
+        clrb
+        jsr     SetColors
+        ldd     #LDX*256+60
+        std     tcol
+        ldu     #s_ldng
+        jsr     PutStr
+        ldx     #$FFA3          BASIC's pages back
+        lda     #$3B
+ls_pg   sta     ,x+
+        inca
+        cmpa    #$40
+        bne     ls_pg
+        rts
+s_ldng  fcc     "LOADING..."
+        fcb     0
+LDX     equ     36
 PcmLoad lda     #DATAPG2        first, the save page's two halves to
         sta     $FFA1           the view work page (at $2000 a moment)
         ldx     #$0400
@@ -6980,8 +7016,7 @@ pl_sv2  ldd     ,x++
         std     ,u++
         cmpx    #svbimg-$8000+svbend-SVPGB+1
         blo     pl_sv2
-        lda     #$39
-        sta     $FFA1
+        jsr     LoadScr         (the loading screen, while it reads)
         ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
@@ -9680,6 +9715,12 @@ dg_err  ldx     #m_dkerr
 DskOn   orcc    #$50
         jsr     SndOff
         sta     $FFD8           0.89 MHz, for real drives
+* a 6309 back to 6809 mode: Disk BASIC's NMI handler patches the
+* return address in its stack frame where a 6809 has it
+        tst     is6309
+        beq     dn_63
+        fcb     $11,$3D,$00     LDMD #0
+dn_63
         bsr     DskSwap
         lda     $FFA6
         sta     QBUF+810
@@ -9688,6 +9729,10 @@ DskOn   orcc    #$50
         rts
 DskOff  orcc    #$50
         clr     $FF40           motor off
+        tst     is6309
+        beq     df_63
+        fcb     $11,$3D,$01     LDMD #1: native mode again
+df_63
         bsr     DskSwap
         lda     QBUF+810
         sta     $FFA6
