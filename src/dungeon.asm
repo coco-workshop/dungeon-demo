@@ -6974,7 +6974,11 @@ DCSTA   equ     $F0
 * LoadScr: the game's screen, cleared, with LOADING... on it, while the
 * samples load.
 * Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr jsr     FontSp
+LoadScr ldx     #$FFB0          all 16 colours black first: the font
+ls_blk  clr     ,x+             goes into BASIC's text screen ($0400),
+        cmpx    #$FFC0          which is still what's shown
+        blo     ls_blk
+        jsr     FontSp
         jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               it loaded)
         jsr     ToBuffer
