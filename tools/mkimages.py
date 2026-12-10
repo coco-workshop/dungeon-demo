@@ -12,14 +12,17 @@ blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
 # the view data is assembled for $E000 (where it is mapped while the
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
 assert blocks[-1][0]==0xE000 and len(blocks[-1][1])<=0x1E00, ('view data', hex(blocks[-1][0]), len(blocks[-1][1]))
-assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
+# the save page's halves: in BASIC's text screen, and above the view data
+assert S['svaend']<=S['SVPG']+0x200 and S['svbend']<=0xFE00, 'save page full: $%04X $%04X'%(S['svaend'],S['svbend'])
+assert S['sprtop']<=S['SVPG']-0x2000, 'sprites run into the save page'
+assert all(lo+len(g)<=0x6000 or lo==0x7E00 for lo,g in blocks[:-1]), 'a block runs past $6000'
 blocks[-1]=(0x6000,blocks[-1][1])
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in blocks)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
 binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
 binf+=bytes([0xFF,0,0,exe>>8,exe&255])
-game=blocks[0][1]
+game=[g for lo,g in blocks if lo==0x0E00][0]
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
 assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
 assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']

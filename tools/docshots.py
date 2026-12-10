@@ -254,9 +254,23 @@ def help_pages():
     row(shots).save(IMG + 'guide_help.png')
 
 
+def menu():
+    c = C.boot(True)
+    st = {'k': 0}
+    c.keyfn = lambda col: 0x7F & ~0x40 if st['k'] and not col & 1 else 0x7F   # ENTER
+    st['k'] = 1
+    for _ in range(4000): c.step()
+    st['k'] = 0
+    while c.pc != S['ak_lp']: c.step()
+    full(c).save(IMG + 'guide_menu.png')
+
+
 if __name__ == '__main__':
+    if sys.argv[1:]:
+        for f in sys.argv[1:]: globals()[f]()
+        raise SystemExit
     # (monsters() and capturn.py make sheets of every monster and of
     # walking: kept for checking, but not in the docs, which show no
     # monster but the goblin and no more corridors than they need)
-    for f in (start_screens, level_screens, game_screen, map_screen, map_icons, things, attacks, light, secret, help_pages):
+    for f in (start_screens, level_screens, game_screen, map_screen, map_icons, things, attacks, light, secret, help_pages, menu):
         f(); print(f.__name__, 'done', flush=True)

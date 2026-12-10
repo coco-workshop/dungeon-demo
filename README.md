@@ -43,8 +43,9 @@ In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `
 | M | map on/off |
 | T | smooth steps on/off |
 | N | sound on/off |
-| K | save the game (to `DUNGEON.SAV` on the game's disk) |
-| L | load your saved game (press it twice); while the map is up, the map's legend |
+| Enter or F1 | the game menu: save, load, help, sound, smooth steps, pause |
+| K / L | save / load (press twice; to `DUNGEON.SAV` on the game's disk); while the map is up, L is the map's legend |
+| P | pause |
 | ? or H | help (two pages) |
 
 ## For programmers
