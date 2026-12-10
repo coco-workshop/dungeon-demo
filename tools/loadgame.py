@@ -12,6 +12,9 @@ def start(c, path, dsk=None):
     i = 0                                   # DECB blocks: 0, length, address, bytes
     while r[i] == 0:
         n = r[i + 1] << 8 | r[i + 2]; a = r[i + 3] << 8 | r[i + 4]
+        # BASIC's stack and strings are at the top of its RAM while
+        # LOADM runs: a block there crashes a real machine
+        assert a + n <= 0x7E00 or a >= 0x8000, 'block $%04X-$%04X over BASIC\'s stack' % (a, a + n - 1)
         for k in range(n): c.wr(a + k, r[i + 5 + k])
         i += 5 + n
     c.pc = r[i + 3] << 8 | r[i + 4]         # $FF, 0, 0, exec

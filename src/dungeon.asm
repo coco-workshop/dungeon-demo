@@ -119,6 +119,8 @@ L2IMG   equ     low2img-$8000-LOW2  (LOW2's image, as loaded at $6000)
 QBUF    equ     MAP+7*NCELL     the flood queue: scratch for saving
 SVBEG   equ     posx            what a saved game holds: the player's
 SVSEC   equ     (MAP+7*NCELL-SVBEG+255)/256  state and the level
+SVPG    equ     $FA00           the save page (see the end)
+SVPGB   equ     SVPG+$200       (where its second part goes)
 LOW2    equ     $0C00           more code, below the stack (which never
 *                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
@@ -6970,12 +6972,13 @@ PcmLoad lda     #DATAPG2        first, the save page's two halves to
         ldu     #SVPG-$C000
 pl_sv1  ldd     ,x++
         std     ,u++
-        cmpx    #$0600
+        cmpx    #$0400+svaend-SVPG+1
         blo     pl_sv1
-        ldx     #$7E00
+        ldx     #svbimg-$8000   (the view data, as it loaded at $6000)
+        ldu     #SVPGB-$C000
 pl_sv2  ldd     ,x++
         std     ,u++
-        cmpx    #$8000
+        cmpx    #svbimg-$8000+svbend-SVPGB+1
         blo     pl_sv2
         lda     #$39
         sta     $FFA1
@@ -9375,6 +9378,93 @@ gcd     fcb     120             1/60 s to the next growl
 low2top
         dephase
 low2end
+* the rest of the save page (its start is in BASIC's text screen)
+svbimg
+        phase   SVPGB
+* DskRw: A = 2 read, 3 write; sector B of DUNGEON.SAV, to or from X.
+* Z set if all went well
+DskRw   pshs    a,b,x
+        lda     svg
+dr_g    cmpb    #9              9 sectors to a granule
+        blo     dr_1
+        subb    #9
+        ldx     #QBUF           follow the FAT
+        lda     a,x
+        cmpa    #68
+        bhs     dr_bad
+        bra     dr_g
+dr_1    pshs    b
+        tfr     a,b             its track: 2 granules each, 17 skipped
+        lsrb
+        cmpb    #17
+        blo     dr_2
+        incb
+dr_2    stb     DCTRK
+        anda    #1              its sector: 1-9 or 10-18
+        ldb     #9
+        mul
+        addb    ,s+
+        incb
+        lda     ,s              the operation
+        ldx     2,s
+        jsr     DskSec1
+        puls    a,b,x,pc
+dr_bad  andcc   #$FB
+        puls    a,b,x,pc
+* DskSec: read sector B of track DCTRK to X (DskSec1: operation in A)
+DskSec  lda     #2
+DskSec1 stb     DCSEC
+        sta     DCOPC
+        stx     DCBPT
+        lda     dbdrv
+        sta     DCDRV
+        pshs    x,y,u
+        ldx     $C004
+        jsr     ,x
+        puls    x,y,u
+        orcc    #$50            (it lets interrupts in)
+        tst     DCSTA
+        rts
+
+* what a saved game must match: a stamp, and where things are
+svstamp fcc     "DESV"
+        fdb     SVBEG,varend,dataend
+* what loading keeps of the game now: address, bytes (0 ends)
+keep    fdb     back
+        fcb     1
+        fdb     is6309
+        fcb     1
+        fdb     nosmth
+        fcb     1
+        fdb     jptr
+        fcb     2
+        fdb     loglen
+        fcb     7
+        fdb     jrep
+        fcb     2
+        fdb     akhook
+        fcb     2
+        fdb     idleon
+        fcb     1
+        fdb     tick
+        fcb     2
+        fdb     0
+svg     fcb     0               DUNGEON.SAV's first granule
+s_savf  fcc     "DUNGEON SAV"
+m_saved fcc     "GAME SAVED."
+        fcb     0
+m_loaded fcc    "GAME LOADED."
+        fcb     0
+m_dkerr fcc     "DISK ERROR."
+        fcb     0
+m_nosav fcc     "THERE'S NO SAVED GAME YET."
+        fcb     0
+m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
+        fcb     0
+m_nodsk fcc     "NEEDS DISK BASIC."
+        fcb     0
+svbend
+        dephase
 dataend
 
 ********************************************************************
@@ -9392,13 +9482,13 @@ htbuf   rmb     HTSZ            the faces' column heights
 data2end
 
 ********************************************************************
-* The save page: saving and loading, at $FA00-$FDFF in the view work
-* page (mapped at $E000 by Go36). There's no room for it in what
-* loads with the program, so it loads in two halves where nothing
-* else does, in BASIC's text screen ($0400) and just above the view
-* data ($7E00), and PcmLoad copies them there at start.
+* The save page: saving and loading, from $FA00 in the view work page
+* (mapped at $E000 by Go36). There's no room for it in what loads
+* with the program, so it loads in two parts: this one in BASIC's
+* text screen ($0400), the rest at the end of the view data (svbimg),
+* and PcmLoad copies them there at start. (Not above $7E00: BASIC's
+* stack is there while LOADM runs.)
 ********************************************************************
-SVPG    equ     $FA00
         org     $0400
         phase   SVPG
 * --- saving and loading, in the view work page ---------------------
@@ -9521,10 +9611,6 @@ lf_1    sta     ,x+
         bne     lf_1
         rts
 
-svaend
-        dephase
-        org     $7E00
-        phase   SVPG+$200
 * DskGo: Disk BASIC in, and DUNGEON.SAV found (its first granule in
 * svg); Z set if so, else X = what to say, A = its colour
 DskGo   tst     dskok
@@ -9620,89 +9706,7 @@ Swap    lda     ,x
         bne     Swap
         rts
 
-* DskRw: A = 2 read, 3 write; sector B of DUNGEON.SAV, to or from X.
-* Z set if all went well
-DskRw   pshs    a,b,x
-        lda     svg
-dr_g    cmpb    #9              9 sectors to a granule
-        blo     dr_1
-        subb    #9
-        ldx     #QBUF           follow the FAT
-        lda     a,x
-        cmpa    #68
-        bhs     dr_bad
-        bra     dr_g
-dr_1    pshs    b
-        tfr     a,b             its track: 2 granules each, 17 skipped
-        lsrb
-        cmpb    #17
-        blo     dr_2
-        incb
-dr_2    stb     DCTRK
-        anda    #1              its sector: 1-9 or 10-18
-        ldb     #9
-        mul
-        addb    ,s+
-        incb
-        lda     ,s              the operation
-        ldx     2,s
-        jsr     DskSec1
-        puls    a,b,x,pc
-dr_bad  andcc   #$FB
-        puls    a,b,x,pc
-* DskSec: read sector B of track DCTRK to X (DskSec1: operation in A)
-DskSec  lda     #2
-DskSec1 stb     DCSEC
-        sta     DCOPC
-        stx     DCBPT
-        lda     dbdrv
-        sta     DCDRV
-        pshs    x,y,u
-        ldx     $C004
-        jsr     ,x
-        puls    x,y,u
-        orcc    #$50            (it lets interrupts in)
-        tst     DCSTA
-        rts
-
-* what a saved game must match: a stamp, and where things are
-svstamp fcc     "DESV"
-        fdb     SVBEG,varend,dataend
-* what loading keeps of the game now: address, bytes (0 ends)
-keep    fdb     back
-        fcb     1
-        fdb     is6309
-        fcb     1
-        fdb     nosmth
-        fcb     1
-        fdb     jptr
-        fcb     2
-        fdb     loglen
-        fcb     7
-        fdb     jrep
-        fcb     2
-        fdb     akhook
-        fcb     2
-        fdb     idleon
-        fcb     1
-        fdb     tick
-        fcb     2
-        fdb     0
-svg     fcb     0               DUNGEON.SAV's first granule
-s_savf  fcc     "DUNGEON SAV"
-m_saved fcc     "GAME SAVED."
-        fcb     0
-m_loaded fcc    "GAME LOADED."
-        fcb     0
-m_dkerr fcc     "DISK ERROR."
-        fcb     0
-m_nosav fcc     "THERE'S NO SAVED GAME YET."
-        fcb     0
-m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
-        fcb     0
-m_nodsk fcc     "NEEDS DISK BASIC."
-        fcb     0
-svbend
+svaend
         dephase
 
         end     start
