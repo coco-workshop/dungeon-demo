@@ -143,7 +143,7 @@ def map_icons():
     c = C.boot(); P = C.pal(c)
     # one monster stands for them all: the guide doesn't show them
     names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
-             'a monster', '', '', '', '', '', '', '', '', '', '', '', '']
+             'potion', 'a monster', '', '', '', '', '', '', '', '', '', '', '', '']
     icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
     labels = [n for n in names if n]
     SX, SY, CW = 8, 12, 96
@@ -163,12 +163,12 @@ def map_icons():
 
 def things():
     c = C.boot(); shots = []
-    for o, nm in ((1, 'stairs down'), (6, 'key'), (8, 'torch'), (9, 'weapon'), (4, 'door'),
-                  (5, 'locked door'), (3, 'trap (found)'), (7, 'open doorway')):
+    for o, nm in ((1, 'stairs down'), (6, 'key'), (8, 'torch'), (9, 'weapon'), (11, 'healing potion'),
+                  (4, 'door'), (5, 'locked door'), (3, 'trap (found)'), (7, 'open doorway')):
         setup(c, corridor(), {(8, 8): o})
         if o == 9: c.wr(S['MHP'] + 8 * W + 8, 1)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((nm, C.grab(c).crop((64, 40, 320, 256))))
-    crops(shots, IMG + 'guide_things.png', cols=4)
+    crops(shots, IMG + 'guide_things.png', cols=3)
 
 
 def crops(shots, path, cols=4):
@@ -209,7 +209,9 @@ def attacks():
                       ('hit from the left, missed from behind', {3: 0xDD, 2: 0xBB})):
         setup(c, M, {}, pos=(8, 9))
         c.wr(S['foeo'], 0x13); c.wr(S['foeh'], 5)
-        for d, col in hits.items(): c.wr(S['hitt'] + d, 30); c.wr(S['hitc'] + d, col)
+        for d, col in hits.items():   # an attacker on each side shown (an arrow
+            c.wr(S['hitt'] + d, 30); c.wr(S['hitc'] + d, col)   # needs one)
+            if d: c.wr(S['foeo'] + d, 0x10)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((lab, C.grab(c)))
     C.sheet(shots, IMG + 'attack_indicator.png', cols=2)
 

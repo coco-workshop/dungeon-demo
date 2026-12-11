@@ -11,10 +11,12 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **A 3D dungeon** on a 320×225, 16-colour screen: the view at top left, an info panel at top right, a message log below them and a status bar along the bottom.
 - **Ten levels**, each a new random maze of corridors and rooms, with doors, locked doors and keys, traps and secret doors. Find the stairs down on each.
 - **Light:** your torch burns down as time passes, and the dark closes in.
+- **Healing potions:** one on every level, two deeper down; drink one by stepping on it.
 - **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
 - **Sound and music** through the CoCo's own sound: music on the title, each level and the end, and an effect for nearly everything that happens. On a 512K machine, started from the disk, every effect is a sampled sound (footsteps, doors, blows, a torch catching) and you can hear monsters nearby; on 128K they are simpler.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
+- **Your time:** the end screen shows how long your game took, counting only play (not the menu, help, pause or level screens).
 - **Only what your torch shows:** past its light you see one square of outline, then darkness.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
