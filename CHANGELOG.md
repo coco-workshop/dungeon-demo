@@ -8,7 +8,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ### Added
 - **Healing potions:** a red flask on the floor, one on every level, two from level 6. Stepping on one drinks it: YOU DRINK A HEALING POTION., +10 HP (up to 30), with the pickup tinkle. It shows on the map and in its legend, and the Ahead line says A POTION.
 - The loading screen's LOADING... blinks a little faster (every 12 sectors read, about 30 times over the load).
-- **Your time as the score:** the end screen shows TIME h:mm:ss, play time only (the clock stops for the menu, help, the map's legend, pause and the level screens), saved with the game.
+- **Your time as the score:** the info panel shows TIME h:mm:ss under STEPS, ticking each second while you play (the weapon moved down a row), and the end screen shows it too, play time only (the clock stops for the menu, help, the map's legend, pause and the level screens), saved with the game.
 
 ### Changed
 - **Harder fights:** monsters hit 5 times in 8 (was half the time), have about a quarter more hit points, and there are 8 + level of them, up to 16 (was 6 + level, up to 14). You heal 1 HP every 16 steps (was 8), and the stairs give +4 (was +6).

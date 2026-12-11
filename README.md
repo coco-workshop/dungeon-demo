@@ -16,7 +16,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
 - **Sound and music** through the CoCo's own sound: music on the title, each level and the end, and an effect for nearly everything that happens. On a 512K machine, started from the disk, every effect is a sampled sound (footsteps, doors, blows, a torch catching) and you can hear monsters nearby; on 128K they are simpler.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
-- **Your time:** the end screen shows how long your game took, counting only play (not the menu, help, pause or level screens).
+- **Your time:** the info panel and the end screen show how long your game has taken, counting only play (not the menu, help, pause or level screens).
 - **Only what your torch shows:** past its light you see one square of outline, then darkness.
 - **Faster on a 6309**, if your CoCo 3 has one.
 

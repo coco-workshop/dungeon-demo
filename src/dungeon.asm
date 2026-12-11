@@ -811,6 +811,8 @@ kh_end  inc     jfill           put the panel back (journalled, so
         std     2,x
         std     4,x
         std     6,x
+        std     8,x             (and the time)
+        sta     10,x
         jmp     k_fin2
 
 
@@ -1774,7 +1776,12 @@ gk_scan ldd     tick            count scan passes (seeds the dice)
         beq     gk_s1           1/60 s of the world goes by
         clr     vflag
         jsr     Idle
-        tst     ievent
+        lda     clock+1         a new second: show it
+        cmpa    lsec
+        beq     gk_ie
+        sta     lsec
+        jsr     TimeShow
+gk_ie   tst     ievent
         beq     gk_s1
         clr     ievent          something to show: return 0
         lda     #1
@@ -5635,76 +5642,38 @@ ds_x    rts
 * infotab: value, shadow, column, row, colour, kind
 *   kind 0 = two digits, 1 = one digit
 ********************************************************************
-DrawInfo jsr     KeyPeek
-        ldu     #infotab
-di_lp   ldx     ,u
-        beq     di_x
-        lda     ,x
-        ldx     2,u
-        cmpa    ,x
-        beq     di_nx
-        sta     ,x
-        pshs    a,u
-        ldd     4,u
-        sta     tcol
-        stb     trow
-        lda     6,u
-        ldb     #8
-        jsr     SetColors
-        puls    a,u
-        pshs    u
-        ldb     7,u
-        bne     di_1
-        jsr     PutNum2
-        bra     di_d
-di_1    jsr     PutNum
-di_d    puls    u
-di_nx   leau    8,u
-        bra     di_lp
-di_x    lda     wpn             the weapon in hand: icon and name
-        cmpa    swpn
-        beq     di_r
-        sta     swpn
-        inc     jfill           (journalled: both screens)
-        ldu     #pwclr
-        jsr     DrawRects
-        ldd     #100*256+84
-        std     gx
-        ldd     #5*256+12
-        std     gw
-        ldx     #wshape
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     DrawShape
-        ldd     #108*256+87
-        std     tcol
-        lda     #10
-        ldb     #8
-        jsr     SetColors
-        ldx     #wnames
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     PutStr
-        clr     jfill
-di_r    rts
-pwclr   fcb     100,84,56,12,$88
-        fcb     $FF
-
-infotab fdb     level,slev
-        fcb     146,24,10,0
-        fdb     keys,skey
-        fcb     149,34,11,1
-        fdb     kills,skil
-        fcb     146,44,10,0
-        fdb     posx,spx
-        fcb     118,60,15,0
-        fdb     posy,spy
-        fcb     130,60,15,0
-        fdb     steps,sstp
-        fcb     146,70,15,0
-        fdb     0
+DrawInfo jsr     DPmap           (DrawInfoD: in the view data page)
+        jsr     DrawInfoD
+        jmp     MapBack
+* TimeShow: the play time on the panel of the screen shown, each second
+* while the game waits (GetKey), not journalled; DrawInfo then prints
+* it on the other screen too
+TimeShow jsr    DPmap
+        jsr     TimeShowD
+        jmp     MapBack
+* TimeShowD: the screen shown, its panel at $6000, and the time on it
+TimeShowD
+        ldb     back            the shown screen's first three pages
+        eorb    #1              in slots 3-5
+        ldx     #scrpg
+        lda     b,x
+        ldx     #$FFA3
+        ldb     #3
+ts_pg   sta     ,x+
+        inca
+        decb
+        bne     ts_pg
+        inc     jrep            (not journalled)
+        inc     tsonly
+        ldu     #tinfo
+        jsr     di_lp
+        clr     tsonly
+        dec     jrep
+        lda     #$FF            and again on the other screen, next
+        sta     stm             time the panel is drawn
+        sta     stm+1
+        sta     stm+2
+        rts
 
 labels  fcb     100,24,10
         fcc     "LEVEL"
@@ -5723,6 +5692,15 @@ labels  fcb     100,24,10
         fcb     0
         fcb     100,70,15
         fcc     "STEPS"
+        fcb     0
+        fcb     100,80,14
+        fcc     "TIME"
+        fcb     0
+        fcb     134,80,14
+        fcc     ":"
+        fcb     0
+        fcb     143,80,14
+        fcc     ":"
         fcb     0
         fcb     0
 
@@ -6207,6 +6185,8 @@ ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs
+lsec    fcb     $FF             the second the panel last showed
+tsonly  fcb     0               DrawInfoD: the time only (TimeShow)
 posx    fcb     1
 posy    fcb     1
 facing  fcb     2                   0 N, 1 E, 2 S, 3 W
@@ -6219,6 +6199,7 @@ slev    equ     shp+1               ($FF: not shown yet)
 skil    equ     shp+2
 skey    equ     shp+3
 sfac    fcb     $FF,$FF,$FF,$FF
+stm     fcb     $FF,$FF,$FF         the time shown: hours, min, s
 spx     equ     sfac+1
 spy     equ     sfac+2
 sstp    equ     sfac+3
@@ -9098,6 +9079,88 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
+* --- DrawInfoD: the info panel's values (from DrawInfo) ------------
+DrawInfoD
+        jsr     KeyPeek
+        ldu     #infotab
+di_lp   ldx     ,u
+        beq     di_x
+        lda     ,x
+        ldx     2,u
+        cmpa    ,x
+        beq     di_nx
+        sta     ,x
+        pshs    a,u
+        ldd     4,u
+        sta     tcol
+        stb     trow
+        lda     6,u
+        ldb     #8
+        jsr     SetColors
+        puls    a,u
+        pshs    u
+        ldb     7,u
+        bne     di_1
+        jsr     PutNum2
+        bra     di_d
+di_1    jsr     PutNum
+di_d    puls    u
+di_nx   leau    8,u
+        bra     di_lp
+di_x    tst     tsonly          (only the time: done)
+        bne     di_r
+        lda     wpn             the weapon in hand: icon and name
+        cmpa    swpn
+        beq     di_r
+        sta     swpn
+        inc     jfill           (journalled: both screens)
+        ldu     #pwclr
+        jsr     DrawRects
+        ldd     #100*256+92
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldx     #wshape
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     DrawShape
+        ldd     #108*256+95
+        std     tcol
+        lda     #10
+        ldb     #8
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        clr     jfill
+di_r    rts
+pwclr   fcb     100,92,56,12,$88
+        fcb     $FF
+
+infotab fdb     level,slev
+        fcb     146,24,10,0
+        fdb     keys,skey
+        fcb     149,34,11,1
+        fdb     kills,skil
+        fcb     146,44,10,0
+        fdb     posx,spx
+        fcb     118,60,15,0
+        fdb     posy,spy
+        fcb     130,60,15,0
+        fdb     steps,sstp
+        fcb     146,70,15,0
+tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
+        fcb     128,80,14,0     are labels)
+        fdb     clock+2,stm+1
+        fcb     137,80,14,0
+        fdb     clock+1,stm+2
+        fcb     146,80,14,0
+        fdb     0
+
+
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
 * straight after, it's done), 14 the menu, 15 pause, 16 save and 17
@@ -9556,8 +9619,8 @@ ld_lp   lda     #2
         blo     ld_lp
         jsr     ld_back
         clr     mapmode         the 3D view, everything drawn anew
-        ldx     #shp
-        ldb     #8
+        ldx     #shp            (the panel's shadows, the time's too)
+        ldb     #11
         jsr     ld_ff
         ldx     #osg1
         ldb     #4

@@ -45,7 +45,7 @@ On a 512K machine the game reads its sounds from the disk as it starts, which ta
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder that **?** brings up the help.
+2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count, your play time so far (see [Levels and death](#levels-and-death)) and the weapon in your hand, and a reminder that **?** brings up the help.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
