@@ -34,6 +34,8 @@ ICONS = [
     ('mi_ky', ['........', '.yy.....', 'y..yyyyy', '.yy..y.y', '........']),
     ('mi_to', ['...ry...', '..ryyr..', '...rr...', '...ww...', '...ww...']),
     ('mi_wp', ['........', '..y.....', 'wwyWWWWW', '..y.....', '........']),
+    # a healing potion: a red flask with a pale neck
+    ('mi_po', ['...ww...', '...bb...', '..rrrr..', '.rrrrrr.', '..rrrr..']),
 ]
 # monsters, in their 3D colours (mcolor), eyes yellow
 MCOL = ['o', 't', 'g', 'G', 'W', 'r', 's', 'k', 'm', 'b', 'v']

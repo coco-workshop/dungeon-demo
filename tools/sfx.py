@@ -50,7 +50,7 @@ PCM = {'light': 29, 'gutter': 30, 'creak': 22, 'unlock': 23, 'hurt': 24, 'trap':
 MSG = [('m_open', 'creak'), ('m_unlock', 'unlock'), ('m_locked', 'rattle'), ('m_bump', 'thud'),
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
        ('m_hits', 'hurt'), ('m_trap', 'trap'), ('m_dies', 'dies'), ('m_key', 'pickup'),
-       ('m_take', 'pickup'), ('m_torch', 'light'), ('m_secret', 'found'), ('m_found', 'found'),
+       ('m_take', 'pickup'), ('m_pot', 'pickup'), ('m_torch', 'light'), ('m_secret', 'found'), ('m_found', 'found'),
        ('m_spot', 'found'), ('m_out', 'fizzle'), ('m_lower', 'gutter'), ('m_flick', 'gutter'),
        ('m_fwd', 'step'), ('m_back', 'step'), ('m_avoid', 'step')]
 

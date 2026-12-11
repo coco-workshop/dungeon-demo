@@ -69,6 +69,8 @@ O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
 O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
+O_POT   equ     11              healing potion (+POTHP hit points)
+POTHP   equ     10
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -445,9 +447,9 @@ km_nm   lda     tx
         blo     k_st
         clra
 k_st    sta     steps
-        inc     regen           heal 1 HP every 8 steps
+        inc     regen           heal 1 HP every 16 steps
         lda     regen
-        cmpa    #8
+        cmpa    #16
         blo     k_rg
         clr     regen
         lda     hp
@@ -467,6 +469,8 @@ k_rg    lda     posx            what is on the new square?
         lbeq    k_torch
         cmpa    #O_WPN
         lbeq    k_wpn
+        cmpa    #O_POT
+        lbeq    k_pot
         cmpa    #O_KTRAP
         bne     k_plain
         ldx     #m_avoid
@@ -547,6 +551,19 @@ k_torch clr     oval            a fresh torch
         sta     fuel
         ldx     #m_torch
         lda     #11
+        jmp     k_log
+k_pot   clr     oval            a healing potion: drunk at once
+        lda     posx
+        ldb     posy
+        jsr     SetObj
+        lda     hp
+        adda    #POTHP
+        cmpa    #MAXHP
+        bls     k_pt1
+        lda     #MAXHP
+k_pt1   sta     hp
+        ldx     #m_pot
+        lda     #12
         jmp     k_log
 k_wpn   lda     posx            a weapon: take it if it is better
         ldb     posy
@@ -910,8 +927,8 @@ k_stair lda     level
         jsr     EndScreen
         jmp     NewGame
 k_s1    inc     level
-        lda     hp              a breather on the stairs: +6 HP
-        adda    #6
+        lda     hp              a breather on the stairs: +4 HP
+        adda    #4
         cmpa    #MAXHP
         bls     k_s2
         lda     #MAXHP
@@ -936,9 +953,68 @@ k_s2    sta     hp
 * go on. The world waits meanwhile.
 ********************************************************************
 LevelScreen
-        jsr     DPmap           (drawn by LevelD, in the view data page)
-        jmp     LevelD
-ls_tail jsr     MapBack
+        clr     idleon          nothing moves while this is up
+        pshs    a
+        jsr     ToBuffer
+        clr     rx              a black view
+        clr     ry
+        ldd     #VIEWW*256+VIEWH
+        std     rw
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     ls_dn
+        jsr     PrintAt
+        fcb     16,10,10,0
+        fcc     "YOU ENTER THE DUNGEON"
+        fcb     0
+        jsr     PrintAt
+        fcb     6,98,11,0
+        fcc     "THE WAY OUT: TEN LEVELS DOWN"
+        fcb     0
+        bra     ls_lv
+ls_dn   jsr     PrintAt
+        fcb     15,10,10,0
+        fcc     "YOU DESCEND THE STAIRS"
+        fcb     0
+ls_lv   jsr     PrintAt
+        fcb     36,28,11,0
+        fcc     "LEVEL "
+        fcb     0
+        lda     level
+        jsr     PutNum2
+        ldu     #shsteps        a flight of steps
+        clr     cdark
+        ldd     #36*256+44
+        std     gx
+        ldd     #24*256+32
+        std     gw
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     18,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #36
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     54,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #63
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     69,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt
+        fcb     28,114,15,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
         jsr     Present
         ldx     #tdown          going down: a falling phrase, a
         ldb     level           semitone lower each level
@@ -968,8 +1044,18 @@ es_m    clrb
         jsr     AnyKey
         jmp     SndOff
 
+shsteps fcb     0,48,64,255,$44     steps going down to the right
+        fcb     64,96,128,255,$44
+        fcb     128,144,192,255,$44
+        fcb     192,192,255,255,$44
+        fcb     0,48,64,60,$AA
+        fcb     64,96,128,108,$AA
+        fcb     128,144,192,156,$AA
+        fcb     192,192,255,204,$AA
+        fcb     $FF
+
 ********************************************************************
-* MonAttack: the monster "mtype" strikes back (50% chance).
+* MonAttack: the monster "mtype" strikes back (5 times in 8).
 * Hurt: take "dmg" hit points (stops at 0).
 ********************************************************************
 MonAttack
@@ -977,10 +1063,10 @@ MonAttack
         ldb     atkdir          attacks from several sides show
         lda     #30             together): half a second
         sta     b,x
-        lda     #2
+        lda     #8              it hits 5 times in 8
         jsr     RandN
-        tsta
-        beq     ma_miss
+        cmpa    #3
+        blo     ma_miss
         ldx     #mdmg           1 .. max damage for this type
         ldb     mtype
         lda     b,x
@@ -1469,6 +1555,11 @@ gk_done
         lda     tx
         ldb     ty
         jsr     SetObj
+        lda     level           healing potions: one on every level,
+        cmpa    #6              two from level 6
+        blo     gp_1
+        jsr     gp_pot
+gp_1    jsr     gp_pot
         lda     level           a weapon from level 2: a sword,
         cmpa    #2              an axe from level 4; it lies in the
         blo     gw_done         hidden room
@@ -1494,7 +1585,9 @@ gk_done
 gw_1    sta     MHP-MAP,x
 gw_done
 
-        bsr     gn_cnt          monsters: 6 + level, up to 14
+        bsr     gn_cnt          monsters: 8 + level, up to 16
+        inc     gcnt
+        inc     gcnt
 gm_lp   jsr     RandFree
         lda     level           the first min(level+2, 11) of the
         adda    #2              types, weakest first (mpool): rats,
@@ -1536,6 +1629,12 @@ gt_lp   jsr     RandFree
         bne     gt_lp
         rts
 
+gp_pot  jsr     RandFree        a healing potion somewhere free
+        lda     #O_POT
+        sta     oval
+        lda     tx
+        ldb     ty
+        jmp     SetObj
 gn_cnt  lda     level
         adda    #6
         cmpa    #14
@@ -3825,7 +3924,14 @@ qsp_3    cmpa    #O_TORCH
         sta     fihgt
         ldb     #5
         jmp     FloorItem
-qsp_4    cmpa    #O_WPN
+qsp_4    cmpa    #O_POT
+        bne     qsp_4w
+        ldu     #obpot
+        lda     #24
+        sta     fihgt
+        ldb     #4
+        jmp     FloorItem
+qsp_4w   cmpa    #O_WPN
         bne     qsp_mon
         lda     bwx             which weapon (its type is in MHP)
         ldb     bwy
@@ -5389,12 +5495,12 @@ lk_nx   lda     adist
         lblo    lk_lp
         rts
 
-lkmap   fcb     0,6,0,8,3,4,7,5,9   object code -> akind
+lkmap   fcb     0,6,0,8,3,4,7,5,9,0,0,12  object code -> akind
 iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
-        fdb     shtorch,0,0
-        fdb     shtorch
+        fdb     shtorch,0,0     (10: a weapon, 11: darkness)
+        fdb     obpot
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
-        fdb     s_torch,0,s_dark
+        fdb     s_torch,0,s_dark,s_pot
 stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
 *                                   is right of it)
         fcb     6,197,32,8,$55      HP bar frame
@@ -5730,7 +5836,7 @@ mn_orc  fcc     "ORC"
         fcb     0
 mn_trl  fcc     "TROLL"
         fcb     0
-mhpini  fcb     4,5,6,7,9,11,16,5,8,12,18   hit points
+mhpini  fcb     5,6,8,9,11,14,20,7,10,15,22  hit points
 mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
 mhit    fcb     6,5,7,6,6,6,7,4,4,3,5       your chance in 8 to hit it
 mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, bright
@@ -5739,6 +5845,12 @@ mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, 
 * Shapes: x0,y0,x1,y1 in 16ths of the box (times 16), colour.
 * $01 = monster colour; $BB parts still show in the dark.
 * Status bar icons (same format as the shapes above)
+obpot   fcb     48,112,208,255,$DD  a potion: a round red flask,
+        fcb     80,80,176,112,$DD   its shoulders,
+        fcb     96,32,160,80,$99    a pale glass neck,
+        fcb     96,0,160,32,$EE     a cork,
+        fcb     80,144,112,192,$BB  and a glint (it shows in the dark)
+        fcb     $FF
 shtorch fcb     112,96,144,255,$EE
         fcb     80,16,176,96,$BB
         fcb     112,32,144,80,$DD
@@ -6024,6 +6136,8 @@ s_trap  fcc     "A TRAP"
         fcb     0
 s_torch fcc     "A TORCH"
         fcb     0
+s_pot   fcc     "A POTION"
+        fcb     0
 s_a     fcc     "A "
         fcb     0
 m_lower fcc     "YOUR TORCH BURNS LOWER."
@@ -6033,6 +6147,8 @@ m_flick fcc     "YOUR TORCH IS FLICKERING."
 m_out   fcc     "YOUR TORCH BURNS OUT. IT IS DARK!"
         fcb     0
 m_torch fcc     "YOU LIGHT A FRESH TORCH."
+        fcb     0
+m_pot   fcc     "YOU DRINK A HEALING POTION."
         fcb     0
 m_take  fcc     "YOU TAKE THE "
         fcb     0
@@ -6724,6 +6840,8 @@ msgsfx
         fdb     m_key
         fcb     13
         fdb     m_take
+        fcb     13
+        fdb     m_pot
         fcb     13
         fdb     m_torch
         fcb     4
@@ -8250,7 +8368,8 @@ kl_sh   ldu     #mapedge        the map's frame stays
         jmp     kl_end
 
 * the icon for each object (0: none, just floor)
-mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp
+mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp,0
+        fdb     mi_po
 
 * MapPg: DrawMap's work, here in the view data page with its icons.
 * Also counts the open squares, and those seen, for the caption.
@@ -8306,7 +8425,7 @@ dm_c3
         mul
         addd    #mi_m0
         bra     dm_ic
-dm_obj  cmpa    #O_WPN
+dm_obj  cmpa    #O_POT
         bhi     dm_flr
         lsla
         ldx     #mapicn
@@ -8911,6 +9030,10 @@ legend  fcb     4,3,14
         fdb     mi_m10
         fcc     "VAMPIRE"
         fcb     0
+        fcb     66,56,10
+        fdb     mi_po
+        fcc     "POTION"
+        fcb     0
         fcb     4,116,11
         fdb     0
         fcc     "ANY KEY: BACK"
@@ -8942,6 +9065,8 @@ mi_to   fcb     $44,$4D,$B4,$44,$44,$DB,$BD,$44,$44,$4D
         fcb     $D4,$44,$44,$4E,$E4,$44,$44,$4E,$E4,$44
 mi_wp   fcb     $44,$44,$44,$44,$44,$B4,$44,$44,$EE,$BA
         fcb     $AA,$AA,$44,$B4,$44,$44,$44,$44,$44,$44
+mi_po   fcb     $44,$4E,$E4,$44,$44,$49,$94,$44,$44,$DD
+        fcb     $DD,$44,$4D,$DD,$DD,$D4,$44,$DD,$DD,$44
 mi_m0   fcb     $44,$44,$44,$44,$44,$44,$43,$B4,$33,$33
         fcb     $33,$33,$44,$34,$43,$44,$44,$44,$44,$44
 mi_m1   fcb     $44,$44,$44,$EB,$E4,$44,$EE,$EE,$EE,$4E
@@ -8969,83 +9094,6 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
-* --- LevelD: the level screen (from LevelScreen, which shows it) ---
-LevelD
-        clr     idleon          nothing moves while this is up
-        pshs    a
-        jsr     ToBuffer
-        clr     rx              a black view
-        clr     ry
-        ldd     #VIEWW*256+VIEWH
-        std     rw
-        clr     rc
-        jsr     FillRect
-        puls    a
-        tsta
-        bne     ls_dn
-        jsr     PrintAt
-        fcb     16,10,10,0
-        fcc     "YOU ENTER THE DUNGEON"
-        fcb     0
-        jsr     PrintAt
-        fcb     6,98,11,0
-        fcc     "THE WAY OUT: TEN LEVELS DOWN"
-        fcb     0
-        bra     ls_lv
-ls_dn   jsr     PrintAt
-        fcb     15,10,10,0
-        fcc     "YOU DESCEND THE STAIRS"
-        fcb     0
-ls_lv   jsr     PrintAt
-        fcb     36,28,11,0
-        fcc     "LEVEL "
-        fcb     0
-        lda     level
-        jsr     PutNum2
-        ldu     #shsteps        a flight of steps
-        clr     cdark
-        ldd     #36*256+44
-        std     gx
-        ldd     #24*256+32
-        std     gw
-        jsr     DrawShape
-        jsr     PrintAt
-        fcb     18,86,12,0
-        fcc     "KILLS"
-        fcb     0
-        lda     #36
-        sta     tcol
-        lda     kills
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     54,86,12,0
-        fcc     "HP"
-        fcb     0
-        lda     #63
-        sta     tcol
-        lda     hp
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     69,86,12,0
-        fcc     "/30"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,114,15,0
-        fcc     "PRESS ANY KEY"
-        fcb     0
-        jmp     ls_tail
-
-shsteps fcb     0,48,64,255,$44     steps going down to the right
-        fcb     64,96,128,255,$44
-        fcb     128,144,192,255,$44
-        fcb     192,192,255,255,$44
-        fcb     0,48,64,60,$AA
-        fcb     64,96,128,108,$AA
-        fcb     128,144,192,156,$AA
-        fcb     192,192,255,204,$AA
-        fcb     $FF
-
-
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
 * straight after, it's done), 14 the menu, 15 pause, 16 save and 17
