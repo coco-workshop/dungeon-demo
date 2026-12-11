@@ -7,6 +7,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ### Added
 - **Healing potions:** a red flask on the floor, one on every level, two from level 6. Stepping on one drinks it: YOU DRINK A HEALING POTION., +10 HP (up to 30), with the pickup tinkle. It shows on the map and in its legend, and the Ahead line says A POTION.
+- The loading screen's LOADING... blinks a little faster (every 12 sectors read, about 30 times over the load).
 - **Your time as the score:** the end screen shows TIME h:mm:ss, play time only (the clock stops for the menu, help, the map's legend, pause and the level screens), saved with the game.
 
 ### Changed

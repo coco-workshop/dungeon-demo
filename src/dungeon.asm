@@ -6150,6 +6150,8 @@ m_torch fcc     "YOU LIGHT A FRESH TORCH."
         fcb     0
 m_pot   fcc     "YOU DRINK A HEALING POTION."
         fcb     0
+s_ldng  fcc     "LOADING..."        (the loading screen's)
+        fcb     0
 m_take  fcc     "YOU TAKE THE "
         fcb     0
 m_leave fcc     "YOU LEAVE THE "
@@ -7033,8 +7035,6 @@ ls_pg   sta     ,x+
         cmpa    #$40
         bne     ls_pg
         rts
-s_ldng  fcc     "LOADING..."
-        fcb     0
 LDX     equ     65
 PcmLoad jsr     LoadScr         first the loading screen
         ldd     $C000           Disk BASIC starts "DK"
@@ -7111,13 +7111,7 @@ pl_cmp  lda     ,x+
         sta     pl_pg           $2000 in turn
         sta     $FFA1
         ldy     #$2000
-pl_gr   bitb    #1              LOADING... flashes: on or off every
-        bne     pl_gr1          other granule (its colour, 11)
-        lda     plfl
-        eora    #$36
-        sta     plfl
-        sta     $FFBB
-pl_gr1  pshs    b               a granule: its track and sector
+pl_gr   pshs    b               a granule: its track and sector
         lsrb
         cmpb    #17             (track 17, the directory's, skipped)
         blo     pl_g1
@@ -7147,7 +7141,15 @@ pl_sec  cmpy    #$4000          a page full: the next
         sta     pl_pg
         sta     $FFA1
         ldy     #$2000
-pl_s1   tfr     y,x
+pl_s1   dec     plcnt           LOADING... flashes: on or off every
+        bne     pl_s2           PLBLK sectors (its colour, 11)
+        lda     #PLBLK
+        sta     plcnt
+        lda     plfl
+        eora    #$36
+        sta     plfl
+        sta     $FFBB
+pl_s2   tfr     y,x
         ldb     DCSEC
         bsr     pl_rd1
         bne     pl_end
@@ -7194,6 +7196,8 @@ pl_rd1  stb     DCSEC
         rts
 pl_pg   rmb     1
 plfl    fcb     $36             (colour 11 as it is: the first goes off)
+plcnt   fcb     PLBLK
+PLBLK   equ     12              (a granule is 9 sectors)
 plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
