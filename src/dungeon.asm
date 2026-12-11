@@ -201,7 +201,8 @@ st_dat  ldd     ,x++
         sta     $FF02           port B: all outputs (columns)
         lda     #$34            back to the data registers
         sta     $FF01
-        sta     $FF03
+        inca                    (and the vertical blank's IRQ on:
+        sta     $FF03           VIrq)
 
         jsr     GimeIni         the GIME: mode, MMU, palette, video
 
@@ -209,12 +210,16 @@ st_dat  ldd     ,x++
         sta     $FEF4           $FEF4: a jump to the player there
         ldd     #Firq
         std     $FEF5
+        lda     #$7E            the IRQ vector ($FFF8) leads to $FEF7:
+        sta     $FEF7           a jump to VIrq, each vertical blank
+        ldd     #VIrq
+        std     $FEF8
         lda     #$80            the DAC to its middle, and on
         sta     $FF20
         lda     #$3C
         sta     $FF23
         jsr     PcmChk          the samples loaded (PcmLoad)?
-        andcc   #$BF            FIRQs on (IRQs stay off); the timer
+        andcc   #$AF            FIRQs and IRQs on; the timer's FIRQ
 *                               runs only while a sound plays
 
 * --- draw the first screen ----------------------------------------
@@ -268,6 +273,9 @@ NewGame lda     #MAXHP
         clr     kills
         clr     steps
         clr     regen
+        ldd     #0              the clock from 0
+        std     clock
+        std     clock+2
         jsr     NewLevel
         clra                    the "you enter the dungeon" screen
         jsr     LevelScreen
@@ -1634,7 +1642,9 @@ rf_lp   lda     #MAPW-3
 * test ($FF00) for each key: the arrows are row 3, columns 3-6;
 * M is row 1, column 5.
 ********************************************************************
-GetKey  lda     pendk           a key chosen from the menu
+GetKey  ldb     #1              the clock runs (AnyKey stops it)
+        stb     clkon
+        lda     pendk           a key chosen from the menu
         beq     gk_00
         clr     pendk
         rts
@@ -1646,7 +1656,11 @@ gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for
         clr     gkidle
         bra     gk_scan
-gk_rel  clr     $FF02           drive every column low
+gk_rel  tst     klatch          (a new key, while the last is held)
+        bne     gk_00
+        clra                    drive every column low (a STA: CLR
+        sta     $FF02           reads it first, and that read would
+*                               clear the vertical blank's IRQ)
         lda     $FF00
         ora     #$80            ignore the joystick comparator
         inca                    $FF (no key) -> 0
@@ -1657,9 +1671,9 @@ gk_dly  leax    -1,x
 gk_scan ldd     tick            count scan passes (seeds the dice)
         addd    #1
         std     tick
-        lda     $FF03           a vertical blank since the last look:
-        bpl     gk_s1           1/60 s of the world goes by
-        lda     $FF02           (reading it clears the flag)
+        tst     vflag           a vertical blank since the last look:
+        beq     gk_s1           1/60 s of the world goes by
+        clr     vflag
         jsr     Idle
         tst     ievent
         beq     gk_s1
@@ -1680,32 +1694,62 @@ gk_nxt  lda     ,x+
         bra     gk_nxt
 gk_hit  tfr     b,a
         sta     kheld           (this key is down: don't latch it)
+        clr     klatch          (nor if VIrq just did)
         rts
+
+* VIrq: the vertical blank's IRQ, 60 times a second, whatever the
+* game is doing. It tells WaitVBL and the waits for keys (vflag),
+* runs the clock (frames, seconds, minutes, hours) while clkon, and
+* looks at the keyboard (KeyPeek), so a key pressed while something
+* is drawn isn't lost
+VIrq    lda     $FF02           acknowledge it (and the column driven:
+        ldb     #1              put back at the end)
+        stb     vflag
+        tst     clkon
+        beq     vi_k
+        ldx     #clock
+        ldb     #60             60 frames, seconds and minutes: carry
+vi_c    inc     ,x              to the next
+        cmpb    ,x+
+        bne     vi_k
+        clr     -1,x
+        cmpx    #clock+3
+        blo     vi_c
+        inc     ,x              hours
+vi_k    pshs    a
+        jsr     KeyPeek
+        puls    a
+        sta     $FF02
+        rti
 
 * KeyPeek: a quick look at the keyboard while a move is drawn. A key
 * pressed after the last one was let go is latched for GetKey, so a
 * quick tap during drawing isn't lost. Keeps all registers.
 KeyPeek pshs    d,x
-        clr     $FF02           any key down?
+        clra                    any key down?
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
         bne     kp_dn
         clr     kheld           none: the last key has been let go
         puls    d,x,pc
-kp_dn   tst     kheld           still the key that started this move
-        bne     kp_x
+kp_dn   lda     kheld           $FF: all that's down is old (AnyKey)
+        inca
+        beq     kp_x
         tst     klatch          (one is enough)
         bne     kp_x
-        ldx     #keytab
+        ldx     #keytab         a key down that isn't the one held
         ldb     #1
 kp_nxt  lda     ,x+
         beq     kp_x
         sta     $FF02
         lda     $FF00
         bita    ,x+
-        beq     kp_hit
-        incb
+        bne     kp_no
+        cmpb    kheld
+        bne     kp_hit
+kp_no   incb
         bra     kp_nxt
 kp_hit  stb     klatch
         stb     kheld
@@ -1730,29 +1774,32 @@ keytab  fcb     $F7,$08         UP
 
 * AnyKey: wait for every key to be let go, then for any key at all
 * (the title, level and end screens). Counts "tick" as it waits.
-AnyKey  clr     $FF02           drive every column low
+AnyKey  clr     clkon           (the clock stops while it waits)
+ak_rel  clra                    drive every column low
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
-        bne     AnyKey
+        bne     ak_rel
         ldx     #2000
 ak_dly  leax    -1,x
         bne     ak_dly
 ak_lp   ldd     tick
         addd    #1
         std     tick
-        lda     $FF03           each 1/60 s: akhook, if set (the
-        bpl     ak_k            title's torches)
-        lda     $FF02
+        tst     vflag           each 1/60 s: akhook, if set (the
+        beq     ak_k            title's torches)
+        clr     vflag
         ldx     akhook
         beq     ak_k
         jsr     ,x
-ak_k    clr     $FF02
+ak_k    clra
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
         beq     ak_lp
-        lda     #1              this key is down: not a move
+        lda     #$FF            the keys down now aren't moves
         sta     kheld
         clr     klatch
 ak_got  rts
@@ -4223,10 +4270,13 @@ mp_0    ldx     #scrpg          5 pages per screen (36000 bytes):
 scrpg   fcb     $30,$3B         first page of screen A, screen B
 
 * WaitVBL: wait for the start of vertical blank
-WaitVBL lda     $FF02           clear the VSYNC flag (PIA0 CB1)...
-bl_vbl  lda     $FF03           ...and wait for it to set again
+WaitVBL clr     vflag           VIrq sets it (or, with IRQs off,
+bl_vbl  tst     vflag           at start, the PIA's flag)
+        bne     bl_x
+        lda     $FF03
         bpl     bl_vbl
-        rts
+        lda     $FF02
+bl_x    rts
 
 * FillRect target: the (hidden) screen; the view is drawn straight
 * into it now that the screens are flipped
@@ -6037,6 +6087,8 @@ m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
 * Player state
 ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
+vflag   fcb     0               VIrq: a vertical blank since cleared
+clkon   fcb     0               VIrq: the clock runs
 posx    fcb     1
 posy    fcb     1
 facing  fcb     2                   0 N, 1 E, 2 S, 3 W
@@ -6288,6 +6340,7 @@ atkdir  rmb     1               map direction an attack comes from
 hitt    rmb     4               per map direction: ticks left to show
 hitc    rmb     4               ...its attack indicator, red hit/yellow miss
 hd      rmb     1
+clock   rmb     4               play time: frames, s, min, hours (VIrq)
 foeo    rmb     4               monster on each side of your square
 foeh    rmb     4               (by map direction), its hit points,
 foehm   rmb     4               its home square
@@ -9405,10 +9458,12 @@ sv_lp   lda     #3
         lbra    sv_say
 sv_err  ldx     #m_dkerr
         lda     #13
-sv_say  pshs    a,x
+sv_say  tst     dskok           (without Disk BASIC, DskOn never ran:
+        beq     sv_s2           nothing to put back)
+        pshs    a,x
         jsr     DskOff
         puls    a,x
-        jsr     LogLine
+sv_s2   jsr     LogLine
         jmp     ks_end
 
 * LoadD: load the saved game (asked first by DataKey)
@@ -9570,7 +9625,7 @@ df_63
         lda     QBUF+810
         sta     $FFA6
         sta     $FFD9
-        andcc   #$BF            FIRQs on again (the sound: IRQs stay off)
+        andcc   #$AF            FIRQs and IRQs on again
         rts
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
@@ -9587,7 +9642,7 @@ DskSwap ldx     #$097E          its RAM, as it was at start
         ldb     #7
         bsr     Swap
         ldx     #$FEF4
-        ldb     #6
+        ldb     #7
         bsr     Swap
         ldx     #DCOPC          its variables, where our sound player
         ldu     #QBUF+800       lives now
@@ -9690,13 +9745,15 @@ m_nodsk fcc     "NEEDS DISK BASIC."
 * What else DSKCON needs while it runs (changing places with what's
 * there): BASIC's ZERO ($8A, its time-outs count from it), Color
 * BASIC's delay at $A7D1 (it waits there for the motor), and, as it
-* lets interrupts in, FIRQ and IRQ vectors that just return
+* lets interrupts in, FIRQ and IRQ vectors that just return (the
+* vertical blank's IRQ acknowledged: the game's clock stops)
 dbz     fdb     0
 dbdly   fcb     $9E,$8A         LDX <$8A
         fcb     $30,$1F         LEAX -1,X
         fcb     $26,$FC         BNE *-2
         fcb     $39             RTS
-dbirq   fcb     $3B,$3B,$3B,$3B,$3B,$3B   RTI
+dbirq   fcb     $3B,$3B,$3B     FIRQ: RTI
+        fcb     $B6,$FF,$02,$3B IRQ: LDA $FF02 (acknowledged), RTI
 * EndD: the end screen (from EndScreen, which shows it)
 EndD
         clr     idleon
@@ -9761,6 +9818,27 @@ es_com  stx     esshp
         fcb     69,86,12,0
         fcc     "/30"
         fcb     0
+        jsr     PrintAt         the time it took (play time only)
+        fcb     28,98,14,0
+        fcc     "TIME "
+        fcb     0
+        ldx     #clock+3        hours, minutes, seconds
+ed_t    lda     ,x
+        cmpa    #99
+        bls     ed_t1
+        lda     #99
+ed_t1   pshs    x
+        jsr     PutNum2
+        puls    x
+        cmpx    #clock+1
+        beq     ed_tx
+        lda     #$3A           :
+        pshs    x
+        jsr     PutChar
+        puls    x
+        leax    -1,x
+        bra     ed_t
+ed_tx
         jsr     PrintAt
         fcb     19,110,15,0
         fcc     "PRESS A KEY TO PLAY"
