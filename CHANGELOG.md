@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
+## [0.23.0] - 2026-12-11
 
 ### Added
 - **Healing potions:** a red flask on the floor, one on every level, two from level 6. Stepping on one drinks it: YOU DRINK A HEALING POTION., +10 HP (up to 30), with the pickup tinkle. It shows on the map and in its legend, and the Ahead line says A POTION.
