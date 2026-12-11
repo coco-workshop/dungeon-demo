@@ -2515,6 +2515,13 @@ dv_d    ldx     #hitt           showing: an arrow on the side of the
         ldb     hd              view it is on now
         tst     b,x
         beq     dv_n
+        ldx     #foeo           (unless nothing is there now: it
+        tst     b,x             died, or you moved away. Then the
+        bne     dv_s            arrow goes at once)
+        ldx     #hitt
+        clr     b,x
+        bra     dv_n
+dv_s
         ldx     #hitc
         lda     b,x
         sta     rc
