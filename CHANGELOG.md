@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Changed
+- **Fighting in the dark is harder:** with your torch out, your chance to hit is 2 in 8 less (a wraith, already the hardest to hit, goes from 3 in 8 to 1 in 8 with a dagger).
+- The user guide no longer says you miss small, quick monsters more often: the hardest to hit are orcs, trolls and wraiths.
+
 ## [0.23.0] - 2026-12-11
 
 ### Added

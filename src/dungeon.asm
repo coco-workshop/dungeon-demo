@@ -850,7 +850,10 @@ k_fsgo  ldx     #wrec           a blow takes a moment, longer
         ldx     #whit
         ldb     wpn
         adda    b,x
-        cmpa    ,s+
+        tst     fuel            in the dark (the torch out): 2 less
+        bne     k_flit
+        suba    #2
+k_flit  cmpa    ,s+
         bhi     k_fhit
         lda     #11             "YOU MISS THE <MONSTER>."
         jsr     LogStart

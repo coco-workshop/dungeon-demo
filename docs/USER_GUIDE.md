@@ -178,7 +178,7 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 - Your square has room for **one monster on each of its four sides**. You see the one on the side you face, close up.
 - **Space** attacks the monster on the side you face. Turn to face another.
 - **Each blow takes a moment.** Pressing SPACE faster won't make you strike faster.
-- **You can miss,** more often against small, quick things, and a better weapon hits harder and a little more often.
+- **You can miss,** more often against the tougher monsters (orcs, trolls, and wraiths most of all), and a better weapon hits harder and a little more often. **In the dark**, with your torch out, you miss more: you're fighting what you can't see.
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
 - **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together. An arrow goes as soon as there's nothing on that side any more.
 
