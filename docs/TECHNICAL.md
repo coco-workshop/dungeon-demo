@@ -46,13 +46,17 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | your chance to hit, a blow's recovery | `mhit`, `whit` and `wrec` |
 | weapons | `wdmg` and `wnames` |
 | how many monsters, traps, doors, rooms and secret doors | `Generate` (`gn_cnt` and the counts above each placing loop) |
+| healing potions: how many, how much they heal | `gp_pot` and the level test before it in `Generate`; `POTHP` |
+| healing as you walk, and on the stairs | `regen` (every 16 steps) after a step; `k_s1` (+4) |
+| how often a monster hits | `MonAttack` (5 in 8) |
+| the play clock, and its place on the panel | `VIrq` (`clock`, `clkon`), `tinfo` and `labels` (TIME), `TimeShow` |
 | the hidden room | `Generate`: `hidx`/`hidy`, and the torch and weapon placed in it |
 | the number of levels | `LASTLV` |
 | how fast the torch burns | `Idle`: one unit every 128 ticks (`anda #127`) |
 | the view's geometry, light bands, floor grid | [tools/gen3d.py](../tools/gen3d.py) |
 | messages | the `m_` strings near the end of [src/dungeon.asm](../src/dungeon.asm) |
 | the help pages | `hlp1` and `hlp2` (lines of x, row, colour and text) |
-| the game menu | `mnpg` (its lines, as for the help pages), `mn_son` and friends (the switches), `mnkeys` (what 1-6 do) |
+| the game menu | `mnpg` (its lines, as for the help pages), `mn_son` and friends (the switches), `mnkeys` (what 1-5 do) |
 | the letters | [tools/genfont.py](../tools/genfont.py) |
 | a synthesized sound, the music, which message plays what | [tools/sfx.py](../tools/sfx.py) (`SFX`, `TUNES`, `MSG`, and `PCM` for the messages that have a sample) |
 | a sampled sound | its function in [tools/pcm.py](../tools/pcm.py), then run it and build |

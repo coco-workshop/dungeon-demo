@@ -11,7 +11,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | 6309 | found at start-up and switched to native mode |
 | Sound | a FIRQ for the 6-bit DAC: synthesized at 3,000 samples a second, or sampled at 5,000-8,000 on 512K |
 | Disk | `DUNGEON.BIN`, 28K in seven blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
-| Source | one 9,000-line assembly file and twenty-three Python tools |
+| Source | one 10,000-line assembly file and twenty-three Python tools |
 
 **Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 
@@ -85,7 +85,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$0800-$0BFF` | the text journal (1K) |
 | `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
 | `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
-| `$0E00-$4B91` | the program and its variables |
+| `$0E00-$4B5C` | the program and its variables |
 | `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the code that reads the sounds and sets up the GIME, the title screen and its tune, the sprites and the font, all used or copied at start |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
@@ -97,7 +97,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | Pages | What |
 |---|---|
 | `$30-$34` and `$3B-$3F` | the two screens, 36,000 bytes each (the second stops short of the constant page in `$3F`) |
-| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the map's icons and code, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
+| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the game menu, the map's icons, code and legend, the info panel's drawing, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
 | `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, and the end screen's drawing; 1.2K from `$1928`, loaded straight there) |
 | `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
@@ -181,7 +181,7 @@ Everything is built by Python scripts in the repository; no other tools are need
 
 - **Its own 6809 assembler**, in about 130 lines ([tools/asm6809.py](../tools/asm6809.py)), with `phase` and `<` for the direct page. It refuses a label defined twice. (The few 6309 instructions are written as bytes.)
 - **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster and object sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), the map's icons ([tools/mapicons.py](../tools/mapicons.py)), the font ([tools/genfont.py](../tools/genfont.py)), the synthesized sounds and tunes ([tools/sfx.py](../tools/sfx.py)), and the sampled sounds ([tools/pcm.py](../tools/pcm.py)).
-- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank, the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads and writes a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
+- **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank (and its IRQ), the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads and writes a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
 - **Robot players.** [tools/autopilot.py](../tools/autopilot.py) plays hundreds of key presses, checking every level it makes and stopping if the program goes astray. [tools/stress.py](../tools/stress.py) fills memory with random bytes first, as a real machine would have, and presses random keys at random moments. [tools/balance.py](../tools/balance.py) plays whole games like a steady player, which is how the game was balanced.
 - **A view comparer** ([tools/viewdiff.py](../tools/viewdiff.py)) draws the same views with two builds and compares them byte for byte. Every speed-up was checked with it.
 - **A profiler** ([tools/prof.py](../tools/prof.py)) and a cycle counter ([tools/cmpcycles.py](../tools/cmpcycles.py)).
