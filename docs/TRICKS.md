@@ -85,7 +85,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$0800-$0BFF` | the text journal (1K) |
 | `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
 | `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
-| `$0E00-$4B5C` | the program and its variables |
+| `$0E00-$4B63` | the program and its variables |
 | `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the code that reads the sounds and sets up the GIME, the title screen and its tune, the sprites and the font, all used or copied at start |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
