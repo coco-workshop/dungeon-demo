@@ -69,6 +69,8 @@ O_TORCH equ     8               spare torch
 O_WPN   equ     9               weapon (its type is kept in MHP)
 O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
+O_POT   equ     11              healing potion (+POTHP hit points)
+POTHP   equ     10
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -119,7 +121,8 @@ L2IMG   equ     low2img-$8000-LOW2  (LOW2's image, as loaded at $6000)
 QBUF    equ     MAP+7*NCELL     the flood queue: scratch for saving
 SVBEG   equ     posx            what a saved game holds: the player's
 SVSEC   equ     (MAP+7*NCELL-SVBEG+255)/256  state and the level
-SVPG    equ     $FA00           the save page (see the end)
+SVPG    equ     $F928           the save page (see the end): just
+*                               above the sprites, in the work page
 LOW2    equ     $0C00           more code, below the stack (which never
 *                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
@@ -200,7 +203,8 @@ st_dat  ldd     ,x++
         sta     $FF02           port B: all outputs (columns)
         lda     #$34            back to the data registers
         sta     $FF01
-        sta     $FF03
+        inca                    (and the vertical blank's IRQ on:
+        sta     $FF03           VIrq)
 
         jsr     GimeIni         the GIME: mode, MMU, palette, video
 
@@ -208,12 +212,16 @@ st_dat  ldd     ,x++
         sta     $FEF4           $FEF4: a jump to the player there
         ldd     #Firq
         std     $FEF5
+        lda     #$7E            the IRQ vector ($FFF8) leads to $FEF7:
+        sta     $FEF7           a jump to VIrq, each vertical blank
+        ldd     #VIrq
+        std     $FEF8
         lda     #$80            the DAC to its middle, and on
         sta     $FF20
         lda     #$3C
         sta     $FF23
         jsr     PcmChk          the samples loaded (PcmLoad)?
-        andcc   #$BF            FIRQs on (IRQs stay off); the timer
+        andcc   #$AF            FIRQs and IRQs on; the timer's FIRQ
 *                               runs only while a sound plays
 
 * --- draw the first screen ----------------------------------------
@@ -267,6 +275,9 @@ NewGame lda     #MAXHP
         clr     kills
         clr     steps
         clr     regen
+        ldd     #0              the clock from 0
+        std     clock
+        std     clock+2
         jsr     NewLevel
         clra                    the "you enter the dungeon" screen
         jsr     LevelScreen
@@ -436,9 +447,9 @@ km_nm   lda     tx
         blo     k_st
         clra
 k_st    sta     steps
-        inc     regen           heal 1 HP every 8 steps
+        inc     regen           heal 1 HP every 16 steps
         lda     regen
-        cmpa    #8
+        cmpa    #16
         blo     k_rg
         clr     regen
         lda     hp
@@ -458,6 +469,8 @@ k_rg    lda     posx            what is on the new square?
         lbeq    k_torch
         cmpa    #O_WPN
         lbeq    k_wpn
+        cmpa    #O_POT
+        lbeq    k_pot
         cmpa    #O_KTRAP
         bne     k_plain
         ldx     #m_avoid
@@ -538,6 +551,19 @@ k_torch clr     oval            a fresh torch
         sta     fuel
         ldx     #m_torch
         lda     #11
+        jmp     k_log
+k_pot   clr     oval            a healing potion: drunk at once
+        lda     posx
+        ldb     posy
+        jsr     SetObj
+        lda     hp
+        adda    #POTHP
+        cmpa    #MAXHP
+        bls     k_pt1
+        lda     #MAXHP
+k_pt1   sta     hp
+        ldx     #m_pot
+        lda     #12
         jmp     k_log
 k_wpn   lda     posx            a weapon: take it if it is better
         ldb     posy
@@ -785,6 +811,8 @@ kh_end  inc     jfill           put the panel back (journalled, so
         std     2,x
         std     4,x
         std     6,x
+        std     8,x             (and the time)
+        sta     10,x
         jmp     k_fin2
 
 
@@ -901,8 +929,8 @@ k_stair lda     level
         jsr     EndScreen
         jmp     NewGame
 k_s1    inc     level
-        lda     hp              a breather on the stairs: +6 HP
-        adda    #6
+        lda     hp              a breather on the stairs: +4 HP
+        adda    #4
         cmpa    #MAXHP
         bls     k_s2
         lda     #MAXHP
@@ -932,10 +960,8 @@ LevelScreen
         jsr     ToBuffer
         clr     rx              a black view
         clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
+        ldd     #VIEWW*256+VIEWH
+        std     rw
         clr     rc
         jsr     FillRect
         puls    a
@@ -1007,74 +1033,9 @@ ls_lv   jsr     PrintAt
 * new game.
 ********************************************************************
 EndScreen
-        clr     idleon
-        sta     endwin          (its music, at the end)
-        pshs    a
-        jsr     ToBuffer
-        clr     rx
-        clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        puls    a
-        tsta
-        bne     es_win
-        jsr     PrintAt
-        fcb     28,10,13,0
-        fcc     "YOU HAVE DIED"
-        fcb     0
-        jsr     PrintAt
-        fcb     31,26,10,0
-        fcc     "ON LEVEL "
-        fcb     0
-        ldx     #shskull
-        bra     es_com
-es_win  jsr     PrintAt
-        fcb     15,10,11,0
-        fcc     "YOU ESCAPED THE DEPTHS"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,26,10,0
-        fcc     "ALL LEVELS "
-        fcb     0
-        ldx     #shchest
-es_com  stx     esshp
-        lda     level
-        jsr     PutNum2
-        clr     cdark           the picture
-        ldd     #36*256+40
-        std     gx
-        ldd     #24*256+34
-        std     gw
-        ldu     esshp
-        jsr     DrawShape
-        jsr     PrintAt
-        fcb     18,86,12,0
-        fcc     "KILLS"
-        fcb     0
-        lda     #36
-        sta     tcol
-        lda     kills
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     54,86,12,0
-        fcc     "HP"
-        fcb     0
-        lda     #63
-        sta     tcol
-        lda     hp
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     69,86,12,0
-        fcc     "/30"
-        fcb     0
-        jsr     PrintAt
-        fcb     19,110,15,0
-        fcc     "PRESS A KEY TO PLAY"
-        fcb     0
+        ldx     #EndD           (drawn by EndD, in the save page)
+        jmp     Go36
+es_tail jsr     MapBack
         jsr     Present
         ldx     #tdeath         a dirge, or daylight, till a key
         tst     endwin
@@ -1084,23 +1045,6 @@ es_m    clrb
         jsr     Music
         jsr     AnyKey
         jmp     SndOff
-
-shskull fcb     48,0,208,144,$AA    a skull
-        fcb     80,144,176,208,$AA
-        fcb     80,48,112,96,$00
-        fcb     144,48,176,96,$00
-        fcb     120,104,136,128,$00
-        fcb     96,176,104,208,$00
-        fcb     120,176,128,208,$00
-        fcb     144,176,152,208,$00
-        fcb     $FF
-shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
-        fcb     16,32,240,64,$EE
-        fcb     16,128,240,144,$00
-        fcb     112,112,144,176,$BB
-        fcb     32,0,96,32,$BB
-        fcb     128,8,224,32,$BB
-        fcb     $FF
 
 shsteps fcb     0,48,64,255,$44     steps going down to the right
         fcb     64,96,128,255,$44
@@ -1113,7 +1057,7 @@ shsteps fcb     0,48,64,255,$44     steps going down to the right
         fcb     $FF
 
 ********************************************************************
-* MonAttack: the monster "mtype" strikes back (50% chance).
+* MonAttack: the monster "mtype" strikes back (5 times in 8).
 * Hurt: take "dmg" hit points (stops at 0).
 ********************************************************************
 MonAttack
@@ -1121,10 +1065,10 @@ MonAttack
         ldb     atkdir          attacks from several sides show
         lda     #30             together): half a second
         sta     b,x
-        lda     #2
+        lda     #8              it hits 5 times in 8
         jsr     RandN
-        tsta
-        beq     ma_miss
+        cmpa    #3
+        blo     ma_miss
         ldx     #mdmg           1 .. max damage for this type
         ldb     mtype
         lda     b,x
@@ -1613,6 +1557,11 @@ gk_done
         lda     tx
         ldb     ty
         jsr     SetObj
+        lda     level           healing potions: one on every level,
+        cmpa    #6              two from level 6
+        blo     gp_1
+        jsr     gp_pot
+gp_1    jsr     gp_pot
         lda     level           a weapon from level 2: a sword,
         cmpa    #2              an axe from level 4; it lies in the
         blo     gw_done         hidden room
@@ -1638,7 +1587,9 @@ gk_done
 gw_1    sta     MHP-MAP,x
 gw_done
 
-        bsr     gn_cnt          monsters: 6 + level, up to 14
+        bsr     gn_cnt          monsters: 8 + level, up to 16
+        inc     gcnt
+        inc     gcnt
 gm_lp   jsr     RandFree
         lda     level           the first min(level+2, 11) of the
         adda    #2              types, weakest first (mpool): rats,
@@ -1680,6 +1631,12 @@ gt_lp   jsr     RandFree
         bne     gt_lp
         rts
 
+gp_pot  jsr     RandFree        a healing potion somewhere free
+        lda     #O_POT
+        sta     oval
+        lda     tx
+        ldb     ty
+        jmp     SetObj
 gn_cnt  lda     level
         adda    #6
         cmpa    #14
@@ -1786,7 +1743,9 @@ rf_lp   lda     #MAPW-3
 * test ($FF00) for each key: the arrows are row 3, columns 3-6;
 * M is row 1, column 5.
 ********************************************************************
-GetKey  lda     pendk           a key chosen from the menu
+GetKey  ldb     #1              the clock runs (AnyKey stops it)
+        stb     clkon
+        lda     pendk           a key chosen from the menu
         beq     gk_00
         clr     pendk
         rts
@@ -1798,7 +1757,11 @@ gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for
         clr     gkidle
         bra     gk_scan
-gk_rel  clr     $FF02           drive every column low
+gk_rel  tst     klatch          (a new key, while the last is held)
+        bne     gk_00
+        clra                    drive every column low (a STA: CLR
+        sta     $FF02           reads it first, and that read would
+*                               clear the vertical blank's IRQ)
         lda     $FF00
         ora     #$80            ignore the joystick comparator
         inca                    $FF (no key) -> 0
@@ -1809,11 +1772,16 @@ gk_dly  leax    -1,x
 gk_scan ldd     tick            count scan passes (seeds the dice)
         addd    #1
         std     tick
-        lda     $FF03           a vertical blank since the last look:
-        bpl     gk_s1           1/60 s of the world goes by
-        lda     $FF02           (reading it clears the flag)
+        tst     vflag           a vertical blank since the last look:
+        beq     gk_s1           1/60 s of the world goes by
+        clr     vflag
         jsr     Idle
-        tst     ievent
+        lda     clock+1         a new second: show it
+        cmpa    lsec
+        beq     gk_ie
+        sta     lsec
+        jsr     TimeShow
+gk_ie   tst     ievent
         beq     gk_s1
         clr     ievent          something to show: return 0
         lda     #1
@@ -1832,32 +1800,62 @@ gk_nxt  lda     ,x+
         bra     gk_nxt
 gk_hit  tfr     b,a
         sta     kheld           (this key is down: don't latch it)
+        clr     klatch          (nor if VIrq just did)
         rts
+
+* VIrq: the vertical blank's IRQ, 60 times a second, whatever the
+* game is doing. It tells WaitVBL and the waits for keys (vflag),
+* runs the clock (frames, seconds, minutes, hours) while clkon, and
+* looks at the keyboard (KeyPeek), so a key pressed while something
+* is drawn isn't lost
+VIrq    lda     $FF02           acknowledge it (and the column driven:
+        ldb     #1              put back at the end)
+        stb     vflag
+        tst     clkon
+        beq     vi_k
+        ldx     #clock
+        ldb     #60             60 frames, seconds and minutes: carry
+vi_c    inc     ,x              to the next
+        cmpb    ,x+
+        bne     vi_k
+        clr     -1,x
+        cmpx    #clock+3
+        blo     vi_c
+        inc     ,x              hours
+vi_k    pshs    a
+        jsr     KeyPeek
+        puls    a
+        sta     $FF02
+        rti
 
 * KeyPeek: a quick look at the keyboard while a move is drawn. A key
 * pressed after the last one was let go is latched for GetKey, so a
 * quick tap during drawing isn't lost. Keeps all registers.
 KeyPeek pshs    d,x
-        clr     $FF02           any key down?
+        clra                    any key down?
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
         bne     kp_dn
         clr     kheld           none: the last key has been let go
         puls    d,x,pc
-kp_dn   tst     kheld           still the key that started this move
-        bne     kp_x
+kp_dn   lda     kheld           $FF: all that's down is old (AnyKey)
+        inca
+        beq     kp_x
         tst     klatch          (one is enough)
         bne     kp_x
-        ldx     #keytab
+        ldx     #keytab         a key down that isn't the one held
         ldb     #1
 kp_nxt  lda     ,x+
         beq     kp_x
         sta     $FF02
         lda     $FF00
         bita    ,x+
-        beq     kp_hit
-        incb
+        bne     kp_no
+        cmpb    kheld
+        bne     kp_hit
+kp_no   incb
         bra     kp_nxt
 kp_hit  stb     klatch
         stb     kheld
@@ -1882,29 +1880,32 @@ keytab  fcb     $F7,$08         UP
 
 * AnyKey: wait for every key to be let go, then for any key at all
 * (the title, level and end screens). Counts "tick" as it waits.
-AnyKey  clr     $FF02           drive every column low
+AnyKey  clr     clkon           (the clock stops while it waits)
+ak_rel  clra                    drive every column low
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
-        bne     AnyKey
+        bne     ak_rel
         ldx     #2000
 ak_dly  leax    -1,x
         bne     ak_dly
 ak_lp   ldd     tick
         addd    #1
         std     tick
-        lda     $FF03           each 1/60 s: akhook, if set (the
-        bpl     ak_k            title's torches)
-        lda     $FF02
+        tst     vflag           each 1/60 s: akhook, if set (the
+        beq     ak_k            title's torches)
+        clr     vflag
         ldx     akhook
         beq     ak_k
         jsr     ,x
-ak_k    clr     $FF02
+ak_k    clra
+        sta     $FF02
         lda     $FF00
         ora     #$80
         inca
         beq     ak_lp
-        lda     #1              this key is down: not a move
+        lda     #$FF            the keys down now aren't moves
         sta     kheld
         clr     klatch
 ak_got  rts
@@ -2667,6 +2668,13 @@ dv_d    ldx     #hitt           showing: an arrow on the side of the
         ldb     hd              view it is on now
         tst     b,x
         beq     dv_n
+        ldx     #foeo           (unless nothing is there now: it
+        tst     b,x             died, or you moved away. Then the
+        bne     dv_s            arrow goes at once)
+        ldx     #hitt
+        clr     b,x
+        bra     dv_n
+dv_s
         ldx     #hitc
         lda     b,x
         sta     rc
@@ -3923,7 +3931,14 @@ qsp_3    cmpa    #O_TORCH
         sta     fihgt
         ldb     #5
         jmp     FloorItem
-qsp_4    cmpa    #O_WPN
+qsp_4    cmpa    #O_POT
+        bne     qsp_4w
+        ldu     #obpot
+        lda     #24
+        sta     fihgt
+        ldb     #4
+        jmp     FloorItem
+qsp_4w   cmpa    #O_WPN
         bne     qsp_mon
         lda     bwx             which weapon (its type is in MHP)
         ldb     bwy
@@ -4368,10 +4383,13 @@ mp_0    ldx     #scrpg          5 pages per screen (36000 bytes):
 scrpg   fcb     $30,$3B         first page of screen A, screen B
 
 * WaitVBL: wait for the start of vertical blank
-WaitVBL lda     $FF02           clear the VSYNC flag (PIA0 CB1)...
-bl_vbl  lda     $FF03           ...and wait for it to set again
+WaitVBL clr     vflag           VIrq sets it (or, with IRQs off,
+bl_vbl  tst     vflag           at start, the PIA's flag)
+        bne     bl_x
+        lda     $FF03
         bpl     bl_vbl
-        rts
+        lda     $FF02
+bl_x    rts
 
 * FillRect target: the (hidden) screen; the view is drawn straight
 * into it now that the screens are flipped
@@ -5484,12 +5502,12 @@ lk_nx   lda     adist
         lblo    lk_lp
         rts
 
-lkmap   fcb     0,6,0,8,3,4,7,5,9   object code -> akind
+lkmap   fcb     0,6,0,8,3,4,7,5,9,0,0,12  object code -> akind
 iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
-        fdb     shtorch,0,0
-        fdb     shtorch
+        fdb     shtorch,0,0     (10: a weapon, 11: darkness)
+        fdb     obpot
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
-        fdb     s_torch,0,s_dark
+        fdb     s_torch,0,s_dark,s_pot
 stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
 *                                   is right of it)
         fcb     6,197,32,8,$55      HP bar frame
@@ -5624,76 +5642,38 @@ ds_x    rts
 * infotab: value, shadow, column, row, colour, kind
 *   kind 0 = two digits, 1 = one digit
 ********************************************************************
-DrawInfo jsr     KeyPeek
-        ldu     #infotab
-di_lp   ldx     ,u
-        beq     di_x
-        lda     ,x
-        ldx     2,u
-        cmpa    ,x
-        beq     di_nx
-        sta     ,x
-        pshs    a,u
-        ldd     4,u
-        sta     tcol
-        stb     trow
-        lda     6,u
-        ldb     #8
-        jsr     SetColors
-        puls    a,u
-        pshs    u
-        ldb     7,u
-        bne     di_1
-        jsr     PutNum2
-        bra     di_d
-di_1    jsr     PutNum
-di_d    puls    u
-di_nx   leau    8,u
-        bra     di_lp
-di_x    lda     wpn             the weapon in hand: icon and name
-        cmpa    swpn
-        beq     di_r
-        sta     swpn
-        inc     jfill           (journalled: both screens)
-        ldu     #pwclr
-        jsr     DrawRects
-        ldd     #100*256+84
-        std     gx
-        ldd     #5*256+12
-        std     gw
-        ldx     #wshape
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     DrawShape
-        ldd     #108*256+87
-        std     tcol
-        lda     #10
-        ldb     #8
-        jsr     SetColors
-        ldx     #wnames
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     PutStr
-        clr     jfill
-di_r    rts
-pwclr   fcb     100,84,56,12,$88
-        fcb     $FF
-
-infotab fdb     level,slev
-        fcb     146,24,10,0
-        fdb     keys,skey
-        fcb     149,34,11,1
-        fdb     kills,skil
-        fcb     146,44,10,0
-        fdb     posx,spx
-        fcb     118,60,15,0
-        fdb     posy,spy
-        fcb     130,60,15,0
-        fdb     steps,sstp
-        fcb     146,70,15,0
-        fdb     0
+DrawInfo jsr     DPmap           (DrawInfoD: in the view data page)
+        jsr     DrawInfoD
+        jmp     MapBack
+* TimeShow: the play time on the panel of the screen shown, each second
+* while the game waits (GetKey), not journalled; DrawInfo then prints
+* it on the other screen too
+TimeShow jsr    DPmap
+        jsr     TimeShowD
+        jmp     MapBack
+* TimeShowD: the screen shown, its panel at $6000, and the time on it
+TimeShowD
+        ldb     back            the shown screen's first three pages
+        eorb    #1              in slots 3-5
+        ldx     #scrpg
+        lda     b,x
+        ldx     #$FFA3
+        ldb     #3
+ts_pg   sta     ,x+
+        inca
+        decb
+        bne     ts_pg
+        inc     jrep            (not journalled)
+        inc     tsonly
+        ldu     #tinfo
+        jsr     di_lp
+        clr     tsonly
+        dec     jrep
+        lda     #$FF            and again on the other screen, next
+        sta     stm             time the panel is drawn
+        sta     stm+1
+        sta     stm+2
+        rts
 
 labels  fcb     100,24,10
         fcc     "LEVEL"
@@ -5712,6 +5692,15 @@ labels  fcb     100,24,10
         fcb     0
         fcb     100,70,15
         fcc     "STEPS"
+        fcb     0
+        fcb     100,80,14
+        fcc     "TIME"
+        fcb     0
+        fcb     134,80,14
+        fcc     ":"
+        fcb     0
+        fcb     143,80,14
+        fcc     ":"
         fcb     0
         fcb     0
 
@@ -5825,7 +5814,7 @@ mn_orc  fcc     "ORC"
         fcb     0
 mn_trl  fcc     "TROLL"
         fcb     0
-mhpini  fcb     4,5,6,7,9,11,16,5,8,12,18   hit points
+mhpini  fcb     5,6,8,9,11,14,20,7,10,15,22  hit points
 mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
 mhit    fcb     6,5,7,6,6,6,7,4,4,3,5       your chance in 8 to hit it
 mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, bright
@@ -5834,6 +5823,12 @@ mcolor  fcb     $33,$EE,$CC,$22,$AA,$DD,$66,$00,$77,$99,$11 colour (olive, tan, 
 * Shapes: x0,y0,x1,y1 in 16ths of the box (times 16), colour.
 * $01 = monster colour; $BB parts still show in the dark.
 * Status bar icons (same format as the shapes above)
+obpot   fcb     48,112,208,255,$DD  a potion: a round red flask,
+        fcb     80,80,176,112,$DD   its shoulders,
+        fcb     96,32,160,80,$99    a pale glass neck,
+        fcb     96,0,160,32,$EE     a cork,
+        fcb     80,144,112,192,$BB  and a glint (it shows in the dark)
+        fcb     $FF
 shtorch fcb     112,96,144,255,$EE
         fcb     80,16,176,96,$BB
         fcb     112,32,144,80,$DD
@@ -6119,6 +6114,8 @@ s_trap  fcc     "A TRAP"
         fcb     0
 s_torch fcc     "A TORCH"
         fcb     0
+s_pot   fcc     "A POTION"
+        fcb     0
 s_a     fcc     "A "
         fcb     0
 m_lower fcc     "YOUR TORCH BURNS LOWER."
@@ -6128,6 +6125,10 @@ m_flick fcc     "YOUR TORCH IS FLICKERING."
 m_out   fcc     "YOUR TORCH BURNS OUT. IT IS DARK!"
         fcb     0
 m_torch fcc     "YOU LIGHT A FRESH TORCH."
+        fcb     0
+m_pot   fcc     "YOU DRINK A HEALING POTION."
+        fcb     0
+s_ldng  fcc     "LOADING..."        (the loading screen's)
         fcb     0
 m_take  fcc     "YOU TAKE THE "
         fcb     0
@@ -6182,6 +6183,10 @@ m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
 * Player state
 ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
+vflag   fcb     0               VIrq: a vertical blank since cleared
+clkon   fcb     0               VIrq: the clock runs
+lsec    fcb     $FF             the second the panel last showed
+tsonly  fcb     0               DrawInfoD: the time only (TimeShow)
 posx    fcb     1
 posy    fcb     1
 facing  fcb     2                   0 N, 1 E, 2 S, 3 W
@@ -6194,6 +6199,7 @@ slev    equ     shp+1               ($FF: not shown yet)
 skil    equ     shp+2
 skey    equ     shp+3
 sfac    fcb     $FF,$FF,$FF,$FF
+stm     fcb     $FF,$FF,$FF         the time shown: hours, min, s
 spx     equ     sfac+1
 spy     equ     sfac+2
 sstp    equ     sfac+3
@@ -6433,6 +6439,7 @@ atkdir  rmb     1               map direction an attack comes from
 hitt    rmb     4               per map direction: ticks left to show
 hitc    rmb     4               ...its attack indicator, red hit/yellow miss
 hd      rmb     1
+clock   rmb     4               play time: frames, s, min, hours (VIrq)
 foeo    rmb     4               monster on each side of your square
 foeh    rmb     4               (by map direction), its hit points,
 foehm   rmb     4               its home square
@@ -6817,6 +6824,8 @@ msgsfx
         fcb     13
         fdb     m_take
         fcb     13
+        fdb     m_pot
+        fcb     13
         fdb     m_torch
         fcb     4
         fdb     m_secret
@@ -7007,8 +7016,6 @@ ls_pg   sta     ,x+
         cmpa    #$40
         bne     ls_pg
         rts
-s_ldng  fcc     "LOADING..."
-        fcb     0
 LDX     equ     65
 PcmLoad jsr     LoadScr         first the loading screen
         ldd     $C000           Disk BASIC starts "DK"
@@ -7085,13 +7092,7 @@ pl_cmp  lda     ,x+
         sta     pl_pg           $2000 in turn
         sta     $FFA1
         ldy     #$2000
-pl_gr   bitb    #1              LOADING... flashes: on or off every
-        bne     pl_gr1          other granule (its colour, 11)
-        lda     plfl
-        eora    #$36
-        sta     plfl
-        sta     $FFBB
-pl_gr1  pshs    b               a granule: its track and sector
+pl_gr   pshs    b               a granule: its track and sector
         lsrb
         cmpb    #17             (track 17, the directory's, skipped)
         blo     pl_g1
@@ -7121,7 +7122,15 @@ pl_sec  cmpy    #$4000          a page full: the next
         sta     pl_pg
         sta     $FFA1
         ldy     #$2000
-pl_s1   tfr     y,x
+pl_s1   dec     plcnt           LOADING... flashes: on or off every
+        bne     pl_s2           PLBLK sectors (its colour, 11)
+        lda     #PLBLK
+        sta     plcnt
+        lda     plfl
+        eora    #$36
+        sta     plfl
+        sta     $FFBB
+pl_s2   tfr     y,x
         ldb     DCSEC
         bsr     pl_rd1
         bne     pl_end
@@ -7168,6 +7177,8 @@ pl_rd1  stb     DCSEC
         rts
 pl_pg   rmb     1
 plfl    fcb     $36             (colour 11 as it is: the first goes off)
+plcnt   fcb     PLBLK
+PLBLK   equ     12              (a granule is 9 sectors)
 plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
@@ -8342,7 +8353,8 @@ kl_sh   ldu     #mapedge        the map's frame stays
         jmp     kl_end
 
 * the icon for each object (0: none, just floor)
-mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp
+mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp,0
+        fdb     mi_po
 
 * MapPg: DrawMap's work, here in the view data page with its icons.
 * Also counts the open squares, and those seen, for the caption.
@@ -8398,7 +8410,7 @@ dm_c3
         mul
         addd    #mi_m0
         bra     dm_ic
-dm_obj  cmpa    #O_WPN
+dm_obj  cmpa    #O_POT
         bhi     dm_flr
         lsla
         ldx     #mapicn
@@ -9003,6 +9015,10 @@ legend  fcb     4,3,14
         fdb     mi_m10
         fcc     "VAMPIRE"
         fcb     0
+        fcb     66,56,10
+        fdb     mi_po
+        fcc     "POTION"
+        fcb     0
         fcb     4,116,11
         fdb     0
         fcc     "ANY KEY: BACK"
@@ -9034,6 +9050,8 @@ mi_to   fcb     $44,$4D,$B4,$44,$44,$DB,$BD,$44,$44,$4D
         fcb     $D4,$44,$44,$4E,$E4,$44,$44,$4E,$E4,$44
 mi_wp   fcb     $44,$44,$44,$44,$44,$B4,$44,$44,$EE,$BA
         fcb     $AA,$AA,$44,$B4,$44,$44,$44,$44,$44,$44
+mi_po   fcb     $44,$4E,$E4,$44,$44,$49,$94,$44,$44,$DD
+        fcb     $DD,$44,$4D,$DD,$DD,$D4,$44,$DD,$DD,$44
 mi_m0   fcb     $44,$44,$44,$44,$44,$44,$43,$B4,$33,$33
         fcb     $33,$33,$44,$34,$43,$44,$44,$44,$44,$44
 mi_m1   fcb     $44,$44,$44,$EB,$E4,$44,$EE,$EE,$EE,$4E
@@ -9061,6 +9079,88 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
+* --- DrawInfoD: the info panel's values (from DrawInfo) ------------
+DrawInfoD
+        jsr     KeyPeek
+        ldu     #infotab
+di_lp   ldx     ,u
+        beq     di_x
+        lda     ,x
+        ldx     2,u
+        cmpa    ,x
+        beq     di_nx
+        sta     ,x
+        pshs    a,u
+        ldd     4,u
+        sta     tcol
+        stb     trow
+        lda     6,u
+        ldb     #8
+        jsr     SetColors
+        puls    a,u
+        pshs    u
+        ldb     7,u
+        bne     di_1
+        jsr     PutNum2
+        bra     di_d
+di_1    jsr     PutNum
+di_d    puls    u
+di_nx   leau    8,u
+        bra     di_lp
+di_x    tst     tsonly          (only the time: done)
+        bne     di_r
+        lda     wpn             the weapon in hand: icon and name
+        cmpa    swpn
+        beq     di_r
+        sta     swpn
+        inc     jfill           (journalled: both screens)
+        ldu     #pwclr
+        jsr     DrawRects
+        ldd     #100*256+92
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldx     #wshape
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     DrawShape
+        ldd     #108*256+95
+        std     tcol
+        lda     #10
+        ldb     #8
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     PutStr
+        clr     jfill
+di_r    rts
+pwclr   fcb     100,92,56,12,$88
+        fcb     $FF
+
+infotab fdb     level,slev
+        fcb     146,24,10,0
+        fdb     keys,skey
+        fcb     149,34,11,1
+        fdb     kills,skil
+        fcb     146,44,10,0
+        fdb     posx,spx
+        fcb     118,60,15,0
+        fdb     posy,spy
+        fcb     130,60,15,0
+        fdb     steps,sstp
+        fcb     146,70,15,0
+tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
+        fcb     128,80,14,0     are labels)
+        fdb     clock+2,stm+1
+        fcb     137,80,14,0
+        fdb     clock+1,stm+2
+        fcb     146,80,14,0
+        fdb     0
+
+
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
 * straight after, it's done), 14 the menu, 15 pause, 16 save and 17
@@ -9429,7 +9529,8 @@ htbuf   rmb     HTSZ            the faces' column heights
 data2end
 
 ********************************************************************
-* The save page: saving and loading, from $FA00 in the view work page
+* The save page: saving and loading, and the end screen, from $F928
+* in the view work page
 * (mapped at $E000 by Go36). It loads straight there: the build puts
 * a byte into the MMU ($FFA1) before it, so LOADM sees the work page
 * at $2000, and another after it to put the program's page back (the
@@ -9472,10 +9573,12 @@ sv_lp   lda     #3
         lbra    sv_say
 sv_err  ldx     #m_dkerr
         lda     #13
-sv_say  pshs    a,x
+sv_say  tst     dskok           (without Disk BASIC, DskOn never ran:
+        beq     sv_s2           nothing to put back)
+        pshs    a,x
         jsr     DskOff
         puls    a,x
-        jsr     LogLine
+sv_s2   jsr     LogLine
         jmp     ks_end
 
 * LoadD: load the saved game (asked first by DataKey)
@@ -9516,8 +9619,8 @@ ld_lp   lda     #2
         blo     ld_lp
         jsr     ld_back
         clr     mapmode         the 3D view, everything drawn anew
-        ldx     #shp
-        ldb     #8
+        ldx     #shp            (the panel's shadows, the time's too)
+        ldb     #11
         jsr     ld_ff
         ldx     #osg1
         ldb     #4
@@ -9637,7 +9740,7 @@ df_63
         lda     QBUF+810
         sta     $FFA6
         sta     $FFD9
-        andcc   #$BF            FIRQs on again (the sound: IRQs stay off)
+        andcc   #$AF            FIRQs and IRQs on again
         rts
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
@@ -9654,7 +9757,7 @@ DskSwap ldx     #$097E          its RAM, as it was at start
         ldb     #7
         bsr     Swap
         ldx     #$FEF4
-        ldb     #6
+        ldb     #7
         bsr     Swap
         ldx     #DCOPC          its variables, where our sound player
         ldu     #QBUF+800       lives now
@@ -9757,13 +9860,123 @@ m_nodsk fcc     "NEEDS DISK BASIC."
 * What else DSKCON needs while it runs (changing places with what's
 * there): BASIC's ZERO ($8A, its time-outs count from it), Color
 * BASIC's delay at $A7D1 (it waits there for the motor), and, as it
-* lets interrupts in, FIRQ and IRQ vectors that just return
+* lets interrupts in, FIRQ and IRQ vectors that just return (the
+* vertical blank's IRQ acknowledged: the game's clock stops)
 dbz     fdb     0
 dbdly   fcb     $9E,$8A         LDX <$8A
         fcb     $30,$1F         LEAX -1,X
         fcb     $26,$FC         BNE *-2
         fcb     $39             RTS
-dbirq   fcb     $3B,$3B,$3B,$3B,$3B,$3B   RTI
+dbirq   fcb     $3B,$3B,$3B     FIRQ: RTI
+        fcb     $B6,$FF,$02,$3B IRQ: LDA $FF02 (acknowledged), RTI
+* EndD: the end screen (from EndScreen, which shows it)
+EndD
+        clr     idleon
+        sta     endwin          (its music, at the end)
+        pshs    a
+        jsr     ToBuffer
+        clr     rx
+        clr     ry
+        ldd     #VIEWW*256+VIEWH
+        std     rw
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     es_win
+        jsr     PrintAt
+        fcb     28,10,13,0
+        fcc     "YOU HAVE DIED"
+        fcb     0
+        jsr     PrintAt
+        fcb     31,26,10,0
+        fcc     "ON LEVEL "
+        fcb     0
+        ldx     #shskull
+        bra     es_com
+es_win  jsr     PrintAt
+        fcb     15,10,11,0
+        fcc     "YOU ESCAPED THE DEPTHS"
+        fcb     0
+        jsr     PrintAt
+        fcb     28,26,10,0
+        fcc     "ALL LEVELS "
+        fcb     0
+        ldx     #shchest
+es_com  stx     esshp
+        lda     level
+        jsr     PutNum2
+        clr     cdark           the picture
+        ldd     #36*256+40
+        std     gx
+        ldd     #24*256+34
+        std     gw
+        ldu     esshp
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     18,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #36
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     54,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #63
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     69,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt         the time it took (play time only)
+        fcb     28,98,14,0
+        fcc     "TIME "
+        fcb     0
+        ldx     #clock+3        hours, minutes, seconds
+ed_t    lda     ,x
+        cmpa    #99
+        bls     ed_t1
+        lda     #99
+ed_t1   pshs    x
+        jsr     PutNum2
+        puls    x
+        cmpx    #clock+1
+        beq     ed_tx
+        lda     #$3A           :
+        pshs    x
+        jsr     PutChar
+        puls    x
+        leax    -1,x
+        bra     ed_t
+ed_tx
+        jsr     PrintAt
+        fcb     19,110,15,0
+        fcc     "PRESS A KEY TO PLAY"
+        fcb     0
+        jmp     es_tail
+
+shskull fcb     48,0,208,144,$AA    a skull
+        fcb     80,144,176,208,$AA
+        fcb     80,48,112,96,$00
+        fcb     144,48,176,96,$00
+        fcb     120,104,136,128,$00
+        fcb     96,176,104,208,$00
+        fcb     120,176,128,208,$00
+        fcb     144,176,152,208,$00
+        fcb     $FF
+shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
+        fcb     16,32,240,64,$EE
+        fcb     16,128,240,144,$00
+        fcb     112,112,144,176,$BB
+        fcb     32,0,96,32,$BB
+        fcb     128,8,224,32,$BB
+        fcb     $FF
+
 svaend
         dephase
 

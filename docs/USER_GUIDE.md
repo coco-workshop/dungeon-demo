@@ -1,6 +1,6 @@
 # Dungeon Escape — User Guide
 
-*For version 0.22.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.23.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
@@ -45,7 +45,7 @@ On a 512K machine the game reads its sounds from the disk as it starts, which ta
 ![The game screen, numbered](images/guide_screen.png)
 
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count and the weapon in your hand, and a reminder that **?** brings up the help.
+2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count, your play time so far (see [Levels and death](#levels-and-death)) and the weapon in your hand, and a reminder that **?** brings up the help.
 3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
 4. **Health:** the heart, a bar, and your hit points out of 30.
 5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
@@ -96,7 +96,7 @@ Each level is a maze of narrow corridors and a few small rooms. You stand in the
 
 Walking into a wall does nothing but hurt your pride: "OUCH! A WALL BLOCKS THE WAY." Walking into a closed door opens it, and it stays open.
 
-You heal slowly as you walk, and a little more each time you go down the stairs.
+You heal slowly as you walk, and a little more each time you go down the stairs. A **healing potion** heals a good deal more.
 
 ## Your torch
 
@@ -133,7 +133,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **The stairs down.**
 - **A trap you know about:** a red-rimmed pit of spikes.
 - **Doors:** closed, locked (with a gold lock) and open.
-- **A key, a spare torch and a weapon.**
+- **A key, a spare torch, a weapon and a healing potion.**
 - **Monsters,** each in its own colour: shown only while you can see them.
 
 ## Things you will find
@@ -145,6 +145,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **Locked doors:** these have a brass padlock on them. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key to unlock it, using up the key, then walk into it again to open it. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The info panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
+- **Healing potions:** a small red flask with a cork. Step on it and you drink it at once: "YOU DRINK A HEALING POTION.", worth 10 hit points (never more than 30). There's one on every level, and two on the deeper ones.
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
 - **Traps:** hidden spike traps are scattered about.
   - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "SOMETHING FEELS WRONG HERE." It doesn't say where. Searching is how to find out.
@@ -179,7 +180,7 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 - **Each blow takes a moment.** Pressing SPACE faster won't make you strike faster.
 - **You can miss,** more often against small, quick things, and a better weapon hits harder and a little more often.
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
-- **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together.
+- **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together. An arrow goes as soon as there's nothing on that side any more.
 
 ![Attack arrows](images/attack_indicator.png)
 
@@ -192,6 +193,8 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 Going down the stairs gives you a short rest, which heals a little. Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
 
 You have **one life**. If your hit points reach 0, the game is over, and the next game starts again from level 1. Get to the bottom of the dungeon, and find out what's there.
+
+**Your time** is your score. The end screen shows how long the game took (**TIME** hours:minutes:seconds). Only play counts: the clock stops while the menu, the help, the map's legend, a pause or a level screen is up, and a loaded game carries on from the time it was saved with.
 
 ## Saving the game
 

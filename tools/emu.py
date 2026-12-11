@@ -88,7 +88,7 @@ class CPU:
         # delay at $A7D1, and FIRQ/IRQ vectors that are safe to take
         assert s.rd(0x8A)==0 and s.rd(0x8B)==0, 'DSKCON: ZERO ($8A) is not 0'
         assert all(s.rd(0xA7D1+i)==v for i,v in enumerate((0x9E,0x8A,0x30,0x1F,0x26,0xFC,0x39))), 'DSKCON: no delay routine at $A7D1'
-        assert s.rd(0xFEF4)==0x3B and s.rd(0xFEF7)==0x3B, 'DSKCON: unsafe FIRQ/IRQ vectors'
+        assert s.rd(0xFEF4)==0x3B and (s.rd(0xFEF7)==0x3B or s.rd(0xFEF7)==0xB6 and s.rd(0xFEFA)==0x3B), 'DSKCON: unsafe FIRQ/IRQ vectors'
         nmi=s.rd(0xFEFD),s.rd(0xFEFE)<<8|s.rd(0xFEFF)
         assert nmi[0]==0x16 and nmi[1]==0x0209 and s.rd(0x0109)==0x7E or nmi[0]==0x7E and 0xC000<=nmi[1]<0xE000, 'DSKCON: the NMI does not lead to its handler'
         if s.rd(0xEA)==3:                       # write
@@ -111,6 +111,11 @@ class CPU:
                 s.firqack=True
         s.vn=getattr(s,'vn',0)+1
         if s.vn>=6600: s.vn=0; s.vs=1
+        # the vertical blank's IRQ (PIA0 CB1 enabled, IRQs not masked):
+        # the whole state, through $FEF7
+        if getattr(s,'vs',1) and s.m[0xFF03]&1 and not s.Im and s.mmu:
+            for v in (s.pc&0xFF,s.pc>>8,s.u&0xFF,s.u>>8,s.y&0xFF,s.y>>8,s.x&0xFF,s.x>>8,0,s.b,s.a): s.push(v)
+            s.Ef=1; s.push(s.cc); s.Im=1; s.pc=0xFEF7; s.nirq=getattr(s,'nirq',0)+1
         op=s.f8()
         if op==0x16:
             o=s.f16(); s.pc=(s.pc+o)&0xFFFF; return

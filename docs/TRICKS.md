@@ -98,7 +98,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 |---|---|
 | `$30-$34` and `$3B-$3F` | the two screens, 36,000 bytes each (the second stops short of the constant page in `$3F`) |
 | `$35` | **the view data page**: view tables, floor grid end points, the help pages, the map's icons and code, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
-| `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, 1K at `$1A00`), copied there |
+| `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, and the end screen's drawing; 1.2K from `$1928`, loaded straight there) |
 | `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
 | `$00-$0A` | on a 512K CoCo 3 only: the sampled sounds, read from `SOUNDS.DAT` at start |
@@ -155,7 +155,7 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 
 Keys only go where a flood fill from the start can reach without them.
 
-**Real time.** The game waits for a key by watching for vertical blank, 60 times a second. Between key presses it runs the world: the torch flickers and burns, monsters in view stir, and each monster type moves at its own pace (every 30 to 100 sixtieths of a second).
+**Real time.** The vertical blank interrupts 60 times a second; the game waits for a key by watching for it. Between key presses it runs the world: the torch flickers and burns, monsters in view stir, and each monster type moves at its own pace (every 30 to 100 sixtieths of a second).
 
 **Chasing.** When a type's turn comes, a breadth-first flood fill measures the walking distance from you to every square within 9 steps. Each awake monster steps to a neighbour that is nearer to you.
 
@@ -171,7 +171,7 @@ A square goes on the map if one of its lines crosses only open squares. The eigh
 
 **Random numbers.** A 16-bit Galois shift register, stepped 8 times per byte. It is seeded by how long you take to press a key on the title screen.
 
-**Keyboard.** The keyboard is polled; interrupts are off the whole time. It is also glanced at while each move is drawn, between squares of the view and at each screen swap. A key pressed then is remembered and acted on next, so quick taps aren't lost.
+**Keyboard.** The keyboard is polled while the game waits for a key, and looked at again on every vertical blank by the IRQ, whatever the game is busy with (drawing the view, the map, a sound). A key pressed then is remembered and acted on next, as is a second key pressed while the first is still held, so quick taps aren't lost. The IRQ's other jobs: telling the waits that a frame has gone by, and running the play clock. One catch: a 6809 `CLR` of an address reads it first, and reading `$FF02` acknowledges the vertical blank's interrupt, so a `CLR $FF02` at the wrong moment swallowed it. The keyboard code writes the columns with `STA`.
 
 **Torch flicker for nothing.** At low fuel, the walls dim now and then by changing one palette register, `$FFB4`, so nothing is redrawn. It is left alone while the map is up, where that colour is the floor.
 
