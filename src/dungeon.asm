@@ -119,7 +119,8 @@ L2IMG   equ     low2img-$8000-LOW2  (LOW2's image, as loaded at $6000)
 QBUF    equ     MAP+7*NCELL     the flood queue: scratch for saving
 SVBEG   equ     posx            what a saved game holds: the player's
 SVSEC   equ     (MAP+7*NCELL-SVBEG+255)/256  state and the level
-SVPG    equ     $FA00           the save page (see the end)
+SVPG    equ     $F928           the save page (see the end): just
+*                               above the sprites, in the work page
 LOW2    equ     $0C00           more code, below the stack (which never
 *                               comes down past $0D80)
 MVOL1   equ     40              a tune's note volumes: the tune,
@@ -927,70 +928,9 @@ k_s2    sta     hp
 * go on. The world waits meanwhile.
 ********************************************************************
 LevelScreen
-        clr     idleon          nothing moves while this is up
-        pshs    a
-        jsr     ToBuffer
-        clr     rx              a black view
-        clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        puls    a
-        tsta
-        bne     ls_dn
-        jsr     PrintAt
-        fcb     16,10,10,0
-        fcc     "YOU ENTER THE DUNGEON"
-        fcb     0
-        jsr     PrintAt
-        fcb     6,98,11,0
-        fcc     "THE WAY OUT: TEN LEVELS DOWN"
-        fcb     0
-        bra     ls_lv
-ls_dn   jsr     PrintAt
-        fcb     15,10,10,0
-        fcc     "YOU DESCEND THE STAIRS"
-        fcb     0
-ls_lv   jsr     PrintAt
-        fcb     36,28,11,0
-        fcc     "LEVEL "
-        fcb     0
-        lda     level
-        jsr     PutNum2
-        ldu     #shsteps        a flight of steps
-        clr     cdark
-        ldd     #36*256+44
-        std     gx
-        ldd     #24*256+32
-        std     gw
-        jsr     DrawShape
-        jsr     PrintAt
-        fcb     18,86,12,0
-        fcc     "KILLS"
-        fcb     0
-        lda     #36
-        sta     tcol
-        lda     kills
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     54,86,12,0
-        fcc     "HP"
-        fcb     0
-        lda     #63
-        sta     tcol
-        lda     hp
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     69,86,12,0
-        fcc     "/30"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,114,15,0
-        fcc     "PRESS ANY KEY"
-        fcb     0
+        jsr     DPmap           (drawn by LevelD, in the view data page)
+        jmp     LevelD
+ls_tail jsr     MapBack
         jsr     Present
         ldx     #tdown          going down: a falling phrase, a
         ldb     level           semitone lower each level
@@ -1007,74 +947,9 @@ ls_lv   jsr     PrintAt
 * new game.
 ********************************************************************
 EndScreen
-        clr     idleon
-        sta     endwin          (its music, at the end)
-        pshs    a
-        jsr     ToBuffer
-        clr     rx
-        clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        puls    a
-        tsta
-        bne     es_win
-        jsr     PrintAt
-        fcb     28,10,13,0
-        fcc     "YOU HAVE DIED"
-        fcb     0
-        jsr     PrintAt
-        fcb     31,26,10,0
-        fcc     "ON LEVEL "
-        fcb     0
-        ldx     #shskull
-        bra     es_com
-es_win  jsr     PrintAt
-        fcb     15,10,11,0
-        fcc     "YOU ESCAPED THE DEPTHS"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,26,10,0
-        fcc     "ALL LEVELS "
-        fcb     0
-        ldx     #shchest
-es_com  stx     esshp
-        lda     level
-        jsr     PutNum2
-        clr     cdark           the picture
-        ldd     #36*256+40
-        std     gx
-        ldd     #24*256+34
-        std     gw
-        ldu     esshp
-        jsr     DrawShape
-        jsr     PrintAt
-        fcb     18,86,12,0
-        fcc     "KILLS"
-        fcb     0
-        lda     #36
-        sta     tcol
-        lda     kills
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     54,86,12,0
-        fcc     "HP"
-        fcb     0
-        lda     #63
-        sta     tcol
-        lda     hp
-        jsr     PutNum2
-        jsr     PrintAt
-        fcb     69,86,12,0
-        fcc     "/30"
-        fcb     0
-        jsr     PrintAt
-        fcb     19,110,15,0
-        fcc     "PRESS A KEY TO PLAY"
-        fcb     0
+        ldx     #EndD           (drawn by EndD, in the save page)
+        jmp     Go36
+es_tail jsr     MapBack
         jsr     Present
         ldx     #tdeath         a dirge, or daylight, till a key
         tst     endwin
@@ -1084,33 +959,6 @@ es_m    clrb
         jsr     Music
         jsr     AnyKey
         jmp     SndOff
-
-shskull fcb     48,0,208,144,$AA    a skull
-        fcb     80,144,176,208,$AA
-        fcb     80,48,112,96,$00
-        fcb     144,48,176,96,$00
-        fcb     120,104,136,128,$00
-        fcb     96,176,104,208,$00
-        fcb     120,176,128,208,$00
-        fcb     144,176,152,208,$00
-        fcb     $FF
-shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
-        fcb     16,32,240,64,$EE
-        fcb     16,128,240,144,$00
-        fcb     112,112,144,176,$BB
-        fcb     32,0,96,32,$BB
-        fcb     128,8,224,32,$BB
-        fcb     $FF
-
-shsteps fcb     0,48,64,255,$44     steps going down to the right
-        fcb     64,96,128,255,$44
-        fcb     128,144,192,255,$44
-        fcb     192,192,255,255,$44
-        fcb     0,48,64,60,$AA
-        fcb     64,96,128,108,$AA
-        fcb     128,144,192,156,$AA
-        fcb     192,192,255,204,$AA
-        fcb     $FF
 
 ********************************************************************
 * MonAttack: the monster "mtype" strikes back (50% chance).
@@ -9061,6 +8909,83 @@ mi_wl   fcb     $55,$55,$55,$55,$55,$55,$55,$55,$55,$55
 mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
+* --- LevelD: the level screen (from LevelScreen, which shows it) ---
+LevelD
+        clr     idleon          nothing moves while this is up
+        pshs    a
+        jsr     ToBuffer
+        clr     rx              a black view
+        clr     ry
+        ldd     #VIEWW*256+VIEWH
+        std     rw
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     ls_dn
+        jsr     PrintAt
+        fcb     16,10,10,0
+        fcc     "YOU ENTER THE DUNGEON"
+        fcb     0
+        jsr     PrintAt
+        fcb     6,98,11,0
+        fcc     "THE WAY OUT: TEN LEVELS DOWN"
+        fcb     0
+        bra     ls_lv
+ls_dn   jsr     PrintAt
+        fcb     15,10,10,0
+        fcc     "YOU DESCEND THE STAIRS"
+        fcb     0
+ls_lv   jsr     PrintAt
+        fcb     36,28,11,0
+        fcc     "LEVEL "
+        fcb     0
+        lda     level
+        jsr     PutNum2
+        ldu     #shsteps        a flight of steps
+        clr     cdark
+        ldd     #36*256+44
+        std     gx
+        ldd     #24*256+32
+        std     gw
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     18,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #36
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     54,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #63
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     69,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt
+        fcb     28,114,15,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jmp     ls_tail
+
+shsteps fcb     0,48,64,255,$44     steps going down to the right
+        fcb     64,96,128,255,$44
+        fcb     128,144,192,255,$44
+        fcb     192,192,255,255,$44
+        fcb     0,48,64,60,$AA
+        fcb     64,96,128,108,$AA
+        fcb     128,144,192,156,$AA
+        fcb     192,192,255,204,$AA
+        fcb     $FF
+
+
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
 * straight after, it's done), 14 the menu, 15 pause, 16 save and 17
@@ -9429,7 +9354,8 @@ htbuf   rmb     HTSZ            the faces' column heights
 data2end
 
 ********************************************************************
-* The save page: saving and loading, from $FA00 in the view work page
+* The save page: saving and loading, and the end screen, from $F928
+* in the view work page
 * (mapped at $E000 by Go36). It loads straight there: the build puts
 * a byte into the MMU ($FFA1) before it, so LOADM sees the work page
 * at $2000, and another after it to put the program's page back (the
@@ -9764,6 +9690,93 @@ dbdly   fcb     $9E,$8A         LDX <$8A
         fcb     $26,$FC         BNE *-2
         fcb     $39             RTS
 dbirq   fcb     $3B,$3B,$3B,$3B,$3B,$3B   RTI
+* EndD: the end screen (from EndScreen, which shows it)
+EndD
+        clr     idleon
+        sta     endwin          (its music, at the end)
+        pshs    a
+        jsr     ToBuffer
+        clr     rx
+        clr     ry
+        ldd     #VIEWW*256+VIEWH
+        std     rw
+        clr     rc
+        jsr     FillRect
+        puls    a
+        tsta
+        bne     es_win
+        jsr     PrintAt
+        fcb     28,10,13,0
+        fcc     "YOU HAVE DIED"
+        fcb     0
+        jsr     PrintAt
+        fcb     31,26,10,0
+        fcc     "ON LEVEL "
+        fcb     0
+        ldx     #shskull
+        bra     es_com
+es_win  jsr     PrintAt
+        fcb     15,10,11,0
+        fcc     "YOU ESCAPED THE DEPTHS"
+        fcb     0
+        jsr     PrintAt
+        fcb     28,26,10,0
+        fcc     "ALL LEVELS "
+        fcb     0
+        ldx     #shchest
+es_com  stx     esshp
+        lda     level
+        jsr     PutNum2
+        clr     cdark           the picture
+        ldd     #36*256+40
+        std     gx
+        ldd     #24*256+34
+        std     gw
+        ldu     esshp
+        jsr     DrawShape
+        jsr     PrintAt
+        fcb     18,86,12,0
+        fcc     "KILLS"
+        fcb     0
+        lda     #36
+        sta     tcol
+        lda     kills
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     54,86,12,0
+        fcc     "HP"
+        fcb     0
+        lda     #63
+        sta     tcol
+        lda     hp
+        jsr     PutNum2
+        jsr     PrintAt
+        fcb     69,86,12,0
+        fcc     "/30"
+        fcb     0
+        jsr     PrintAt
+        fcb     19,110,15,0
+        fcc     "PRESS A KEY TO PLAY"
+        fcb     0
+        jmp     es_tail
+
+shskull fcb     48,0,208,144,$AA    a skull
+        fcb     80,144,176,208,$AA
+        fcb     80,48,112,96,$00
+        fcb     144,48,176,96,$00
+        fcb     120,104,136,128,$00
+        fcb     96,176,104,208,$00
+        fcb     120,176,128,208,$00
+        fcb     144,176,152,208,$00
+        fcb     $FF
+shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
+        fcb     16,32,240,64,$EE
+        fcb     16,128,240,144,$00
+        fcb     112,112,144,176,$BB
+        fcb     32,0,96,32,$BB
+        fcb     128,8,224,32,$BB
+        fcb     $FF
+
 svaend
         dephase
 
