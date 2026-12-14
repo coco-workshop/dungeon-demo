@@ -5830,27 +5830,27 @@ mnames  fdb     mn_rat,mn_snk,mn_slm,mn_gob,mn_skl,mn_orc,mn_trl
         fdb     mn_spd,mn_imp,mn_wrt,mn_vmp
 * the types weakest first, as they come in deeper (mtype order)
 mpool   fcb     0,1,2,7,3,8,4,5,6,9,10
-mn_spd  fcc     "SPIDER"
+mn_spd  fcc     "spider"
         fcb     0
-mn_imp  fcc     "IMP"
+mn_imp  fcc     "imp"
         fcb     0
-mn_wrt  fcc     "WRAITH"
+mn_wrt  fcc     "wraith"
         fcb     0
-mn_vmp  fcc     "VAMPIRE"
+mn_vmp  fcc     "vampire"
         fcb     0
-mn_rat  fcc     "RAT"
+mn_rat  fcc     "rat"
         fcb     0
-mn_snk  fcc     "SNAKE"
+mn_snk  fcc     "snake"
         fcb     0
-mn_slm  fcc     "SLIME"
+mn_slm  fcc     "slime"
         fcb     0
-mn_skl  fcc     "SKELETON"
+mn_skl  fcc     "skeleton"
         fcb     0
-mn_gob  fcc     "GOBLIN"
+mn_gob  fcc     "goblin"
         fcb     0
-mn_orc  fcc     "ORC"
+mn_orc  fcc     "orc"
         fcb     0
-mn_trl  fcc     "TROLL"
+mn_trl  fcc     "troll"
         fcb     0
 mhpini  fcb     5,6,8,9,11,14,20,7,10,15,22  hit points
 mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
@@ -6077,50 +6077,50 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
-m_nosnd fcc     "SOUND SAMPLES NOT LOADED ("
+m_nosnd fcc     "Sound samples not loaded ("
 m_nsc   fcc     "0)."
         fcb     0
-m_hello1 fcc    "WELCOME. THE WAY OUT IS TEN LEVELS DOWN."
+m_hello1 fcc    "Welcome. The way out is ten levels down."
         fcb     0
-m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
+m_enter fcc     "Arrows move, SPACE fights. ? for help."
         fcb     0
-m_avoid fcc     "YOU STEP AROUND THE TRAP."
+m_avoid fcc     "You step around the trap."
         fcb     0
-m_youhit fcc    "YOU HIT THE "
+m_youhit fcc    "You hit the "
         fcb     0
-m_ymiss fcc     "YOU MISS THE "
+m_ymiss fcc     "You miss the "
         fcb     0
-m_the   fcc     "THE "
+m_the   fcc     "The "
         fcb     0
-m_dies  fcc     " DIES."
+m_dies  fcc     " dies."
         fcb     0
-m_win   fcc     "DAYLIGHT! YOU ARE FREE."
+m_win   fcc     "Daylight! You are free."
         fcb     0
-m_upon  fcc     " IS UPON YOU!"
+m_upon  fcc     " is upon you!"
         fcb     0
-m_block fcc     " BLOCKS YOUR WAY!"
+m_block fcc     " blocks your way!"
         fcb     0
-m_sndon fcc     "SOUND ON."
+m_sndon fcc     "Sound on."
         fcb     0
-m_sndof fcc     "SOUND OFF."
+m_sndof fcc     "Sound off."
         fcb     0
-m_smon  fcc     "SMOOTH STEPS ON."
+m_smon  fcc     "Smooth steps on."
         fcb     0
-m_smoff fcc     "SMOOTH STEPS OFF: ONE FRAME A MOVE."
+m_smoff fcc     "Smooth steps off: one frame a move."
         fcb     0
-m_6309  fcc     "6309 FOUND: NATIVE MODE."
+m_6309  fcc     "6309 found: native mode."
         fcb     0
-m_swing fcc     "YOU SWING AT EMPTY AIR."
+m_swing fcc     "You swing at empty air."
         fcb     0
-m_hits  fcc     " HITS YOU FOR "
+m_hits  fcc     " hits you for "
         fcb     0
-m_miss  fcc     " MISSES."
+m_miss  fcc     " misses."
         fcb     0
 m_dot   fcc     "."
         fcb     0
-m_trap  fcc     "A SPIKE TRAP HITS YOU FOR "
+m_trap  fcc     "A spike trap hits you for "
         fcb     0
-m_desc  fcc     "YOU DESCEND TO LEVEL "
+m_desc  fcc     "You descend to level "
         fcb     0
 s_max   fcc     "/30"
         fcb     0
@@ -6156,66 +6156,66 @@ s_pot   fcc     "A POTION"
         fcb     0
 s_a     fcc     "A "
         fcb     0
-m_lower fcc     "YOUR TORCH BURNS LOWER."
+m_lower fcc     "Your torch burns lower."
         fcb     0
-m_flick fcc     "YOUR TORCH IS FLICKERING."
+m_flick fcc     "Your torch is flickering."
         fcb     0
-m_out   fcc     "YOUR TORCH BURNS OUT. IT IS DARK!"
+m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
-m_torch fcc     "YOU LIGHT A FRESH TORCH."
+m_torch fcc     "You light a fresh torch."
         fcb     0
-m_pot   fcc     "YOU DRINK A HEALING POTION."
+m_pot   fcc     "You drink a healing potion."
         fcb     0
 s_ldng  fcc     "LOADING..."        (the loading screen's)
         fcb     0
-m_take  fcc     "YOU TAKE THE "
+m_take  fcc     "You take the "
         fcb     0
-m_leave fcc     "YOU LEAVE THE "
+m_leave fcc     "You leave the "
         fcb     0
 * Weapons: DAGGER, SWORD, AXE
 wnames  fdb     wn_dag,wn_swd,wn_axe
-wn_dag  fcc     "DAGGER"
+wn_dag  fcc     "dagger"
         fcb     0
-wn_swd  fcc     "SWORD"
+wn_swd  fcc     "sword"
         fcb     0
-wn_axe  fcc     "AXE"
+wn_axe  fcc     "axe"
         fcb     0
 wdmg    fcb     5,2,6,3,7,4         damage: range, least
 whit    fcb     0,1,1               to hit: what each weapon adds
 wshape  fdb     shdagger,shsword,shaxe
-m_open  fcc     "YOU OPEN THE DOOR."
+m_open  fcc     "You open the door."
         fcb     0
-m_locked fcc    "THE DOOR IS LOCKED. FIND A KEY."
+m_locked fcc    "The door is locked. Find a key."
         fcb     0
-m_unlock fcc    "YOU UNLOCK THE DOOR WITH A KEY."
+m_unlock fcc    "You unlock the door with a key."
         fcb     0
-m_key   fcc     "YOU PICK UP A KEY."
+m_key   fcc     "You pick up a key."
         fcb     0
-m_spot  fcc     "YOU SPOT A TRAP AHEAD!"
+m_spot  fcc     "You spot a trap ahead!"
         fcb     0
-m_found fcc     "YOUR SEARCH REVEALS A TRAP!"
+m_found fcc     "Your search reveals a trap!"
         fcb     0
-m_secret fcc    "YOU FIND A SECRET DOOR!"
+m_secret fcc    "You find a secret door!"
         fcb     0
-m_hollow fcc    "THIS WALL SOUNDS HOLLOW..."
+m_hollow fcc    "This wall sounds hollow..."
         fcb     0
-m_nothing fcc   "YOU SEARCH BUT FIND NOTHING."
+m_nothing fcc   "You search but find nothing."
         fcb     0
-m_dead  fcc     "YOU HAVE DIED."
+m_dead  fcc     "You have died."
         fcb     0
-m_fwd   fcc     "YOU WALK FORWARD."
+m_fwd   fcc     "You walk forward."
         fcb     0
-m_back  fcc     "YOU STEP BACK."
+m_back  fcc     "You step back."
         fcb     0
-m_left  fcc     "YOU TURN LEFT."
+m_left  fcc     "You turn left."
         fcb     0
-m_right fcc     "YOU TURN RIGHT."
+m_right fcc     "You turn right."
         fcb     0
-m_mapon fcc     "YOU UNFOLD YOUR MAP."
+m_mapon fcc     "You unfold your map."
         fcb     0
-m_mapoff fcc    "YOU PUT THE MAP AWAY."
+m_mapoff fcc    "You put the map away."
         fcb     0
-m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
+m_bump  fcc     "Ouch! A wall blocks the way."
         fcb     0
 
 * Player state
@@ -9166,11 +9166,11 @@ mn_toff fcb     MNSTX,60,7
         fcc     "OFF"
         fcb     0,$FF
 MNSTX   equ     60
-m_ldask fcc     "PRESS L AGAIN TO LOAD YOUR GAME."
+m_ldask fcc     "Press L again to load your game."
         fcb     0
-m_svask fcc     "PRESS K AGAIN TO SAVE YOUR GAME."
+m_svask fcc     "Press K again to save your game."
         fcb     0
-m_pause fcc     "PAUSED. PRESS ANY KEY."
+m_pause fcc     "Paused. Press any key."
         fcb     0
 * GrowlD: the nearest monster within 7 steps (DIST, as the monsters
 * last measured it) makes its noise, from the samples (10 + type),
@@ -9368,9 +9368,9 @@ sn_lp9   ldb     gdir
 sn_x9    rts
 sn_say9  lda     #10
         jmp     LogLine
-m_draft fcc     "YOU FEEL A FAINT DRAFT."
+m_draft fcc     "You feel a faint draft."
         fcb     0
-m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
+m_uneasy fcc    "Something feels wrong here."
         fcb     0
 pvol    fcb     0               the next sample's volume (0-3)
 * for saving: what Disk BASIC's disk routine keeps in RAM ($097E-$0989:
@@ -10225,17 +10225,17 @@ keep    fdb     back
         fdb     0
 svg     fcb     0               DUNGEON.SAV's first granule
 s_savf  fcc     "DUNGEON SAV"
-m_saved fcc     "GAME SAVED."
+m_saved fcc     "Game saved."
         fcb     0
-m_loaded fcc    "GAME LOADED."
+m_loaded fcc    "Game loaded."
         fcb     0
-m_dkerr fcc     "DISK ERROR."
+m_dkerr fcc     "Disk error."
         fcb     0
-m_nosav fcc     "THERE'S NO SAVED GAME YET."
+m_nosav fcc     "There's no saved game yet."
         fcb     0
-m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
+m_nofil fcc     "No DUNGEON.SAV on the disk."
         fcb     0
-m_nodsk fcc     "NEEDS DISK BASIC."
+m_nodsk fcc     "Needs Disk BASIC."
         fcb     0
 * What else DSKCON needs while it runs (changing places with what's
 * there): BASIC's ZERO ($8A, its time-outs count from it), Color
