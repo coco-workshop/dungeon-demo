@@ -14,6 +14,9 @@ fs_r0   ldb     rstn
         clr     $FF94
         ldb     rstl
 fs_r1   stb     $FF95
+        tst     fixd            TEST (D): a tick of the old count that
+        beq     fs_nr           came after $FF93 was read above, but
+        ldb     $FF93           before the restart: dropped
 fs_nr   pshs    a,x
         inc     vbcnt
         ldd     vmode           the graphics mode for the next frame

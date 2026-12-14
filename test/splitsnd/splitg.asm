@@ -8,7 +8,9 @@
 * each tick (as FirqP maps the sample page); 3 every 5 lines; 4 every 3
 * lines; S split on/off; M MMU churn in the main loop; P PIA field-sync
 * IRQ; C continuous: each sound lasts about 7.5 s (a start and a stop
-* 6 times less often). 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
+* 6 times less often); D the candidate fix: after VBORD restarts the
+* timer, $FF93 read once more (an old tick that slipped in, dropped).
+* 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
 SPLIT   equ     128             (as the game)
 TROWS   equ     9
@@ -231,9 +233,21 @@ k3d     lda     #1
         bra     k4x
 k4      clr     cnew
 k4x
-        lda     #$EF            col 4: '4' (row 4)
+        lda     #$EF            col 4: '4' (row 4), 'D' (row 0)
         lbsr    kcol
-        bita    #$10
+        bita    #$01
+        bne     k4d
+        pshs    d
+        lda     dnew
+        bne     k4c
+        com     fixd
+        lbsr    show
+k4c     lda     #1
+        sta     dnew
+        puls    d
+        bra     k4e
+k4d     clr     dnew
+k4e     bita    #$10
         bne     k5
         orb     #$80
 k5      lda     #$DF            col 5: 'M' (row 1)
@@ -329,6 +343,12 @@ sh3     ldu     #TXT+4*160+2*58
         ldx     #c_off
 sh4     ldu     #TXT+6*160
         lbsr    puts
+        ldx     #d_on
+        tst     fixd
+        bne     sh5
+        ldx     #d_off
+sh5     ldu     #TXT+6*160+2*46
+        lbsr    puts
         ldx     #f_txt
         ldu     #TXT+5*160
         lbsr    puts
@@ -365,6 +385,8 @@ kold    fcb     0
 mvb     fcb     0
 fcnt75  fcb     0
 cont    fcb     0
+fixd    fcb     0
+dnew    fcb     0
 cnew    fcb     0
 tcnt    fdb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
@@ -373,7 +395,7 @@ msg0    fcc     "SPLITG - the game's split + sound timer code, verbatim, over ba
         fcb     0
 msg1    fcc     "Keys: 0 no sounds  1 tick/2 lines  2 same + MMU write  3 /5 lines  4 /3 lines"
         fcb     0
-msg2    fcc     "      S split  M MMU churn  P PIA IRQ  C continuous"
+msg2    fcc     "      S split  M MMU churn  P PIA IRQ  C continuous  D fix"
         fcb     0
 msg3    fcc     "Watch for whole frames of text, or the text rows shifting."
         fcb     0
@@ -406,6 +428,10 @@ c_txt   fcc     "Timer type (cald): "
 c_on    fcc     "Continuous (C): on  - a sound every ~7.5 s "
         fcb     0
 c_off   fcc     "Continuous (C): off - a sound every 1.25 s"
+        fcb     0
+d_on    fcc     "Fix (D): ON "
+        fcb     0
+d_off   fcc     "Fix (D): off"
         fcb     0
 
 * --- the game's code and variables, verbatim -----------------------
