@@ -7,7 +7,8 @@
 * Keys: 0 no sounds; 1 a tick every 2 lines; 2 the same plus an MMU write
 * each tick (as FirqP maps the sample page); 3 every 5 lines; 4 every 3
 * lines; S split on/off; M MMU churn in the main loop; P PIA field-sync
-* IRQ. 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
+* IRQ; C continuous: each sound lasts about 7.5 s (a start and a stop
+* 6 times less often). 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
 SPLIT   equ     128             (as the game)
 TROWS   equ     9
@@ -109,10 +110,18 @@ mchk    lda     vbcnt           a new frame?
         beq     main
         sta     mvb
         lbsr    keys
-        inc     fcnt75          a sound every 75 frames
+        tst     cont            C: the next only when this one ends
+        beq     mn75
+        tst     per
+        bne     main
+        ldd     sndq
+        bne     main
+        bra     mn1
+mn75    inc     fcnt75          a sound every 75 frames
         lda     fcnt75
         cmpa    #75
         blo     main
+mn1
         clr     fcnt75
         ldb     mode
         beq     main
@@ -122,7 +131,10 @@ mchk    lda     vbcnt           a new frame?
 * PlayT: a tone through the game's SndQ, as PcmPlay starts a sample
 PlayT   jsr     SndStop
         ldx     #plen
-        lslb
+        tst     cont
+        beq     pt1
+        ldx     #plenc
+pt1     lslb
         ldd     b,x
         std     tcnt
         ldx     #pper
@@ -133,6 +145,7 @@ PlayT   jsr     SndStop
         jmp     SndQ
 pper    fcb     0,2,2,5,3
 plen    fdb     0,6000,6000,2400,4000
+plenc   fdb     0,59000,59000,23600,39300
 
 * FirqP: shaped as the game's sample player: the timer alone, else
 * FqSlow; the split's event count; then one level to the DAC (with an
@@ -203,9 +216,22 @@ k3      lda     #$F7            col 3: '3' (row 4), 'S' (row 2)
         bne     k3b
         orb     #$08
 k3b     bita    #$04
-        bne     k4
+        bne     k3c
         orb     #$10
-k4      lda     #$EF            col 4: '4' (row 4)
+k3c     bita    #$01            'C' (row 0)
+        bne     k4
+        pshs    d
+        lda     cnew
+        bne     k3d
+        com     cont
+        lbsr    show
+k3d     lda     #1
+        sta     cnew
+        puls    d
+        bra     k4x
+k4      clr     cnew
+k4x
+        lda     #$EF            col 4: '4' (row 4)
         lbsr    kcol
         bita    #$10
         bne     k5
@@ -297,6 +323,12 @@ sh2     ldu     #TXT+4*160+2*40
         ldx     #p_off
 sh3     ldu     #TXT+4*160+2*58
         lbsr    puts
+        ldx     #c_on
+        tst     cont
+        bne     sh4
+        ldx     #c_off
+sh4     ldu     #TXT+6*160
+        lbsr    puts
         ldx     #f_txt
         ldu     #TXT+5*160
         lbsr    puts
@@ -332,6 +364,8 @@ pirq    fcb     0
 kold    fcb     0
 mvb     fcb     0
 fcnt75  fcb     0
+cont    fcb     0
+cnew    fcb     0
 tcnt    fdb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
@@ -339,7 +373,7 @@ msg0    fcc     "SPLITG - the game's split + sound timer code, verbatim, over ba
         fcb     0
 msg1    fcc     "Keys: 0 no sounds  1 tick/2 lines  2 same + MMU write  3 /5 lines  4 /3 lines"
         fcb     0
-msg2    fcc     "      S split  M MMU churn  P PIA IRQ   (a sound every 1.25 s)"
+msg2    fcc     "      S split  M MMU churn  P PIA IRQ  C continuous"
         fcb     0
 msg3    fcc     "Watch for whole frames of text, or the text rows shifting."
         fcb     0
@@ -368,6 +402,10 @@ p_off   fcc     "PIA IRQ: off"
 f_txt   fcc     "Frame lines: $"
         fcb     0
 c_txt   fcc     "Timer type (cald): "
+        fcb     0
+c_on    fcc     "Continuous (C): on  - a sound every ~7.5 s "
+        fcb     0
+c_off   fcc     "Continuous (C): off - a sound every 1.25 s"
         fcb     0
 
 * --- the game's code and variables, verbatim -----------------------
