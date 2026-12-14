@@ -9279,7 +9279,10 @@ pt_no   puls    cc,d,x
         rts
 
 * PcmPlay: play sample B (from 1) at volume pvol (0 loudest-3)
-PcmPlay pshs    d,x,y,cc
+pp_off  rts
+PcmPlay tst     <fquiet         (sound off, N: no samples either; the
+        bne     pp_off          growls and wake noises came here)
+        pshs    d,x,y,cc
         lda     pvol            its volume table, at the page's end
         ldb     #64             ($3F00 + 64 x volume)
         mul
