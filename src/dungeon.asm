@@ -774,6 +774,12 @@ st_fnt  ldb     ,x+             per row: the left 4 pixels as an
 ShowKey jsr     MapBack
         jsr     Present
         jsr     AnyKey
+        bra     DPmap
+* WaitKey: the same without showing anything new (the log is in both
+* screens' text rows already: a flip would show the hidden screen,
+* maybe a smooth move's in-between frame)
+WaitKey jsr     MapBack
+        jsr     AnyKey
 DPmap   ldb     #DATAPG
         stb     $FFA7
         rts
@@ -9070,7 +9076,7 @@ dk_sv   clr     ldask
 PauseD  ldx     #m_pause
         lda     #11
         jsr     LogLine
-        jsr     ShowKey
+        jsr     WaitKey
         jmp     ks_end
 
 * MenuD: ENTER or F1: the game menu, over the view and the panel, like
