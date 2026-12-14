@@ -10502,11 +10502,14 @@ pm_5    tfr     a,b
         blo     pm_p
         rts
 * SplStat: the status row (text row 8)
-SplStat lda     sndqp
-        sta     sshow
+SplStat lda     sshow           the words only the first time (so
+        inca                    the row never shows them without the
+        bne     st_w            numbers)
         ldx     #s_stat
         ldu     #TXTA+8*160
         jsr     TxtStr
+st_w    lda     sndqp
+        sta     sshow
         lda     adj             the adjustment, signed
         ldb     #'+
         tsta
