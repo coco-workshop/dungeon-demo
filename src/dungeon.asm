@@ -4497,9 +4497,9 @@ FillRect
         lda     ry
         cmpa    #SPLIT
         bhs     fr_go
-        ldx     jptr
-        cmpx    #JEND
-        bhs     fr_go
+        ldx     jptr            (room for the whole entry: the journal
+        cmpx    #JEND-6         ends where LOW2's code starts)
+        bhi     fr_go
         lda     #$FE
         sta     ,x+
         ldd     rx
@@ -4986,9 +4986,9 @@ PutChar ldb     trow            the log, AHEAD and the status row:
         ldb     trow
         cmpb    #SPLIT
         bhs     pc_0
-        ldx     jptr
-        cmpx    #JEND
-        bhs     pc_0
+        ldx     jptr            (room for the whole entry)
+        cmpx    #JEND-5
+        bhi     pc_0
         sta     ,x+
         ldb     tcol
         stb     ,x+
