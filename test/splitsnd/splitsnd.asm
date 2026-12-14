@@ -27,7 +27,8 @@ start   orcc    #$50            no interrupts while we set up
         sta     $FEF4
         ldd     #FirqH
         std     $FEF5
-        sta     $FEF7           IRQ ($FFF8 -> $FEF7): JMP IrqH
+        lda     #$7E            IRQ ($FFF8 -> $FEF7): JMP IrqH
+        sta     $FEF7
         ldd     #IrqH
         std     $FEF8
         lda     #$5C            CoCo 3 mode, MMU on, GIME FIRQ on, GIME
@@ -307,7 +308,7 @@ churn   fcb     0
 pirq    fcb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
-msg0    fcc     "SPLITSND 3 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
+msg0    fcc     "SPLITSND 3b - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
         fcb     0
 msg1    fcc     "Keys: 0 sound off  1 every ~2 lines  2 same + MMU write  3 every ~5 lines"
         fcb     0
