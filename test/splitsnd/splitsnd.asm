@@ -9,7 +9,9 @@
 * used (on a real GIME87 reading $FF93 seems to clear its flags too).
 * Keys: 0 sound off; 1 a tick every ~2 lines; 2 the same plus an MMU
 * write on each tick ($FFA1, as a sample player does); 3 a tick every
-* ~5 lines; S split on/off.
+* ~5 lines; S split on/off; M the main loop rewrites an MMU slot
+* ($FFA6) non-stop, as a game's drawing does; P the PIA field-sync IRQ
+* on (its handler reads $FF02).
 * 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
 SPLITC  equ     63+128          HBORDs from VBORD to line 128 (the last
@@ -25,6 +27,9 @@ start   orcc    #$50            no interrupts while we set up
         sta     $FEF4
         ldd     #FirqH
         std     $FEF5
+        sta     $FEF7           IRQ ($FFF8 -> $FEF7): JMP IrqH
+        ldd     #IrqH
+        std     $FEF8
         lda     #$5C            CoCo 3 mode, MMU on, GIME FIRQ on, GIME
         sta     $FF90           IRQ off, FExx constant
         clr     $FF91           task 0, timer on the line clock
@@ -93,11 +98,20 @@ tclr    std     ,x++
         ldu     #TXT+6*160
         bsr     puts
         lbsr    show
-        andcc   #$BF            FIRQ on (IRQ stays off)
+        andcc   #$AF            FIRQ and IRQ on (the PIA's IRQ only
+*                               with P)
 
-* the main loop: sleep until a FIRQ; the keys once a frame
-main    fcb     $13             SYNC
-        tst     vflag
+* the main loop: sleep until a FIRQ (or, with M, rewrite slot 6 all
+* the time); the keys once a frame
+main    tst     churn
+        bne     mchurn
+        fcb     $13             SYNC
+        bra     mchk
+mchurn  lda     #$36            slot 6: page $36, then $3E (BASIC's)
+        sta     $FFA6
+        lda     #$3E
+        sta     $FFA6
+mchk    tst     vflag
         beq     main
         clr     vflag
         bsr     keys
@@ -113,28 +127,38 @@ pu_x    rts
 * (column 3, row 2); act on new presses only
 keys    clrb
         lda     #$FE
-        bsr     kcol
+        lbsr    kcol
         bita    #$10
         bne     k1
         orb     #$01
 k1      lda     #$FD
-        bsr     kcol
+        lbsr    kcol
         bita    #$10
         bne     k2
         orb     #$02
 k2      lda     #$FB
-        bsr     kcol
+        lbsr    kcol
         bita    #$10
         bne     k3
         orb     #$04
 k3      lda     #$F7
-        bsr     kcol
+        lbsr    kcol
         bita    #$10
         bne     k4
         orb     #$08
 k4      bita    #$04
-        bne     k5
+        bne     k4b
         orb     #$10
+k4b     lda     #$DF            col 5: 'M' (row 1)
+        lbsr    kcol
+        bita    #$02
+        bne     k4c
+        orb     #$20
+k4c     lda     #$FE            col 0: 'P' (row 2)
+        lbsr    kcol
+        bita    #$04
+        bne     k5
+        orb     #$40
 k5      lda     #$FF
         sta     $FF02
         lda     kold            new = now and not old
@@ -146,7 +170,21 @@ k5      lda     #$FF
         bita    #$10
         beq     k6
         com     split
-k6      anda    #$0F
+k6      bita    #$20
+        beq     k6b
+        com     churn
+k6b     bita    #$40
+        beq     k6c
+        pshs    a
+        com     pirq
+        lda     #$34            the PIA's field-sync IRQ off, or on
+        tst     pirq
+        beq     k6d
+        inca
+k6d     sta     $FF03
+        lda     $FF02           (its flag off)
+        puls    a
+k6c     anda    #$0F
         beq     k_sh
         ldb     #0              which of 0-3
 k7      lsra
@@ -192,7 +230,23 @@ show    ldx     #mtxt
         bne     sh1
         ldx     #s_off
 sh1     ldu     #TXT+4*160+2*30
+        lbsr    puts
+        ldx     #m_on
+        tst     churn
+        bne     sh2
+        ldx     #m_off
+sh2     ldu     #TXT+4*160+2*44
+        lbsr    puts
+        ldx     #p_on
+        tst     pirq
+        bne     sh3
+        ldx     #p_off
+sh3     ldu     #TXT+4*160+2*58
         lbra    puts
+
+* IrqH: the PIA's field-sync IRQ: acknowledged, as a game's would be
+IrqH    lda     $FF02
+        rti
 
 * FirqH: every FIRQ: $FF93 read once, then each flag in it handled
 FirqH   pshs    d
@@ -249,13 +303,15 @@ vflag   fcb     0
 mode    fcb     0
 split   fcb     $FF
 kold    fcb     0
+churn   fcb     0
+pirq    fcb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
-msg0    fcc     "SPLITSND 2 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
+msg0    fcc     "SPLITSND 3 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
         fcb     0
 msg1    fcc     "Keys: 0 sound off  1 every ~2 lines  2 same + MMU write  3 every ~5 lines"
         fcb     0
-msg2    fcc     "      S split on/off"
+msg2    fcc     "      S split on/off   M MMU churn on/off   P PIA IRQ on/off"
         fcb     0
 msg3    fcc     "Watch for whole frames of text (or graphics) flashing."
         fcb     0
@@ -270,5 +326,13 @@ mtxt    fcc     "Mode 0: sound off      "
 s_on    fcc     "Split: on "
         fcb     0
 s_off   fcc     "Split: off"
+        fcb     0
+m_on    fcc     "MMU churn: on "
+        fcb     0
+m_off   fcc     "MMU churn: off"
+        fcb     0
+p_on    fcc     "PIA IRQ: on "
+        fcb     0
+p_off   fcc     "PIA IRQ: off"
         fcb     0
         end     start
