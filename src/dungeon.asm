@@ -6250,6 +6250,7 @@ ptab    rmb     16              for periods 2-5 (PtabMk): a frame in
 *                               split's event counted from the first
 *                               after a restart and the lines after it
 vbcnt   fcb     0               VBORDs
+fzt     fcb     0               FirqS: a tick taken at its end
 skeys   fcb     0               , and . as last seen
 sshow   fcb     $FF             the sound period the status row shows
 lsec    fcb     $FF             the second the panel last showed
@@ -7530,9 +7531,9 @@ SilRst  lda     #SPLIT+TOFF
 * FirqS: the split's timer event, at the start of the line sm lines
 * before the one the text starts after. HBORD's FIRQ goes on (it
 * only wakes the SYNCs) and the timer's flag off, both before this
-* line's HBORD, about 51 cycles from its start: up to 20 for the
-* instruction it came in, 10 to come in, 4 for the jump at $FEF4 and
-* 17 here.
+* line's HBORD, about 102 CPU cycles from its start (817 dots of
+* 14.318 MHz after HS, XRoar's GIME87): up to 20 for the instruction
+* it came in, 10 to come in, 4 for the jump at $FEF4 and 17 here.
 FirqS   std     <fsv
         lda     #$38            HBORD, timer, VBORD
         sta     $FF93
@@ -7555,7 +7556,10 @@ fz_dl   decb                    the first text line: 8 lines a row
         sta     $FF98
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
-        bra     fz_bk
+        lda     $FF93           the next tick may be here already (it
+        anda    #$20            comes while the split waits, with 2
+        sta     fzt             lines a tick): counted now, it can't
+        bra     fz_bk           fold into a second (its sample is lost)
 fz_vb   ldb     #$28
         stb     $FF93
         pshs    a               (only D is saved: no X here)
@@ -7565,6 +7569,7 @@ fz_vb   ldb     #$28
         jmp     FqSlow
 * FirqZ: the split's event with the split off
 FirqZ   std     <fsv
+        clr     fzt
         lda     $FF93
         bita    #$08
         bne     fz_vb
@@ -7588,7 +7593,10 @@ fz_m2   cmpa    per
         incb
         bra     fz_m2
 fz_m3   sta     sm
-        tfr     b,a             (the timer part counts this one too)
+        tst     fzt             (a tick already taken: one less)
+        beq     fz_m4
+        decb
+fz_m4   tfr     b,a             (the timer part counts this one too)
 fz_go   sta     scnt
         fcb     $6E,$9F         JMP [sndv]
         fdb     sndv

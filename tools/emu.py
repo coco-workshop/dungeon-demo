@@ -54,9 +54,13 @@ class CPU:
         s.m[a]=v
         if a==0xFF94:                           # (on the line clock: reload + 1, GIME87)
             r=(s.m[0xFF94]&15)<<8|s.m[0xFF95]; s.lcount=r+1 if r else 0
-        if a==0xFF93: s.firqf&=v
+        if a==0xFF93:
+            s.firqf&=v
+            # (test option) a write to $FF93 in the line the timer fired
+            # latches its flag again, as a real GIME might
+            if s.relatch and v&0x20 and s.line==getattr(s,'tline',-1): s.firqf|=0x20
         if a==0xFF92: s.irqf&=v
-    IPL=25; LF=263
+    IPL=25; LF=263; relatch=False
     def lineclk(s): return s.mmu and not s.m[0xFF91]&0x20
     def flag(s,bit):
         if s.m[0xFF93]&bit: s.firqf|=bit
@@ -67,6 +71,7 @@ class CPU:
         if s.lineclk() and s.lcount>0:
             s.lcount-=1
             if s.lcount==0:
+                s.tline=s.line
                 s.flag(0x20); r=(s.m[0xFF94]&15)<<8|s.m[0xFF95]; s.lcount=r+1 if r else 0
         act={0:192,1:200,3:225}.get(s.m[0xFF99]>>5&3,200)
         if s.line==act: s.flag(0x08)          # VBORD: early in its line
