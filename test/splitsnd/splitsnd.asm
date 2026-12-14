@@ -14,7 +14,9 @@
 * on (its handler reads $FF02); T the split timed by the GIME timer, as
 * the game does: restarted at each VBORD (one long count with no sound;
 * a first tick 4 lines on, then every ~2 or ~5 lines with sound), the
-* split on the last tick before its line, HBORDs polled for the rest.
+* split on the last tick before its line, HBORDs polled for the rest;
+* L a long tick handler (about 60 more cycles: about 100 a tick, as
+* the game's sample player).
 * 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
 SPLITC  equ     63+128          HBORDs from VBORD to line 128 (the last
@@ -163,13 +165,28 @@ k4c     lda     #$FE            col 0: 'P' (row 2)
         bita    #$04
         bne     k4d
         orb     #$40
-k4d     lda     #$EF            col 4: 'T' (row 2)
+k4d     lda     #$EF            col 4: 'T' (row 2), 'L' (row 1)
         lbsr    kcol
-        bita    #$04
+        bita    #$02
+        bne     k4e
+        com     lnew
+k4e     bita    #$04
         bne     k5
         orb     #$80
 k5      lda     #$FF
         sta     $FF02
+        lda     lnew            L: a new press toggles the long handler
+        clr     lnew
+        tsta
+        beq     kl1
+        tst     lold
+        bne     kl2
+        com     longh
+        lbsr    show
+kl2     lda     #1
+        bra     kl3
+kl1     clra
+kl3     sta     lold
         lda     kold            new = now and not old
         coma
         stb     kold
@@ -272,6 +289,12 @@ sh3     ldu     #TXT+4*160+2*58
         bne     sh4
         ldx     #t_off
 sh4     ldu     #TXT+5*160
+        lbsr    puts
+        ldx     #l_on
+        tst     longh
+        bne     sh5
+        ldx     #l_off
+sh5     ldu     #TXT+5*160+2*44
         lbra    puts
 
 * IrqH: the PIA's field-sync IRQ: acknowledged, as a game's would be
@@ -322,7 +345,12 @@ fh3
         lda     $2000
         lda     #$39            and the usual one back
         sta     $FFA1
-fq1     lda     lvl
+fq1     tst     longh           L: about 60 cycles more (a tick of
+        beq     fq2             about 100, as the game's sample player)
+        lda     #12
+fqd     deca
+        bne     fqd
+fq2     lda     lvl
         eora    #$40
         sta     lvl
         sta     $FF20
@@ -392,6 +420,9 @@ trs1    fcb     189,$FF,1,0     0: no sound, one long count
         fcb     3,1,94,0        2: the same (with the MMU write)
         fcb     3,4,38,1        3: every 5 lines
 tmode   fcb     0
+longh   fcb     0
+lnew    fcb     0
+lold    fcb     0
 tcnt    fcb     0
 trem    fcb     0
 lvl     fcb     $60
@@ -405,11 +436,11 @@ churn   fcb     0
 pirq    fcb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
-msg0    fcc     "SPLITSND 4 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
+msg0    fcc     "SPLITSND 5 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
         fcb     0
 msg1    fcc     "Keys: 0 sound off  1 every ~2 lines  2 same + MMU write  3 every ~5 lines"
         fcb     0
-msg2    fcc     "      S split  M MMU churn  P PIA IRQ  T timer split (game's way)"
+msg2    fcc     "      S split  M MMU churn  P PIA IRQ  T timer split  L long handler"
         fcb     0
 msg3    fcc     "Watch for whole frames of text (or graphics) flashing."
         fcb     0
@@ -436,5 +467,9 @@ p_off   fcc     "PIA IRQ: off"
 t_on    fcc     "Timer split (T): on  - the game's method"
         fcb     0
 t_off   fcc     "Timer split (T): off - HBORD count       "
+        fcb     0
+l_on    fcc     "Long handler (L): on "
+        fcb     0
+l_off   fcc     "Long handler (L): off"
         fcb     0
         end     start
