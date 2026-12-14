@@ -46,9 +46,11 @@ STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
 LOGBOT  equ     $FF             trow for the log (PutChar: the text
-*                               rows, not the screen; see LogCh)
-LOGN    equ     8               log lines: text rows 0-7 (row 8 the
-*                               status row)
+*                               rows, not the screen; see TxtCh)
+LOGN    equ     7               log lines: text rows 0-6 (row 7 is
+*                               AHEAD, row 8 the status row)
+STROW   equ     $FE             trow for the status row (text row 8)
+AHROW   equ     $FD             trow for the AHEAD row (text row 7)
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
 MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
@@ -254,9 +256,7 @@ ini_lp  jsr     MapBack
         clr     jrep
         ldx     #JBUF
         stx     jptr
-        ldx     #SplStat        the split: its status row, and on
-        jsr     Far6
-        jsr     SplitOn
+        jsr     SplitOn         the split on
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
@@ -821,7 +821,7 @@ kh_sh   clr     jrep
         beq     kh_pg
 kh_end0 jsr     MapBack
 kh_end  inc     jfill           put the panel back (journalled, so
-        ldu     #rects+10       both screens get it)
+        ldu     #rects+5        both screens get it)
         jsr     DrawRects
         clr     jfill
         jsr     DrawStatic
@@ -835,6 +835,12 @@ kh_end  inc     jfill           put the panel back (journalled, so
         std     6,x
         std     8,x             (and the time)
         sta     10,x
+        sta     ocomp           (and the panel's bars, compass, AHEAD
+        ldx     #osg1           icon)
+        std     ,x
+        std     2,x
+        std     osg2
+        std     osg2+2
         jmp     k_fin2
 
 
@@ -1801,10 +1807,6 @@ gk_scan ldd     tick            count scan passes (seeds the dice)
         beq     gk_s1           1/60 s of the world goes by
         clr     vflag
         jsr     Idle
-        pshs    x               (test build: , and . move the split)
-        ldx     #SplKeys
-        jsr     Far6
-        puls    x
         lda     clock+1         a new second: show it
         cmpa    lsec
         beq     gk_ie
@@ -4976,9 +4978,9 @@ sc_hi   lsla
         lsla
         rts
 
-PutChar ldb     trow            the log: into the text rows
-        cmpb    #LOGBOT
-        lbeq    LogCh
+PutChar ldb     trow            the log, AHEAD and the status row:
+        cmpb    #AHROW          into the text rows
+        lbhs    TxtCh
         tst     jrep            journal it (not while replaying,
         bne     pc_0            nor below the split, hidden for now)
         ldb     trow
@@ -5126,19 +5128,14 @@ LogPut  jsr     SndMsg          (a message may have a sound)
 * and start a new bottom line
 LogStart
         pshs    a
-        bsr     LogScroll
-        puls    a
-        suba    #8              palette 8-15: attribute bits 5-3, on
-        lsla                    palette 0 (black)
-        lsla
-        lsla
-        anda    #$38
-        sta     lattr
+        jsr     LogScroll
         lda     #1
         sta     tcol
         lda     #LOGBOT
         sta     trow
-        rts
+        puls    a
+        clrb
+        jmp     SetColors
 
 * TxPgs: the text rows' pages for slot 5: A the shown screen's, B
 * the hidden one's. Writing the shown one first leaves slot 5 as
@@ -5173,38 +5170,77 @@ tx_x    rts
 tattr   fcb     $10             the text's colour: palette 10 (white)
 *                               on 0 (black)
 
-* LogCh: PutChar's log: A at column tcol of the bottom log row, in
-* both screens' text rows (slot 5 holds each in turn); on a column.
-* Keeps all
-LogCh   pshs    d,x
+* TxtCh: PutChar's text rows: A at column tcol of the row trow names
+* (LOGBOT the log's bottom line, AHROW, STROW), in colour fg (10-15:
+* attribute bits 5-3, on palette 0), in both screens' text rows (slot
+* 5 holds each in turn); on a column. Keeps all
+TxtCh   pshs    d,x
         ldb     tcol
         cmpb    #80
         bhs     lc_x
+        ldb     trow            the row's address
+        eorb    #$FF
+        ldx     #trtab
+        lda     b,x
+        ldb     #160
+        mul
+        addd    #TXTA
+        tfr     d,x
+        ldb     tcol
         lslb
-        ldx     #TXTA+(LOGN-1)*160
         abx
-        pshs    a
+        lda     fg              the attribute
+        suba    #8
+        lsla
+        lsla
+        lsla
+        anda    #$38
+        sta     tatt
         bsr     TxPgs
         sta     $FFA5           the shown screen's
         pshs    b
         lda     1,s
-        ldb     lattr
+        ldb     tatt
         std     ,x
         puls    b               then the hidden one's (as MapBack)
         stb     $FFA5
-        puls    a
-        ldb     lattr
+        lda     ,s
+        ldb     tatt
         std     ,x
         inc     tcol
+        lda     trow
+        inca
+        bne     lc_x
         ldb     tcol
         stb     loglen+LOGN-1
 lc_x    puls    d,x,pc
+trtab   fcb     LOGN-1,8,7      text rows of LOGBOT, STROW, AHROW
+tatt    fcb     0
+
+* TxtClr: text row A blank, in both screens (keeps none)
+TxtClr  ldb     #160
+        mul
+        addd    #TXTA
+        tfr     d,x
+        jsr     TxPgs           (keeps X)
+        bsr     tc_one          the shown screen's, then the hidden
+        tfr     b,a             one's (slot 5 left as MapBack has it)
+tc_one  sta     $FFA5
+        pshs    x,b
+        leau    160,x
+        pshs    u
+        ldd     #$2000          spaces, black on black
+tc_lp   std     ,x++
+        cmpx    ,s
+        blo     tc_lp
+        leas    2,s
+        puls    x,b,pc
 
 * LogScroll: the log's rows up one in both screens, each row taking
 * the next as wide as the longer of the two (lsq, 4 characters a
 * step), and the bottom row cleared
 LogScroll
-        bsr     TxPgs           the shown screen's, then the hidden
+        jsr     TxPgs           the shown screen's, then the hidden
         pshs    b               one's (slot 5 left as MapBack has it)
         bsr     lsc_one
         puls    a
@@ -5299,15 +5335,15 @@ st_top  lda     hp              --- top half: health and torch
         jsr     DrawRects
         clr     cdark           (the view may have left it set: the
 *                               icons would lose all but their gold)
-        ldd     #1*256+196      heart
+        ldd     #99*256+22      heart
         std     gx
         ldd     #4*256+10
         std     gw
         ldu     #shheart
         jsr     DrawShape
-        lda     #7              HP bar: one byte per hit point
+        lda     #105            HP bar: one byte per hit point
         sta     rx
-        lda     #198
+        lda     #24
         sta     ry
         lda     hp
         jsr     min1
@@ -5328,17 +5364,17 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #40             "nn/30"
-        ldb     #198
+st_b2   lda     #138            "nn/30"
+        ldb     #23
         std     tcol
         lda     #10
-        clrb
+        ldb     #8
         jsr     SetColors
         lda     hp
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-        ldd     #62*256+195     torch: lit or burnt out
+        ldd     #99*256+35      torch: lit or burnt out
         std     gx
         ldd     #4*256+12
         std     gw
@@ -5347,9 +5383,9 @@ st_b2   lda     #40             "nn/30"
         bne     st_t1
         ldu     #shtorch0
 st_t1   jsr     DrawShape
-        lda     #68             fuel bar: 30 bytes for a fresh
+        lda     #105            fuel bar: 30 bytes for a fresh
         sta     rx              torch (100), like the HP bar
-        lda     #198
+        lda     #38
         sta     ry
         lda     #6
         sta     rh
@@ -5378,7 +5414,9 @@ st_bot  jsr     Look            --- bottom half: what is ahead
         lbeq    st_x
         ldu     #stclr2
         jsr     DrawRects
-        ldd     #1*256+211      the icon
+        lda     #7              (and the words' row)
+        jsr     TxtClr
+        ldd     #100*256+76     the icon, left of the compass
         std     gx
         ldd     #6*256+12
         std     gw
@@ -5405,8 +5443,8 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   lda     #12             the words
-        ldb     #213
+st_i3   lda     #1              the words: text row 7
+        ldb     #AHROW
         std     tcol
         lda     #15
         clrb
@@ -5424,9 +5462,7 @@ st_i3   lda     #12             the words
         lsla
         ldu     a,x
         jsr     PutStr
-        lda     tcol            (a space)
-        adda    #3
-        sta     tcol
+        inc     tcol            (a space)
         lda     ahp
         jsr     PutNum
         ldu     #s_hp
@@ -5553,15 +5589,14 @@ iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
         fdb     obpot
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
         fdb     s_torch,0,s_dark,s_pot
-stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
-*                                   is right of it)
-        fcb     6,197,32,8,$55      HP bar frame
-        fcb     7,198,30,6,$00
-        fcb     67,197,32,8,$55     torch fuel frame, the same size
-        fcb     68,198,30,6,$00
+stclr1  fcb     97,21,62,26,$88     health and torch, in the panel
+        fcb     104,23,32,8,$55     HP bar frame
+        fcb     105,24,30,6,$00
+        fcb     104,37,32,8,$55     torch fuel frame, the same size
+        fcb     105,38,30,6,$00
         fcb     $FF
 * Compass: A = heading in eighths of a turn (0 N, 1 NE, 2 E ...).
-* A compass rose at the right of the status bar: N, E, S, W round a
+* A compass rose in the panel, right: N, E, S, W round a
 * cross, with small marks between them; the arm you head along is
 * yellow, and its letter too.
 Compass sta     chead
@@ -5597,67 +5632,69 @@ cp_1    clrb
         cmpa    #4
         blo     cp_lp
         rts
-crose   fcb     133,193,27,32,$00   clear
-        fcb     147,202,1,6,$55     N arm
-        fcb     148,208,7,2,$55     E arm
-        fcb     147,210,1,6,$55     S arm
-        fcb     139,208,8,2,$55     W arm
-        fcb     150,202,1,2,$55     marks: NE
-        fcb     151,200,1,2,$55
-        fcb     150,214,1,2,$55     SE
-        fcb     151,216,1,2,$55
-        fcb     144,214,1,2,$55     SW
-        fcb     143,216,1,2,$55
-        fcb     144,202,1,2,$55     NW
-        fcb     143,200,1,2,$55
-        fcb     147,208,1,2,$AA     hub
+crose   fcb     133,66,27,32,$00   clear
+        fcb     147,75,1,6,$55     N arm
+        fcb     148,81,7,2,$55     E arm
+        fcb     147,83,1,6,$55     S arm
+        fcb     139,81,8,2,$55     W arm
+        fcb     150,75,1,2,$55     marks: NE
+        fcb     151,73,1,2,$55
+        fcb     150,87,1,2,$55     SE
+        fcb     151,89,1,2,$55
+        fcb     144,87,1,2,$55     SW
+        fcb     143,89,1,2,$55
+        fcb     144,75,1,2,$55     NW
+        fcb     143,73,1,2,$55
+        fcb     147,81,1,2,$AA     hub
         fcb     $FF
 carm    fdb     ca_n,ca_ne,ca_e,ca_se,ca_s,ca_sw,ca_w,ca_nw
-ca_n    fcb     147,202,1,6,$BB
-        fcb     146,203,1,2,$0B
-        fcb     148,203,1,2,$B0
+ca_n    fcb     147,75,1,6,$BB
+        fcb     146,76,1,2,$0B
+        fcb     148,76,1,2,$B0
         fcb     $FF
-ca_e    fcb     148,208,7,2,$BB
-        fcb     153,207,1,4,$BB
+ca_e    fcb     148,81,7,2,$BB
+        fcb     153,80,1,4,$BB
         fcb     $FF
-ca_s    fcb     147,210,1,6,$BB
-        fcb     146,213,1,2,$0B
-        fcb     148,213,1,2,$B0
+ca_s    fcb     147,83,1,6,$BB
+        fcb     146,86,1,2,$0B
+        fcb     148,86,1,2,$B0
         fcb     $FF
-ca_w    fcb     139,208,8,2,$BB
-        fcb     140,207,1,4,$BB
+ca_w    fcb     139,81,8,2,$BB
+        fcb     140,80,1,4,$BB
         fcb     $FF
-ca_ne   fcb     148,206,1,2,$BB
-        fcb     149,204,1,2,$BB
-        fcb     150,202,1,2,$BB
-        fcb     151,200,1,2,$BB
+ca_ne   fcb     148,79,1,2,$BB
+        fcb     149,77,1,2,$BB
+        fcb     150,75,1,2,$BB
+        fcb     151,73,1,2,$BB
         fcb     $FF
-ca_se   fcb     148,210,1,2,$BB
-        fcb     149,212,1,2,$BB
-        fcb     150,214,1,2,$BB
-        fcb     151,216,1,2,$BB
+ca_se   fcb     148,83,1,2,$BB
+        fcb     149,85,1,2,$BB
+        fcb     150,87,1,2,$BB
+        fcb     151,89,1,2,$BB
         fcb     $FF
-ca_sw   fcb     146,210,1,2,$BB
-        fcb     145,212,1,2,$BB
-        fcb     144,214,1,2,$BB
-        fcb     143,216,1,2,$BB
+ca_sw   fcb     146,83,1,2,$BB
+        fcb     145,85,1,2,$BB
+        fcb     144,87,1,2,$BB
+        fcb     143,89,1,2,$BB
         fcb     $FF
-ca_nw   fcb     146,206,1,2,$BB
-        fcb     145,204,1,2,$BB
-        fcb     144,202,1,2,$BB
-        fcb     143,200,1,2,$BB
+ca_nw   fcb     146,79,1,2,$BB
+        fcb     145,77,1,2,$BB
+        fcb     144,75,1,2,$BB
+        fcb     143,73,1,2,$BB
         fcb     $FF
-cletr   fcb     146,194,'N         column, row, letter: N E S W
-        fcb     156,205,'E
-        fcb     146,217,'S
-        fcb     136,205,'W
-stclr2  fcb     0,208,132,17,$00    bottom half
+cletr   fcb     146,67,'N         column, row, letter: N E S W
+        fcb     156,78,'E
+        fcb     146,90,'S
+        fcb     136,78,'W
+stclr2  fcb     99,75,8,14,$88      the AHEAD icon
         fcb     $FF
 
 ********************************************************************
 * Info panel
 ********************************************************************
 DrawStatic
+        lda     #8              the status row: blank, then its words
+        jsr     TxtClr
         jsr     PrintAt
         fcb     113,6,11,8
         fcc     "ADVENTURER"
@@ -5720,31 +5757,25 @@ ts_pg   sta     ,x+
         sta     stm+2
         rts
 
-labels  fcb     100,24,10
-        fcc     "LEVEL"
+labels  fcb     1,STROW,10      the status row (text row 8): column,
+        fcc     "LEVEL"         row, colour, words
         fcb     0
-        fcb     100,34,11
+        fcb     11,STROW,11
         fcc     "KEYS"
         fcb     0
-        fcb     100,44,10
+        fcb     20,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     100,60,15
-        fcc     "POS  X"
-        fcb     0
-        fcb     124,60,15
-        fcc     " Y"
-        fcb     0
-        fcb     100,70,15
+        fcb     30,STROW,15
         fcc     "STEPS"
         fcb     0
-        fcb     100,80,14
+        fcb     41,STROW,14
         fcc     "TIME"
         fcb     0
-        fcb     134,80,14
+        fcb     48,STROW,14
         fcc     ":"
         fcb     0
-        fcb     143,80,14
+        fcb     51,STROW,14
         fcc     ":"
         fcb     0
         fcb     0
@@ -5762,7 +5793,6 @@ palette
         fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
 
 rects   fcb     0,0,160,225,$00     clear the screen
-        fcb     0,192,160,1,$99     rule above the status bar
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     $FF
 mapedge fcb     0,0,1,128,$99       a frame round the map: left
@@ -6130,37 +6160,37 @@ m_desc  fcc     "You descend to level "
         fcb     0
 s_max   fcc     "/30"
         fcb     0
-s_ahead fcc     "AHEAD: "
+s_ahead fcc     "Ahead: "
         fcb     0
 s_hp    fcc     " HP"
         fcb     0
 s_comma fcc     ", "
         fcb     0
-s_away  fcc     " AWAY"
+s_away  fcc     " away"
         fcb     0
-s_pass  fcc     "AN OPEN PASSAGE"
+s_pass  fcc     "an open passage"
         fcb     0
-s_dark  fcc     "DARKNESS"
+s_dark  fcc     "darkness"
         fcb     0
-s_wall  fcc     "A WALL"
+s_wall  fcc     "a wall"
         fcb     0
-s_door  fcc     "A DOOR"
+s_door  fcc     "a door"
         fcb     0
-s_lock  fcc     "A LOCKED DOOR"
+s_lock  fcc     "a locked door"
         fcb     0
-s_open  fcc     "AN OPEN DOOR"
+s_open  fcc     "an open door"
         fcb     0
-s_stair fcc     "STAIRS DOWN"
+s_stair fcc     "stairs down"
         fcb     0
-s_key   fcc     "A KEY"
+s_key   fcc     "a key"
         fcb     0
-s_trap  fcc     "A TRAP"
+s_trap  fcc     "a trap"
         fcb     0
-s_torch fcc     "A TORCH"
+s_torch fcc     "a torch"
         fcb     0
-s_pot   fcc     "A POTION"
+s_pot   fcc     "a potion"
         fcb     0
-s_a     fcc     "A "
+s_a     fcc     "a "
         fcb     0
 m_lower fcc     "Your torch burns lower."
         fcb     0
@@ -6257,8 +6287,6 @@ ptab    rmb     16              for periods 2-5 (PtabMk): a frame in
 *                               after a restart and the lines after it
 vbcnt   fcb     0               VBORDs
 fzt     fcb     0               FirqS: a tick taken at its end
-skeys   fcb     0               , and . as last seen
-sshow   fcb     $FF             the sound period the status row shows
 lsec    fcb     $FF             the second the panel last showed
 tsonly  fcb     0               DrawInfoD: the time only (TimeShow)
 posx    fcb     1
@@ -6302,7 +6330,7 @@ osg2    fcb     $FF,$FF,$FF,$FF
 jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
-loglen  fcb     0,0,0,0,0,0,0,0     characters in each log line
+loglen  fcb     0,0,0,0,0,0,0       characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
@@ -6329,7 +6357,6 @@ rowcnt  rmb     1
 wcount  rmb     1
 fpat    rmb     2
 li      rmb     1
-lattr   rmb     1               LogCh: the text's attribute
 hskip   rmb     1
 hdst    rmb     2
 ssave   rmb     2
@@ -8995,7 +9022,7 @@ di_x    tst     tsonly          (only the time: done)
         inc     jfill           (journalled: both screens)
         ldu     #pwclr
         jsr     DrawRects
-        ldd     #100*256+92
+        ldd     #99*256+52
         std     gx
         ldd     #5*256+12
         std     gw
@@ -9004,7 +9031,7 @@ di_x    tst     tsonly          (only the time: done)
         lsla
         ldu     a,x
         jsr     DrawShape
-        ldd     #108*256+95
+        ldd     #106*256+55
         std     tcol
         lda     #10
         ldb     #8
@@ -9016,27 +9043,23 @@ di_x    tst     tsonly          (only the time: done)
         jsr     PutStr
         clr     jfill
 di_r    rts
-pwclr   fcb     100,92,56,12,$88
+pwclr   fcb     99,52,58,12,$88
         fcb     $FF
 
-infotab fdb     level,slev
-        fcb     146,24,10,0
+infotab fdb     level,slev      (the status row's columns)
+        fcb     7,STROW,10,0
         fdb     keys,skey
-        fcb     149,34,11,1
+        fcb     16,STROW,11,1
         fdb     kills,skil
-        fcb     146,44,10,0
-        fdb     posx,spx
-        fcb     118,60,15,0
-        fdb     posy,spy
-        fcb     130,60,15,0
+        fcb     26,STROW,10,0
         fdb     steps,sstp
-        fcb     146,70,15,0
+        fcb     36,STROW,15,0
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     128,80,14,0     are labels)
+        fcb     46,STROW,14,0   are labels)
         fdb     clock+2,stm+1
-        fcb     137,80,14,0
+        fcb     49,STROW,14,0
         fdb     clock+1,stm+2
-        fcb     146,80,14,0
+        fcb     52,STROW,14,0
         fdb     0
 
 
@@ -10428,51 +10451,6 @@ si_t4   stb     cald
         lda     $FF93
         rts
 
-* SplKeys: (each VBL while waiting for a key) , and . move the split
-* a line up or down (test build); the status row shows the state
-SplKeys lda     #$EF            , (row 5, column 4)
-        sta     $FF02
-        ldb     $FF00
-        lda     #$BF            . (row 5, column 6)
-        sta     $FF02
-        lda     $FF00
-        lsra
-        anda    #$10
-        andb    #$20
-        pshs    b
-        ora     ,s+
-        eora    #$30            1: down
-        tfr     a,b
-        eorb    skeys
-        sta     skeys
-        andb    skeys           newly down
-        clra
-        bitb    #$20
-        beq     sk_1
-        deca
-sk_1    bitb    #$10
-        beq     sk_2
-        inca
-sk_2    tsta
-        beq     sk_st
-        pshs    cc
-        orcc    #$50
-        tfr     a,b
-        addb    adj
-        stb     adj
-        tst     per             a sound: at its next split
-        beq     sk_3
-        adda    dadj
-        sta     dadj
-        bra     sk_4
-sk_3    jsr     SilRst
-sk_4    puls    cc
-        bsr     PtabMk
-        bra     SplStat
-sk_st   lda     sndqp           (the last sound's period)
-        cmpa    sshow
-        bne     SplStat
-        rts
 * PtabMk: ptab, for each period 2-5: lines a frame in periods and
 * left over; and the split's event (a restart's first comes 4 lines
 * on, SndQ) in periods, and the lines left to the split's line
@@ -10507,68 +10485,6 @@ pm_5    tfr     a,b
         cmpa    #6
         blo     pm_p
         rts
-* SplStat: the status row (text row 8)
-SplStat lda     sshow           the words only the first time (so
-        inca                    the row never shows them without the
-        bne     st_w            numbers)
-        ldx     #s_stat
-        ldu     #TXTA+8*160
-        jsr     TxtStr
-st_w    lda     sndqp
-        sta     sshow
-        lda     adj             the adjustment, signed
-        ldb     #'+
-        tsta
-        bpl     st_p
-        nega
-        ldb     #'-
-st_p    stb     nbuf-1
-        bsr     Num3
-        ldx     #nbuf-1
-        ldu     #TXTA+8*160+2*16
-        jsr     TxtStr
-        lda     #'7
-        suba    cald
-        sta     nbuf
-        clr     nbuf+1
-        ldx     #nbuf
-        ldu     #TXTA+8*160+2*27
-        jsr     TxtStr
-        ldd     frl
-        bsr     NumD
-        ldx     #nbuf
-        ldu     #TXTA+8*160+2*36
-        jsr     TxtStr
-        lda     sndqp           the last sound's lines a sample
-        bsr     Num3
-        ldx     #nbuf+2
-        ldu     #TXTA+8*160+2*46
-        jmp     TxtStr
-* Num3: A (NumD: D, below 1000) as 3 digits at nbuf
-Num3    tfr     a,b
-        clra
-NumD    ldx     #nbuf
-        clr     ,x
-n3_h    inc     ,x
-        subd    #100
-        bcc     n3_h
-        addd    #100
-        lda     ,x
-        adda    #'0-1
-        sta     ,x+
-        lda     #'0-1
-n3_t    inca
-        subb    #10
-        bcc     n3_t
-        addb    #10+'0
-        sta     ,x+
-        stb     ,x+
-        clr     ,x
-        rts
-        fcb     0
-nbuf    rmb     4
-s_stat  fcc     "SPLIT TEST  ADJ +000  GIME87  LINES 000  TICK 0  , AND . MOVE THE SPLIT"
-        fcb     0
 far6top
         dephase
 far6end
