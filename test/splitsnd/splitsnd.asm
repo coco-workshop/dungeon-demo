@@ -11,7 +11,10 @@
 * write on each tick ($FFA1, as a sample player does); 3 a tick every
 * ~5 lines; S split on/off; M the main loop rewrites an MMU slot
 * ($FFA6) non-stop, as a game's drawing does; P the PIA field-sync IRQ
-* on (its handler reads $FF02).
+* on (its handler reads $FF02); T the split timed by the GIME timer, as
+* the game does: restarted at each VBORD (one long count with no sound;
+* a first tick 4 lines on, then every ~2 or ~5 lines with sound), the
+* split on the last tick before its line, HBORDs polled for the rest.
 * 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
 SPLITC  equ     63+128          HBORDs from VBORD to line 128 (the last
@@ -158,8 +161,13 @@ k4b     lda     #$DF            col 5: 'M' (row 1)
 k4c     lda     #$FE            col 0: 'P' (row 2)
         lbsr    kcol
         bita    #$04
-        bne     k5
+        bne     k4d
         orb     #$40
+k4d     lda     #$EF            col 4: 'T' (row 2)
+        lbsr    kcol
+        bita    #$04
+        bne     k5
+        orb     #$80
 k5      lda     #$FF
         sta     $FF02
         lda     kold            new = now and not old
@@ -174,7 +182,13 @@ k5      lda     #$FF
 k6      bita    #$20
         beq     k6b
         com     churn
-k6b     bita    #$40
+k6b     bita    #$80
+        beq     k6e
+        com     tmode
+        pshs    a
+        lbsr    setsnd
+        puls    a
+k6e     bita    #$40
         beq     k6c
         pshs    a
         com     pirq
@@ -200,9 +214,18 @@ kcol    sta     $FF02
         lda     $FF00
         rts
 
-* setsnd: the timer for the mode (0 off; 1, 2: value 1; 3: value 4)
+* setsnd: the timer for the mode (0 off; 1, 2: value 1; 3: value 4);
+* with T, VBORD restarts it (timer and VBORD on FIRQ, no HBORD)
 setsnd  orcc    #$40
-        lda     #$18            the timer's FIRQ off
+        tst     tmode
+        beq     ss_n
+        lda     #$28
+        sta     $FF93
+        lda     #$80
+        sta     $FF20
+        andcc   #$BF
+        rts
+ss_n    lda     #$18            the timer's FIRQ off
         sta     $FF93
         lda     #$80
         sta     $FF20
@@ -243,6 +266,12 @@ sh2     ldu     #TXT+4*160+2*44
         bne     sh3
         ldx     #p_off
 sh3     ldu     #TXT+4*160+2*58
+        lbsr    puts
+        ldx     #t_on
+        tst     tmode
+        bne     sh4
+        ldx     #t_off
+sh4     ldu     #TXT+5*160
         lbra    puts
 
 * IrqH: the PIA's field-sync IRQ: acknowledged, as a game's would be
@@ -253,6 +282,8 @@ IrqH    lda     $FF02
 FirqH   pshs    d
         lda     $FF93           (acknowledges all)
         sta     fflg
+        tst     tmode           T: the timer-timed split
+        lbne    FirqT
         bita    #$10            HBORD first: a line; the split's? (one
         beq     fh1             held up with VBORD is the old frame's)
         dec     lcnt
@@ -283,6 +314,7 @@ fh2     lda     fflg            the timer: a sound tick
 * the timer's tick: a square wave to the DAC (toggles each tick); in
 * mode 2 an MMU write each tick, as a sample player does
         lda     mode
+fh3
         cmpa    #2
         bne     fq1
         lda     #$3A            another page at $2000 a moment
@@ -297,6 +329,71 @@ fq1     lda     lvl
 fh_x    puls    d
         rti
 
+* FirqT: T on. VBORD: graphics; the timer restarted (no sound: one
+* count to the split's tick; sound: a first tick 4 lines on, then every
+* period). A tick: the split's (HBORDs polled for the lines left, then
+* the text mode), and with sound a DAC level
+FirqT   lda     fflg
+        bita    #$08
+        beq     ft1
+        ldd     #$803E          graphics for the next frame
+        std     $FF98
+        inc     vflag
+        ldx     #trs1           the restart for this mode: first count,
+        ldb     mode            the period, ticks to the split's, HBORDs
+        lslb                    after it
+        lslb
+        abx
+        ldb     ,x
+        stb     $FF95
+        clr     $FF94           (this starts it)
+        ldb     1,x
+        stb     $FF95
+        ldd     2,x
+        sta     tcnt
+        stb     trem
+        lda     $FF93           (a tick before the restart: dropped)
+        puls    d
+        rti
+ft1     bita    #$20            a tick?
+        beq     ft_x
+        dec     tcnt
+        bne     ft2
+        tst     split
+        beq     ft2
+        lda     #$38            the split's: HBORD flags on, and polled
+        sta     $FF93
+        lda     $FF93
+        ldb     trem
+        incb
+ftw     lda     $FF93
+        bita    #$10
+        beq     ftw
+        decb
+        bne     ftw
+        ldd     #$0035          text, 80 columns, attributes, LPR 1
+        std     $FF98
+        ldb     #4              a moment later: 8 lines a row
+ftd     decb
+        bne     ftd
+        lda     #$03
+        sta     $FF98
+        lda     #$28            HBORD off again
+        sta     $FF93
+        lda     $FF93
+ft2     lda     mode            the sound's level
+        lbne    fh3
+ft_x    puls    d
+        rti
+* per mode: first count, period (values), ticks to the split's, lines
+* after it (GIME87: a count of n is n+1 lines)
+trs1    fcb     189,$FF,1,0     0: no sound, one long count
+        fcb     3,1,94,0        1: every 2 lines
+        fcb     3,1,94,0        2: the same (with the MMU write)
+        fcb     3,4,38,1        3: every 5 lines
+tmode   fcb     0
+tcnt    fcb     0
+trem    fcb     0
 lvl     fcb     $60
 fflg    fcb     0
 lcnt    fcb     0
@@ -308,11 +405,11 @@ churn   fcb     0
 pirq    fcb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
-msg0    fcc     "SPLITSND 3b - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
+msg0    fcc     "SPLITSND 4 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
         fcb     0
 msg1    fcc     "Keys: 0 sound off  1 every ~2 lines  2 same + MMU write  3 every ~5 lines"
         fcb     0
-msg2    fcc     "      S split on/off   M MMU churn on/off   P PIA IRQ on/off"
+msg2    fcc     "      S split  M MMU churn  P PIA IRQ  T timer split (game's way)"
         fcb     0
 msg3    fcc     "Watch for whole frames of text (or graphics) flashing."
         fcb     0
@@ -335,5 +432,9 @@ m_off   fcc     "MMU churn: off"
 p_on    fcc     "PIA IRQ: on "
         fcb     0
 p_off   fcc     "PIA IRQ: off"
+        fcb     0
+t_on    fcc     "Timer split (T): on  - the game's method"
+        fcb     0
+t_off   fcc     "Timer split (T): off - HBORD count       "
         fcb     0
         end     start
