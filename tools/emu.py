@@ -39,7 +39,10 @@ class CPU:
         if a==0xFF93:                           # FIRQ flags: reading clears them
             if not s.lineclk(): v=0x20 if s.tpend else 0; s.tpend=0; return v
             v=s.firqf|0x80; s.firqf=0; return v  # (bits 6-7 aren't flags: here
-        if a==0xFF92: v=s.irqf|0x80; s.irqf=0; return v   # the bus's last byte, $9x, as XRoar)
+        if a==0xFF92: v=s.irqf|0x80; s.irqf=0; return v
+        # the MMU isn't to be read back: on a real machine bits 6-7 of a
+        # read aren't the register's (and pick the bank past 512K)
+        assert not (s.mmu and 0xFFA0<=a<0xFFB0 and getattr(s,'started',0)), 'MMU read at $%04X (pc $%04X)'%(a,s.pc)   # the bus's last byte, $9x, as XRoar)
         if s.mmu and a<0xFF00: return s.phys[s.tr(a)]
         return s.m[a]
     def wr(s,a,v):

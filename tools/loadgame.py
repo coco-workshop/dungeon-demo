@@ -25,6 +25,7 @@ def start(c, path, dsk=None):
         i += 5 + n
     c.pc = r[i + 3] << 8 | r[i + 4]         # $FF, 0, 0, exec
     c.m[0xFF90] = 0xCC
+    c.started = 1                          # (from here the MMU isn't read: see emu)
 
 def game(out):
     """the game image to test"""

@@ -5134,6 +5134,39 @@ LogStart
         sta     trow
         rts
 
+* TxPgs: the text rows' pages for slot 5: A the shown screen's, B
+* the hidden one's. Writing the shown one first leaves slot 5 as
+* MapBack has it. (The MMU is never read back: bits 6-7 of a read
+* aren't the register's, and with more than 512K they pick the bank.)
+TxPgs   lda     #TXTPGB
+        ldb     #TXTPGA
+        tst     back
+        beq     tp_x
+        exg     a,b
+tp_x    rts
+
+* TxtStr: X -> text (0 ends), U -> where in the text rows (TXTA +
+* row x 160 + column x 2), in colour tattr: into both screens' rows.
+* Keeps X, U
+TxtStr  pshs    x,u
+        bsr     TxPgs
+        pshs    b
+        bsr     tx_one
+        puls    a
+        ldx     ,s
+        ldu     2,s
+        bsr     tx_one
+        puls    x,u,pc
+tx_one  sta     $FFA5
+        ldb     tattr
+tx_lp   lda     ,x+
+        beq     tx_x
+        std     ,u++
+        bra     tx_lp
+tx_x    rts
+tattr   fcb     $10             the text's colour: palette 10 (white)
+*                               on 0 (black)
+
 * LogCh: PutChar's log: A at column tcol of the bottom log row, in
 * both screens' text rows (slot 5 holds each in turn); on a column.
 * Keeps all
@@ -5144,18 +5177,18 @@ LogCh   pshs    d,x
         lslb
         ldx     #TXTA+(LOGN-1)*160
         abx
-        ldb     $FFA5
+        pshs    a
+        bsr     TxPgs
+        sta     $FFA5           the shown screen's
         pshs    b
-        ldb     #TXTPGA
-        stb     $FFA5
+        lda     1,s
         ldb     lattr
         std     ,x
-        ldb     #TXTPGB
+        puls    b               then the hidden one's (as MapBack)
         stb     $FFA5
+        puls    a
         ldb     lattr
         std     ,x
-        puls    b
-        stb     $FFA5
         inc     tcol
         ldb     tcol
         stb     loglen+LOGN-1
@@ -5165,14 +5198,11 @@ lc_x    puls    d,x,pc
 * the next as wide as the longer of the two (lsq, 4 characters a
 * step), and the bottom row cleared
 LogScroll
-        lda     $FFA5
-        pshs    a
-        lda     #TXTPGA
-        bsr     lsc_one
-        lda     #TXTPGB
+        bsr     TxPgs           the shown screen's, then the hidden
+        pshs    b               one's (slot 5 left as MapBack has it)
         bsr     lsc_one
         puls    a
-        sta     $FFA5
+        bsr     lsc_one
         ldx     #loglen         the lengths move up too
 lsc_l   lda     1,x
         sta     ,x+
@@ -7673,41 +7703,20 @@ vb_w    cmpa    vbcnt
         bne     vb_w
         rts
 
-* TxtStr: X -> text (0 ends), U -> where in the text rows (TXTA +
-* row x 160 + column x 2), in colour tattr: into both screens' rows.
-* Slot 5 holds each in turn. Keeps X, U
-TxtStr  lda     $FFA5
-        pshs    a,x,u
-        lda     #TXTPGA
-        bsr     tx_one
-        ldx     1,s
-        ldu     3,s
-        lda     #TXTPGB
-        bsr     tx_one
-        puls    a,x,u
-        sta     $FFA5
-        rts
-tx_one  sta     $FFA5
-        ldb     tattr
-tx_lp   lda     ,x+
-        beq     tx_x
-        std     ,u++
-        bra     tx_lp
-tx_x    rts
-tattr   fcb     $10             the text's colour: palette 10 (white)
-*                               on 0 (black)
 
 * Far6: run the routine at X in the view work page (there at $C000
-* for it, see far6img); A and B in and out
+* for it, see far6img); A and B in and out. Slot 6 goes back as
+* MapBack has it (the MMU isn't read back: see TxPgs)
 Far6    pshs    d
-        lda     $FFA6
-        pshs    a
         lda     #DATAPG2
         sta     $FFA6
-        ldd     1,s
+        ldd     ,s
         jsr     ,x
-        std     1,s
-        puls    a
+        std     ,s
+        ldx     #scrpg
+        lda     back
+        lda     a,x
+        adda    #3
         sta     $FFA6
         puls    d,pc
 low3top
@@ -10085,8 +10094,6 @@ DskOn   jsr     SndOff
         fcb     $11,$3D,$00     LDMD #0
 dn_63
         bsr     DskSwap
-        lda     $FFA6
-        sta     QBUF+810
         lda     #$37            Disk BASIC at $C000
         sta     $FFA6
         rts
@@ -10097,7 +10104,10 @@ DskOff  orcc    #$50
         fcb     $11,$3D,$01     LDMD #1: native mode again
 df_63
         bsr     DskSwap
-        lda     QBUF+810
+        ldx     #scrpg          slot 6 back as MapBack has it (the
+        lda     back            MMU isn't read back: see TxPgs)
+        lda     a,x
+        adda    #3
         sta     $FFA6
         sta     $FFD9
         lda     #$28            the GIME's FIRQs (timer, VBORD) and
