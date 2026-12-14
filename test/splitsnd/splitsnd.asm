@@ -2,16 +2,18 @@
 *
 * Screen: the top 128 lines are 320x200x16 graphics (8 colour bars);
 * below them, 80-column text with attributes (9 rows of 8 lines).
-* The split is POLLED, with no timer: wait for VBORD, write the graphics
-* mode; count HBORDs down to line 128, write the text mode.
-* Sound: the GIME timer on the line clock fires a FIRQ every few lines;
-* each one writes a square wave to the 6-bit DAC.
+* One FIRQ handler does everything, reading $FF93 once per interrupt:
+* VBORD writes the graphics mode; HBORD (every line) counts down to
+* line 128 and writes the text mode; the GIME timer (on the line clock,
+* every few lines) writes a square wave to the 6-bit DAC. $FF92 is never
+* used (on a real GIME87 reading $FF93 seems to clear its flags too).
 * Keys: 0 sound off; 1 a tick every ~2 lines; 2 the same plus an MMU
 * write on each tick ($FFA1, as a sample player does); 3 a tick every
 * ~5 lines; S split on/off.
 * 6809 mode, 1.79 MHz. Licence: GPL-3.0-or-later
 
-SPLITC  equ     63+128          HBORDs from VBORD (line 200) to line 128
+SPLITC  equ     63+128          HBORDs from VBORD to line 128 (the last
+*                               one waited for in the border)
 TXT     equ     $9000           the text rows ($65000, after 128 lines)
 
         org     $0E00
@@ -26,9 +28,9 @@ start   orcc    #$50            no interrupts while we set up
         lda     #$5C            CoCo 3 mode, MMU on, GIME FIRQ on, GIME
         sta     $FF90           IRQ off, FExx constant
         clr     $FF91           task 0, timer on the line clock
-        lda     #$18            HBORD and VBORD flags latch in $FF92
-        sta     $FF92           (polled; the IRQ output is off)
-        clr     $FF93           no FIRQ sources yet
+        clr     $FF92           no GIME IRQs
+        lda     #$18            FIRQ: HBORD and VBORD (the timer too
+        sta     $FF93           when the sound is on)
         lda     #$34            PIA0: no field-sync IRQ; DAC selected
         sta     $FF01
         sta     $FF03
@@ -93,28 +95,12 @@ tclr    std     ,x++
         lbsr    show
         andcc   #$BF            FIRQ on (IRQ stays off)
 
-* the main loop: the split, polled; the keys once a frame
-main    lda     $FF92           wait for VBORD
-        bita    #$08
+* the main loop: sleep until a FIRQ; the keys once a frame
+main    fcb     $13             SYNC
+        tst     vflag
         beq     main
-        ldd     #$803E          graphics for the next frame
-        std     $FF98
+        clr     vflag
         bsr     keys
-        tst     split
-        beq     main
-        ldb     #SPLITC
-hb      lda     $FF92           count HBORDs
-        bita    #$10
-        beq     hb
-        decb
-        bne     hb
-        ldd     #$0035          text, 80 columns, attributes, LPR 1
-        std     $FF98
-        ldb     #4              a moment later: 8 lines a row
-hd      decb
-        bne     hd
-        lda     #$03
-        sta     $FF98
         bra     main
 
 puts    lda     ,x+
@@ -177,8 +163,8 @@ kcol    sta     $FF02
 
 * setsnd: the timer for the mode (0 off; 1, 2: value 1; 3: value 4)
 setsnd  orcc    #$40
-        clr     $FF93           the timer's FIRQ off
-        lda     $FF93           (its flag too)
+        lda     #$18            the timer's FIRQ off
+        sta     $FF93
         lda     #$80
         sta     $FF20
         ldb     mode
@@ -187,7 +173,7 @@ setsnd  orcc    #$40
         ldb     b,x
         stb     $FF95
         clr     $FF94           (this starts it)
-        lda     #$20
+        lda     #$38
         sta     $FF93
 ss_x    andcc   #$BF
         rts
@@ -208,10 +194,39 @@ show    ldx     #mtxt
 sh1     ldu     #TXT+4*160+2*30
         lbra    puts
 
-* FirqH: the timer's FIRQ: a square wave to the DAC (toggles each
-* tick); in mode 2 an MMU write each tick, as a sample player does
-FirqH   pshs    a
-        lda     $FF93           acknowledge
+* FirqH: every FIRQ: $FF93 read once, then each flag in it handled
+FirqH   pshs    d
+        lda     $FF93           (acknowledges all)
+        sta     fflg
+        bita    #$10            HBORD first: a line; the split's? (one
+        beq     fh1             held up with VBORD is the old frame's)
+        dec     lcnt
+        bne     fh1
+        tst     split
+        beq     fh1
+fhw     lda     $FF93           the next HBORD (polled: its write lands
+        bita    #$10            in the border, as it should)
+        beq     fhw
+        ldd     #$0035          text, 80 columns, attributes, LPR 1
+        std     $FF98
+        ldb     #4              a moment later: 8 lines a row
+fhd     decb
+        bne     fhd
+        lda     #$03
+        sta     $FF98
+fh1     lda     fflg            VBORD: graphics for the next frame, and
+        bita    #$08            the count to the split
+        beq     fh2
+        ldd     #$803E
+        std     $FF98
+        ldb     #SPLITC
+        stb     lcnt
+        inc     vflag
+fh2     lda     fflg            the timer: a sound tick
+        bita    #$20
+        beq     fh_x
+* the timer's tick: a square wave to the DAC (toggles each tick); in
+* mode 2 an MMU write each tick, as a sample player does
         lda     mode
         cmpa    #2
         bne     fq1
@@ -224,16 +239,19 @@ fq1     lda     lvl
         eora    #$40
         sta     lvl
         sta     $FF20
-        puls    a
+fh_x    puls    d
         rti
 
 lvl     fcb     $60
+fflg    fcb     0
+lcnt    fcb     0
+vflag   fcb     0
 mode    fcb     0
 split   fcb     $FF
 kold    fcb     0
 pal     fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
         fcb     $00,$24,$12,$36,$09,$2D,$1B,$3F
-msg0    fcc     "SPLITSND - split screen + sound test (polled split, timer FIRQ sound)"
+msg0    fcc     "SPLITSND 2 - split screen + sound test (one FIRQ: VBORD, HBORD, timer)"
         fcb     0
 msg1    fcc     "Keys: 0 sound off  1 every ~2 lines  2 same + MMU write  3 every ~5 lines"
         fcb     0
