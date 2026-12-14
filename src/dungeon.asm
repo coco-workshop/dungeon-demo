@@ -45,10 +45,10 @@ DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
-LOGTOP  equ     140             first pixel row of the message log
-*                               (below the text rows' memory: hidden
-*                               on the split screen for now)
-LOGBOT  equ     LOGTOP+48       pixel row of the newest log line
+LOGBOT  equ     $FF             trow for the log (PutChar: the text
+*                               rows, not the screen; see LogCh)
+LOGN    equ     8               log lines: text rows 0-7 (row 8 the
+*                               status row)
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
 MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
@@ -4302,10 +4302,11 @@ DrawMap lda     #DATAPG         the map is drawn by MapPg, in the
 * in the screen window at $6000, where everything is drawn.
 * Present: at vertical blank show the back screen, then make the
 * other one the back and replay the text journal onto it, so the
-* panel and log stay the same on both screens.
+* panel stays the same on both screens (the log, in the text rows,
+* is written into both at once: LogCh).
 * The journal records every character printed (char, column, row,
-* fg, bg), every log scroll ($FF + the 7 line lengths before it)
-* and every status bar rectangle ($FE + x,y,w,h,colour).
+* fg, bg) above the split and every status bar rectangle ($FE +
+* x,y,w,h,colour) above it.
 ********************************************************************
 Present jsr     KeyPeek         (a key pressed while drawing)
         jsr     WaitVBL
@@ -4321,13 +4322,6 @@ pr_1    sta     $FF9D
         ldx     jptr            replay the journal on the new back
         cmpx    #JBUF
         lbeq    pr_x
-        ldx     #loglen         (keep the line lengths as they are)
-        ldu     #lsave
-        ldb     #7
-pr_sv   lda     ,x+
-        sta     ,u+
-        decb
-        bne     pr_sv
         inc     jrep
         ldu     #JBUF
 pr_lp   cmpu    jptr
@@ -4345,19 +4339,7 @@ pr_lp   cmpu    jptr
         jsr     FillRect
         puls    u
         bra     pr_lp
-pr_ls   cmpa    #$FF
-        bne     pr_ch
-        ldx     #loglen         a log scroll
-        ldb     #7
-pr_ll   lda     ,u+
-        sta     ,x+
-        decb
-        bne     pr_ll
-        pshs    u
-        jsr     LogScroll
-        puls    u
-        bra     pr_lp
-pr_ch   pshs    a               a character
+pr_ls   pshs    a               a character
         ldd     ,u++
         sta     tcol
         stb     trow
@@ -4375,13 +4357,6 @@ pr_pc   puls    a
         puls    u
         bra     pr_lp
 pr_end  clr     jrep
-        ldx     #lsave
-        ldu     #loglen
-        ldb     #7
-pr_rs   lda     ,x+
-        sta     ,u+
-        decb
-        bne     pr_rs
         ldx     #JBUF
         stx     jptr
 pr_x    rts
@@ -4995,7 +4970,10 @@ sc_hi   lsla
         lsla
         rts
 
-PutChar tst     jrep            journal it (not while replaying,
+PutChar ldb     trow            the log: into the text rows
+        cmpb    #LOGBOT
+        lbeq    LogCh
+        tst     jrep            journal it (not while replaying,
         bne     pc_0            nor below the split, hidden for now)
         ldb     trow
         cmpb    #SPLIT
@@ -5126,136 +5104,136 @@ pn_1    pshs    a
         jmp     PutChar
 
 ********************************************************************
-* LogLine: A = colour, X -> zero-terminated message.
-* Scrolls the 7-line log up one line and prints at the bottom.
-* LogStart + LogPut (+ PutNum) build a line from pieces.
+* LogLine: A = colour (10-15), X -> zero-terminated message.
+* Scrolls the log (text rows 0-7, below the split) up a line and
+* prints at the bottom. LogStart + LogPut (+ PutNum) build a line
+* from pieces: PutChar sends trow LOGBOT to the text rows (LogCh).
 ********************************************************************
 LogLine pshs    x
         bsr     LogStart
         puls    x
 LogPut  jsr     SndMsg          (a message may have a sound)
         tfr     x,u             X -> more text for the same line
-        jsr     PutStr
-        lda     tcol            remember how long the line is
-        sta     loglen+6
-        rts
+        jmp     PutStr
 
-* LogStart: A = colour; scroll the log and start a new bottom line
+* LogStart: A = colour (10-15, the text's foregrounds); scroll the log
+* and start a new bottom line
 LogStart
         pshs    a
-        bra     ls_j            (the log is hidden below the split
-*                               for now: its scroll isn't journalled)
-        tst     jrep            journal the scroll with the line
-        bne     ls_j            lengths it starts from
-        ldx     jptr
-        cmpx    #JEND
-        bhs     ls_j
-        lda     #$FF
-        sta     ,x+
-        ldu     #loglen
-        ldb     #7
-ls_jl   lda     ,u+
-        sta     ,x+
-        decb
-        bne     ls_jl
-        stx     jptr
-ls_j    bsr     LogScroll
-        lda     #4
+        bsr     LogScroll
+        puls    a
+        suba    #8              palette 8-15: attribute bits 5-3, on
+        lsla                    palette 0 (black)
+        lsla
+        lsla
+        anda    #$38
+        sta     lattr
+        lda     #1
         sta     tcol
         lda     #LOGBOT
         sta     trow
-        puls    a
-        clrb
-        jmp     SetColors
+        rts
 
-* LogScroll: move the log up a line and clear the bottom line
-LogScroll
-        clr     li              line i (top = 0) takes line i+1;
-ls_lp   ldx     #loglen         copy only as wide as the longer of
-        ldb     li              the two texts, and only the 7 rows
-        abx                     a glyph uses
-        lda     ,x
-        ldb     1,x
-        stb     ,x
+* LogCh: PutChar's log: A at column tcol of the bottom log row, in
+* both screens' text rows (slot 5 holds each in turn); on a column.
+* Keeps all
+LogCh   pshs    d,x
+        ldb     tcol
+        cmpb    #80
+        bhs     lc_x
+        lslb
+        ldx     #TXTA+(LOGN-1)*160
+        abx
+        ldb     $FFA5
         pshs    b
-        cmpa    ,s+
-        bhs     ls_1
-        tfr     b,a
-ls_1    tsta
-        lbeq    ls_nx           both empty: nothing to move
-        adda    #7              bytes -> groups of 8
-        lsra
+        ldb     #TXTPGA
+        stb     $FFA5
+        ldb     lattr
+        std     ,x
+        ldb     #TXTPGB
+        stb     $FFA5
+        ldb     lattr
+        std     ,x
+        puls    b
+        stb     $FFA5
+        inc     tcol
+        ldb     tcol
+        stb     loglen+LOGN-1
+lc_x    puls    d,x,pc
+
+* LogScroll: the log's rows up one in both screens, each row taking
+* the next as wide as the longer of the two (lsq, 4 characters a
+* step), and the bottom row cleared
+LogScroll
+        lda     $FFA5
+        pshs    a
+        lda     #TXTPGA
+        bsr     lsc_one
+        lda     #TXTPGB
+        bsr     lsc_one
+        puls    a
+        sta     $FFA5
+        ldx     #loglen         the lengths move up too
+lsc_l   lda     1,x
+        sta     ,x+
+        cmpx    #loglen+LOGN-1
+        blo     lsc_l
+        clr     ,x
+        rts
+lsc_one sta     $FFA5
+        clr     li
+lsc_r   ldx     #loglen
+        ldb     li
+        abx
+        lda     ,x
+        cmpa    1,x
+        bhs     lsc_1
+        lda     1,x
+lsc_1   tsta
+        beq     lsc_n
+        adda    #3              characters -> steps of 4
         lsra
         lsra
         sta     lpairs
-        lda     li              destination row address
-        lsla
-        lsla
-        lsla
-        adda    #LOGTOP
-        ldb     #STRIDE
+        lda     li              the row's address
+        ldb     #160
         mul
-        addd    #SCREEN
+        addd    #TXTA
         std     ldst
-        lda     #7
-        sta     lrows
-        ldb     lpairs          the unrolled copy for that many
-        lslb                    pairs, and how far before the row
-        ldx     #lsqt           its offsets start
-        ldx     b,x
-        stx     lseq
-        lda     #20
-        suba    lpairs
-        ldb     #8
-        mul
+        lda     #20             lsqt[n] copies a row's last n steps:
+        suba    lpairs          X goes back by the rest
+        lsla
+        lsla
+        lsla
+        tfr     a,b
+        clra
         std     ladj
-        tst     is6309          a 6309 copies each row with TFM
-        bne     ls_r63
-ls_row  ldd     ldst
-        tfr     d,x
-        leau    8*STRIDE,x      source: one text line lower
+        ldd     ldst
         subd    ladj
         tfr     d,x
-        ldy     lseq
+        ldd     ldst
+        addd    #160
+        tfr     d,u
+        ldb     lpairs
+        lslb
+        ldy     #lsqt
+        ldy     b,y
         jsr     ,y
-        ldd     ldst
-        addd    #STRIDE
-        std     ldst
-        dec     lrows
-        bne     ls_row
-        bra     ls_nx
-* 6309: TFM X+,Y+ moves W bytes at 3 cycles each (the unrolled copy
-* above takes about 5.5)
-ls_r63  lda     lpairs          bytes = groups * 8
-        ldb     #8
-        mul
-        std     lbytes
-ls_r6   ldy     ldst            to: this row
-        leax    8*STRIDE,y      from: a text line lower
-        fcb     $10,$B6         LDW lbytes
-        fdb     lbytes
-        fcb     $11,$38,$12     TFM X+,Y+
-        ldd     ldst
-        addd    #STRIDE
-        std     ldst
-        dec     lrows
-        bne     ls_r6
-ls_nx   inc     li
+lsc_n   inc     li
         lda     li
-        cmpa    #6
-        lblo    ls_lp
-        lda     loglen+6        clear what the bottom line held
-        beq     ls_c
-        sta     rw
-        clr     rx
-        lda     #LOGBOT
-        sta     ry
-        lda     #8
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        clr     loglen+6
-ls_c    rts
+        cmpa    #LOGN-1
+        blo     lsc_r
+        ldb     loglen+LOGN-1   the bottom row: spaces
+        beq     lsc_x
+        ldx     #TXTA+(LOGN-1)*160
+        lda     #$20
+        pshs    b
+        clrb
+lsc_c   std     ,x++
+        dec     ,s
+        bne     lsc_c
+        leas    1,s
+lsc_x   rts
 
 ********************************************************************
 * Status bar (rows 193-224, the extra lines of the 225-line mode).
@@ -5750,7 +5728,6 @@ palette
 rects   fcb     0,0,160,225,$00     clear the screen
         fcb     0,192,160,1,$99     rule above the status bar
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
-        fcb     0,137,160,1,$99     rule above the message log
         fcb     $FF
 mapedge fcb     0,0,1,128,$99       a frame round the map: left
         fcb     95,0,1,128,$99      right (the log's rule is below)
@@ -6288,7 +6265,7 @@ osg2    fcb     $FF,$FF,$FF,$FF
 jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
-loglen  fcb     0,0,0,0,0,0,0       text length of each log line
+loglen  fcb     0,0,0,0,0,0,0,0     characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
@@ -6309,19 +6286,17 @@ tcol    rmb     1
 trow    rmb     1
 fg      rmb     1
 bg      rmb     1
-lseq    rmb     2               LogScroll: copy entry
 ladj    rmb     2               LogScroll: offset adjustment
 scok    rmb     1               ctab/ntab are built (for fg/bg)
 rowcnt  rmb     1
 wcount  rmb     1
 fpat    rmb     2
 li      rmb     1
-lsave   rmb     7
+lattr   rmb     1               LogCh: the text's attribute
 hskip   rmb     1
 hdst    rmb     2
 ssave   rmb     2
 lpairs  rmb     1
-lrows   rmb     1
 lcnt    rmb     1
 ldst    rmb     2
 frem    rmb     1
@@ -6464,7 +6439,6 @@ tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
 nosmth  rmb     1               1: no in-between frames (T)
-lbytes  rmb     2               LogScroll (6309): bytes a row
 is6309  rmb     1               running on a 6309, in native mode
 htn     rmb     1               HtGen: faces left in a cell
 htst    rmb     2               HtGen: this face's table
@@ -10221,7 +10195,7 @@ keep    fdb     back
         fdb     jptr
         fcb     2
         fdb     loglen
-        fcb     7
+        fcb     LOGN
         fdb     jrep
         fcb     2
         fdb     akhook
@@ -10509,11 +10483,11 @@ pm_5    tfr     a,b
         cmpa    #6
         blo     pm_p
         rts
-* SplStat: the status row (text row 0)
+* SplStat: the status row (text row 8)
 SplStat lda     sndqp
         sta     sshow
         ldx     #s_stat
-        ldu     #TXTA
+        ldu     #TXTA+8*160
         jsr     TxtStr
         lda     adj             the adjustment, signed
         ldb     #'+
@@ -10524,24 +10498,24 @@ SplStat lda     sndqp
 st_p    stb     nbuf-1
         bsr     Num3
         ldx     #nbuf-1
-        ldu     #TXTA+2*16
+        ldu     #TXTA+8*160+2*16
         jsr     TxtStr
         lda     #'7
         suba    cald
         sta     nbuf
         clr     nbuf+1
         ldx     #nbuf
-        ldu     #TXTA+2*27
+        ldu     #TXTA+8*160+2*27
         jsr     TxtStr
         ldd     frl
         bsr     NumD
         ldx     #nbuf
-        ldu     #TXTA+2*36
+        ldu     #TXTA+8*160+2*36
         jsr     TxtStr
         lda     sndqp           the last sound's lines a sample
         bsr     Num3
         ldx     #nbuf+2
-        ldu     #TXTA+2*46
+        ldu     #TXTA+8*160+2*46
         jmp     TxtStr
 * Num3: A (NumD: D, below 1000) as 3 digits at nbuf
 Num3    tfr     a,b
