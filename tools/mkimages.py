@@ -12,18 +12,18 @@ blocks=[(lo,bytes(mem.get(a,0) for a in range(lo,hi+1))) for lo,hi in segs]
 # the view data is assembled for $E000 (where it is mapped while the
 # view is drawn) but loads at $6000: physical page $3B on a CoCo 3
 assert blocks[-1][0]==0xE000 and len(blocks[-1][1])<=0x1E00, ('view data', hex(blocks[-1][0]), len(blocks[-1][1]))
-# the save page (assembled at $0400 for $FA00 in the view work page)
+# the sprites and the save page (assembled at $A000 for the view work page)
 assert S['svaend']<=0xFE00, 'save page full: $%04X'%S['svaend']
 assert S['sprtop']<=S['SVPG']-0x2000, 'sprites run into the save page'
-assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1]), 'a block runs past $6000'
+assert all(lo+len(g)<=0x6000 for lo,g in blocks[:-1] if lo!=0xA000), 'a block runs past $6000'
 blocks[-1]=(0x6000,blocks[-1][1])
 # the save page loads straight into the view work page: a byte into the
 # MMU first maps that page at $2000 for LOADM, and another maps the
 # program's page back (nothing loads in BASIC's text screen, so nothing
 # shows; nothing loads above $7E00 either, where BASIC's stack is)
-sv=[g for lo,g in blocks if lo==0x0400][0]
-order=[(lo,g) for lo,g in blocks if lo!=0x0400]
-order+=[(0xFFA1,bytes([0x36])),(S['SVPG']-0xC000,sv),(0xFFA1,bytes([0x39]))]
+sv=[g for lo,g in blocks if lo==0xA000][0]
+order=[(lo,g) for lo,g in blocks if lo!=0xA000]
+order+=[(0xFFA1,bytes([0x36])),(S['SPRPG']-0xA000,sv),(0xFFA1,bytes([0x39]))]
 binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
 # the last block: a jump to the game at PRHOOK, which BASIC calls when
 # it is about to print OK, so LOADM alone starts it (EXEC still works)
@@ -36,6 +36,10 @@ assert S['imgend']<=0x6000, 'one-shot area runs past $6000: $%04X'%S['imgend']
 assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S['ramend']
 assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
 assert S['low2top']<=0x0D80, 'LOW2 runs past $0D80: $%04X'%S['low2top']
+assert S['low3top']<=S['JBUF'], 'LOW3 runs into the journal: $%04X'%S['low3top']
+assert S['far6top']<=0xE000, 'the split code runs past the view work page: $%04X'%S['far6top']
+assert S['sprtop']==S['SVPG']-0x2000, 'the save page must follow the sprites'
+print('LOW3 ends $%04X (%d bytes free); view work page %d bytes free'%(S['low3top'],S['JBUF']-S['low3top'],0xE000-S['far6top']))
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])

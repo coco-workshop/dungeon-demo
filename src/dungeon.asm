@@ -35,15 +35,19 @@
 SCREEN  equ     $6000           logical address of the screen
 FONT2   equ     $0400           the font split for PutChar (1K, built
 *                               at start in the low RAM BASIC used)
-JBUF    equ     $0800           text journal (see Present)
-JEND    equ     $0C00           journal limit (1K; a busy frame uses
-*                               about 650 bytes); the stack is
-*                               $0C00-$0DFF, below the program
+LOW3    equ     $0800           the split screen's code (and the sound
+*                               starters), copied at start from the
+*                               view work page (see low3img)
+JBUF    equ     $0A58           text journal (see Present)
+JEND    equ     $0C00           journal limit (424 bytes); the stack
+*                               is $0C00-$0DFF, below the program
 DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
-LOGTOP  equ     131             first pixel row of the message log
+LOGTOP  equ     140             first pixel row of the message log
+*                               (below the text rows' memory: hidden
+*                               on the split screen for now)
 LOGBOT  equ     LOGTOP+48       pixel row of the newest log line
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
@@ -88,9 +92,23 @@ IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               only at start (sound player, sprites,
 *                               title, font), up to $6000
 SPRPG   equ     $D000           sprites, in the view work page
-SNDPER  equ     1193            timer counts between samples (3 kHz)
-STICK   equ     24              samples per sound tick (8 ms)
-fsv     equ     LOWVAR          FIRQ: saved D
+* The split screen (see SplitIni and FirqS): graphics lines 0-127,
+* then TROWS text rows (80 columns) to line 199. The GIME timer runs
+* on the line clock; it times both the split and the sound.
+SPLIT   equ     128             graphics lines above the text
+TROWS   equ     9               text rows below them (200 lines)
+TOFF    equ     62              lines from VBORD to the split, less
+*                               SPLIT (GIME87 count; split-demo)
+GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
+GFXFUL  equ     $807E           graphics, 225 lines (no split)
+TXTM    equ     $0035           text, 80 columns, attributes, LPR 1
+TXTLPR  equ     $03             text, LPR 8 (mid-line, after it)
+TXTA    equ     $B000           the text rows, with slot 5 holding
+TXTPGA  equ     $32             page $32 (screen A: $65000)
+TXTPGB  equ     $3D             or $3D (screen B: $7B000)
+PSYN    equ     5               synthesizer: a sample every 5 lines
+STICK   equ     25              samples per sound tick (8 ms)
+fsv     equ     LOWVAR          FIRQ: saved D (direct: FirqS's first)
 fph     equ     LOWVAR+2        phase
 fstep   equ     LOWVAR+4        phase step (pitch)
 fdstep  equ     LOWVAR+6        its change per tick
@@ -171,18 +189,12 @@ st_l2   lda     ,x+
         cmpx    #low2end-$8000
         blo     st_l2
         inc     flfsr
-        lda     $FFA6           the sprites to the view work page
-        pshs    a               (mapped at $C000 a moment)
-        lda     #DATAPG2
-        sta     $FFA6
-        ldx     #sprimg
-        ldu     #SPRPG
-st_spr  lda     ,x+
+        ldx     #low3img        the split's code to LOW3
+        ldu     #LOW3
+st_l3   lda     ,x+
         sta     ,u+
-        cmpx    #sprend
-        blo     st_spr
-        puls    a
-        sta     $FFA6
+        cmpu    #low3top
+        blo     st_l3
 
         lda     #DATAPG         the view data, from where it loaded
         sta     $FFA4           (page $3B, at $6000: screen B goes
@@ -208,9 +220,9 @@ st_dat  ldd     ,x++
 
         jsr     GimeIni         the GIME: mode, MMU, palette, video
 
-        lda     #$7E            sound: the FIRQ vector ($FFF6) leads to
-        sta     $FEF4           $FEF4: a jump to the player there
-        ldd     #Firq
+        lda     #$7E            the FIRQ vector ($FFF6) leads to $FEF4:
+        sta     $FEF4           a jump to the split's or a sound's
+        ldd     #FirqN          FIRQ (see LOW3)
         std     $FEF5
         lda     #$7E            the IRQ vector ($FFF8) leads to $FEF7:
         sta     $FEF7           a jump to VIrq, each vertical blank
@@ -221,8 +233,9 @@ st_dat  ldd     ,x++
         lda     #$3C
         sta     $FF23
         jsr     PcmChk          the samples loaded (PcmLoad)?
-        andcc   #$AF            FIRQs and IRQs on; the timer's FIRQ
-*                               runs only while a sound plays
+        ldx     #SplitIni       the GIME measured; its FIRQs on
+        jsr     Far6
+        andcc   #$AF            FIRQs and IRQs on
 
 * --- draw the first screen ----------------------------------------
         jsr     ToScreen
@@ -241,6 +254,9 @@ ini_lp  jsr     MapBack
         clr     jrep
         ldx     #JBUF
         stx     jptr
+        ldx     #SplStat        the split: its status row, and on
+        jsr     Far6
+        jsr     SplitOn
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
@@ -1779,6 +1795,10 @@ gk_scan ldd     tick            count scan passes (seeds the dice)
         beq     gk_s1           1/60 s of the world goes by
         clr     vflag
         jsr     Idle
+        pshs    x               (test build: , and . move the split)
+        ldx     #SplKeys
+        jsr     Far6
+        puls    x
         lda     clock+1         a new second: show it
         cmpa    lsec
         beq     gk_ie
@@ -4489,8 +4509,11 @@ HEdges  lda     ry
 FillRect
         tst     jfill           status bar graphics are journaled
         beq     fr_go           so both screens get them
-        tst     jrep
+        tst     jrep            (not below the split: hidden for now)
         bne     fr_go
+        lda     ry
+        cmpa    #SPLIT
+        bhs     fr_go
         ldx     jptr
         cmpx    #JEND
         bhs     fr_go
@@ -4972,8 +4995,11 @@ sc_hi   lsla
         lsla
         rts
 
-PutChar tst     jrep            journal it (not while replaying)
-        bne     pc_0
+PutChar tst     jrep            journal it (not while replaying,
+        bne     pc_0            nor below the split, hidden for now)
+        ldb     trow
+        cmpb    #SPLIT
+        bhs     pc_0
         ldx     jptr
         cmpx    #JEND
         bhs     pc_0
@@ -5117,6 +5143,8 @@ LogPut  jsr     SndMsg          (a message may have a sound)
 * LogStart: A = colour; scroll the log and start a new bottom line
 LogStart
         pshs    a
+        bra     ls_j            (the log is hidden below the split
+*                               for now: its scroll isn't journalled)
         tst     jrep            journal the scroll with the line
         bne     ls_j            lengths it starts from
         ldx     jptr
@@ -5722,7 +5750,7 @@ palette
 rects   fcb     0,0,160,225,$00     clear the screen
         fcb     0,192,160,1,$99     rule above the status bar
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
-        fcb     0,128,160,1,$99     rule above the message log
+        fcb     0,137,160,1,$99     rule above the message log
         fcb     $FF
 mapedge fcb     0,0,1,128,$99       a frame round the map: left
         fcb     95,0,1,128,$99      right (the log's rule is below)
@@ -6188,6 +6216,35 @@ ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs
+* the split screen and the sound's timer (see FqSlow, FirqS)
+sndvec  fdb     FirqN           the sound's FIRQ (the vector after a split)
+sndv    fdb     FirqNT          its timer part
+sndq    fdb     0               a sound to start at VBORD: its FIRQ,
+sndqt   fdb     0               its timer part, its period (0: none)
+sndqp   fcb     0
+sqrn    fcb     0               and its restart's first count and the
+sqrl    fcb     0               periods after (as rstn, rstl)
+per     fcb     0               lines between sound samples (0: none)
+frq     fcb     0               lines a frame: per's in it, and left over
+frr     fcb     0
+frl     fdb     263             lines a frame (SplitIni measures it)
+scnt    fcb     0               timer events before the split's
+sm      fcb     0               lines from that event to the split's line
+spon    fcb     0               the split is on
+splv    fdb     FirqZ           the split's FIRQ: FirqS, or FirqZ (off)
+vmode   fdb     GFXFUL          $FF98/$FF99 at each VBORD
+rstn    fcb     0               VBORD: restart the timer with this (0: no)
+rstl    fcb     0               and these lines (less 1+cald) after
+cald    fcb     0               1 on a 1986 GIME (its timer counts n+2)
+adj     fcb     0               the split moved by keys (lines)
+dadj    fcb     0               a move not yet applied (a sound playing)
+ptab    rmb     16              for periods 2-5 (PtabMk): a frame in
+*                               periods and lines over (frq, frr), the
+*                               split's event counted from the first
+*                               after a restart and the lines after it
+vbcnt   fcb     0               VBORDs
+skeys   fcb     0               , and . as last seen
+sshow   fcb     $FF             the sound period the status row shows
 lsec    fcb     $FF             the second the panel last showed
 tsonly  fcb     0               DrawInfoD: the time only (TimeShow)
 posx    fcb     1
@@ -6499,18 +6556,28 @@ ramend
 ********************************************************************
 * The sound player. Loads at $5300 (where the level's arrays go
 * later), runs from low RAM (LOWRUN), copied there at start. The GIME
-* timer's FIRQ, 3,000 times a second while a sound
+* timer's FIRQ, every PSYN lines (3,140 times a second) while a sound
 * plays, makes one sample: a square wave or noise at the part's pitch
 * and volume, out to the 6-bit DAC. Every STICK samples the pitch and
 * volume move on, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
+* Each sound FIRQ starts the same way: anything but the timer alone
+* (a VBORD) goes to FqSlow; then the timer part (FirqT here) counts
+* the events to the split's and puts its FIRQ in the vector for it.
 ********************************************************************
         org     IMGORG
 lowimg
         phase   LOWRUN
-Firq    std     fsv
+Firq    std     <fsv
         lda     $FF93           acknowledge the timer
-        ldd     fph
+        anda    #$3F            (bits 6-7 aren't flags)
+        cmpa    #$20            (anything else: FqSlow)
+        lbne    FqSlow
+FirqT   dec     scnt            the next event is the split's?
+        bne     fq_go
+        ldd     splv
+        std     $FEF5
+fq_go   ldd     fph
         addd    fstep
         std     fph
         bcc     fq_1
@@ -6546,7 +6613,7 @@ fq_w    anda    #$FC            (the DAC is bits 2-7)
         sta     $FF20
         dec     fcnt
         beq     fq_t
-        ldd     fsv
+        ldd     <fsv
         rti
 fq_t    pshs    x,y             a tick: pitch and volume move on
         lda     #STICK
@@ -6611,14 +6678,14 @@ fq_u2   ldb     ,x+
         sta     fvol2
 fq_s    stx     sfxp
 fq_x    puls    x,y
-        ldd     fsv
+        ldd     <fsv
         rti
 fq_e    clr     fvol            (nothing playing: Growl may)
-        clr     $FF93           all done: no more FIRQs, and the DAC
-        lda     #$80            back to its middle
-        sta     $FF20
+        lda     #$80            all done: the DAC back to its middle,
+        sta     $FF20           and no sound from here (SndEnd)
         clr     fvol2
-        bra     fq_x
+        puls    x,y
+        jmp     SndEnd
 
 * Sfx: play sound A (1 up; 0: none), in place of anything playing
 Sfx     tsta
@@ -6629,9 +6696,9 @@ Sfx     tsta
         beq     sx_syn
         jsr     PcmTry
         bcs     sx_x
-sx_syn  pshs    d,x,cc
-        orcc    #$50
-        clr     fmus
+sx_syn  pshs    d,x,y,cc
+        jsr     SndStop         (what's playing stops now: no FIRQ
+        clr     fmus            touches its state after this)
         clr     fvol2
         deca
         lsla
@@ -6642,8 +6709,8 @@ sx_syn  pshs    d,x,cc
 * stops it), B semitones lower than written
 Music   tst     fquiet
         bne     sx_x
-        pshs    d,x,cc
-        orcc    #$50
+        pshs    d,x,y,cc
+        jsr     SndStop
         lslb
         negb
         sex
@@ -6661,28 +6728,21 @@ Music   tst     fquiet
         sta     fdvol2
 sx_go   stx     sfxp
         clr     fpcm
-        ldd     #Firq           the synthesizer's FIRQ (PcmPlay points
-        std     $FEF5           it at FirqP)
         lda     #1              (its first part starts at the first
         sta     fseg            sample)
         sta     fcnt
         clr     fvol
-        ldd     #SNDPER
-        stb     $FF95
-        sta     $FF94           (this starts it)
-        lda     #$20            its FIRQs on
-        sta     $FF93
-        puls    cc,d,x
+        ldx     #Firq           the synthesizer's FIRQ, from the next
+        ldy     #FirqT          VBORD (PcmPlay's is FirqP)
+        lda     #PSYN
+        jsr     SndQ
+        puls    cc,d,x,y
 sx_x    rts
 * SndOff: silence
-SndOff  pshs    a,cc
-        orcc    #$50
-        clr     $FF93
+SndOff  jsr     SndStop
         clr     fpcm
         clr     fvol2
-        lda     #$80
-        sta     $FF20
-        puls    a,cc,pc
+        rts
 
 * SndMsg: X = a message: play its sound, if it has one (keeps all)
 SndMsg  pshs    d,y
@@ -6701,61 +6761,61 @@ sn_x    puls    d,y,pc
 * drop, noise; 0 ends it
 sfxtab  fdb     sx_creak,sx_creak,sx_hurt,sx_pickup,sx_step,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle,sx_step
 sx_creak
-        fcb     6,25,154,255,1,84,4,0
-        fcb     5,19,160,0,219,76,4,0
-        fcb     12,23,229,255,19,68,4,0
+        fcb     6,24,117,255,12,84,4,0
+        fcb     5,18,192,0,209,76,4,0
+        fcb     12,22,212,255,30,68,4,0
         fcb     0
 sx_rattle
-        fcb     3,204,205,0,0,108,24,1
-        fcb     3,0,22,0,0,0,0,0
-        fcb     3,204,205,0,0,108,24,1
-        fcb     3,0,22,0,0,0,0,0
-        fcb     5,170,171,0,0,96,20,1
+        fcb     3,195,172,0,0,108,24,1
+        fcb     3,0,21,0,0,0,0,0
+        fcb     3,195,172,0,0,108,24,1
+        fcb     3,0,21,0,0,0,0,0
+        fcb     5,163,15,0,0,96,20,1
         fcb     0
 sx_thud
-        fcb     12,7,174,255,174,120,8,0
+        fcb     12,7,86,255,178,120,8,0
         fcb     0
 sx_knock
-        fcb     4,13,167,255,38,108,28,0
-        fcb     6,0,22,0,0,0,0,0
-        fcb     4,13,167,255,38,108,28,0
+        fcb     4,13,11,255,48,108,28,0
+        fcb     6,0,21,0,0,0,0,0
+        fcb     4,13,11,255,48,108,28,0
         fcb     0
 sx_hit
-        fcb     5,136,137,238,239,120,20,1
-        fcb     8,11,24,255,65,96,12,0
+        fcb     5,130,115,239,178,120,20,1
+        fcb     8,10,153,255,73,96,12,0
         fcb     0
 sx_swish
-        fcb     15,76,205,250,225,48,4,1
+        fcb     15,73,96,11,106,48,4,1
         fcb     0
 sx_hurt
-        fcb     18,20,123,255,74,120,8,0
+        fcb     18,19,145,255,82,120,8,0
         fcb     0
 sx_dies
-        fcb     32,35,215,255,10,112,4,0
+        fcb     32,34,62,255,21,112,4,0
         fcb     0
 sx_pickup
-        fcb     7,75,24,0,0,88,4,0
-        fcb     12,112,164,0,0,88,8,0
+        fcb     7,71,191,0,0,88,4,0
+        fcb     12,107,159,0,0,88,8,0
         fcb     0
 sx_found
-        fcb     7,56,82,0,0,88,4,0
-        fcb     7,75,24,0,0,88,4,0
-        fcb     13,93,222,0,0,88,8,0
+        fcb     7,53,207,0,0,88,4,0
+        fcb     7,71,191,0,0,88,4,0
+        fcb     13,89,175,0,0,88,8,0
         fcb     0
 sx_fizzle
-        fcb     40,0,0,0,218,80,4,1
+        fcb     40,244,151,250,179,80,4,1
         fcb     0
 sx_step
-        fcb     3,76,205,241,199,24,8,1
+        fcb     3,73,96,242,106,24,8,1
         fcb     0
 * the notes' phase steps, C1 to C6 (0: a rest)
 notes   fdb     0
-        fdb     714,757,802,850,900,954,1010,1070,1134,1201,1273,1349
-        fdb     1429,1514,1604,1699,1800,1907,2021,2141,2268,2403,2546,2697
-        fdb     2858,3028,3208,3398,3600,3815,4041,4282,4536,4806,5092,5395
-        fdb     5715,6055,6415,6797,7201,7629,8083,8563,9072,9612,10184,10789
-        fdb     11431,12110,12830,13593,14402,15258,16165,17127,18145,19224,20367,21578
-        fdb     22861
+        fdb     683,723,766,812,860,911,965,1023,1084,1148,1216,1289
+        fdb     1365,1446,1532,1623,1720,1822,1931,2045,2167,2296,2432,2577
+        fdb     2730,2893,3065,3247,3440,3644,3861,4091,4334,4592,4865,5154
+        fdb     5461,5785,6129,6494,6880,7289,7722,8182,8668,9184,9730,10308
+        fdb     10921,11571,12259,12987,13760,14578,15445,16363,17336,18367,19459,20616
+        fdb     21842
 * tdown: parts of ticks, tune note, bass note; 0: the end
 tdown
         fcb     16,34,15
@@ -6936,9 +6996,9 @@ GimeIni
         std     $FF9D
         clr     $FF9F           no HVEN, no horizontal offset
         lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
-        sta     $FF90           GIME FIRQs on (only the timer's: sound)
-        lda     #$20            MMU task 0; the timer at 3.58 MHz
-        sta     $FF91
+        sta     $FF90           GIME FIRQs on (timer and VBORD: the
+*                               split and the sound)
+        clr     $FF91           MMU task 0; the timer on the line clock
         clr     $FF92           no GIME IRQs
         clr     $FF93           no GIME FIRQs
         lda     #$39            $2000-$5FFF: the normal RAM pages
@@ -7364,502 +7424,321 @@ shtitle
         fcb     $FF
 
 tuneend
-* The sprites (monsters and things on the floor): loaded here, copied
-* at start to the view work page ($3C, at $C000 while the view is
-* drawn), after the grids and heights, at SPRPG
-sprimg
-        phase   SPRPG
-* --- sprites begin (generated by tools/sprites.py) ---
-* Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
-* a colour; $01 = the monster's colour; $BB parts show in the dark
-shrat   fcb     73,128,219,210,$01
-        fcb     37,155,73,210,$01
-        fcb     101,119,219,210,$01
-        fcb     55,137,238,183,$01
-        fcb     46,146,247,174,$01
-        fcb     27,174,37,201,$01
-        fcb     219,128,229,192,$01
-        fcb     46,201,201,210,$55
-        fcb     46,210,73,219,$55
-        fcb     155,210,183,219,$55
-        fcb     46,192,55,229,$55
-        fcb     192,101,210,119,$77
-        fcb     183,110,201,128,$77
-        fcb     37,219,64,229,$77
-        fcb     146,219,174,229,$77
-        fcb     9,192,27,201,$77
-        fcb     0,201,9,219,$77
-        fcb     192,219,210,229,$77
-        fcb     18,229,37,238,$77
-        fcb     210,110,219,119,$77
-        fcb     247,155,255,165,$77
-        fcb     9,219,18,229,$77
-        fcb     219,137,229,155,$00
-        fcb     210,146,219,155,$00
-        fcb     229,174,238,183,$AA
-        fcb     247,174,255,183,$AA
-        fcb     219,183,229,192,$AA
-        fcb     210,137,219,146,$BB
-        fcb     $FF
-shsnk   fcb     27,192,247,255,$01
-        fcb     110,37,165,101,$01
-        fcb     64,165,201,255,$01
-        fcb     91,55,183,82,$01
-        fcb     18,201,255,247,$01
-        fcb     128,110,146,255,$01
-        fcb     101,46,174,91,$01
-        fcb     119,146,155,255,$01
-        fcb     46,174,219,255,$01
-        fcb     110,155,165,255,$01
-        fcb     37,183,238,255,$01
-        fcb     9,229,18,247,$01
-        fcb     18,247,27,255,$01
-        fcb     18,238,255,247,$00
-        fcb     27,210,247,219,$00
-        fcb     46,183,229,192,$00
-        fcb     128,82,146,91,$00
-        fcb     101,64,110,73,$00
-        fcb     165,64,174,73,$00
-        fcb     137,110,146,128,$33
-        fcb     137,137,146,155,$33
-        fcb     155,192,165,210,$33
-        fcb     219,219,229,238,$33
-        fcb     128,128,137,137,$33
-        fcb     128,155,137,165,$33
-        fcb     119,165,128,174,$33
-        fcb     64,174,73,183,$33
-        fcb     91,174,101,183,$33
-        fcb     137,174,146,183,$33
-        fcb     165,174,174,183,$33
-        fcb     64,192,73,201,$33
-        fcb     110,192,119,201,$33
-        fcb     201,192,210,201,$33
-        fcb     46,201,55,210,$33
-        fcb     82,201,91,210,$33
-        fcb     119,201,128,210,$33
-        fcb     192,201,201,210,$33
-        fcb     229,201,238,210,$33
-        fcb     37,219,46,229,$33
-        fcb     82,219,91,229,$33
-        fcb     128,219,137,229,$33
-        fcb     174,219,183,229,$33
-        fcb     55,229,64,238,$33
-        fcb     110,229,119,238,$33
-        fcb     165,229,174,238,$33
-        fcb     101,55,119,64,$BB
-        fcb     155,55,165,73,$BB
-        fcb     165,55,174,64,$BB
-        fcb     110,64,119,73,$BB
-        fcb     128,101,146,110,$DD
-        fcb     119,110,128,119,$DD
-        fcb     146,110,155,119,$DD
-        fcb     $FF
-shslm   fcb     16,96,232,224,$01
-        fcb     48,48,184,224,$01
-        fcb     8,128,248,224,$01
-        fcb     72,32,144,240,$01
-        fcb     32,64,208,224,$01
-        fcb     0,160,255,224,$01
-        fcb     24,80,216,224,$01
-        fcb     8,112,240,224,$01
-        fcb     184,224,248,240,$22
-        fcb     8,224,56,240,$22
-        fcb     64,224,104,240,$22
-        fcb     136,224,176,240,$22
-        fcb     104,240,136,255,$22
-        fcb     0,192,8,224,$22
-        fcb     248,192,255,224,$22
-        fcb     8,208,16,240,$22
-        fcb     56,208,64,224,$22
-        fcb     176,208,184,224,$22
-        fcb     240,208,248,240,$22
-        fcb     40,240,48,255,$22
-        fcb     192,240,200,255,$22
-        fcb     64,80,88,128,$BB
-        fcb     144,80,168,128,$BB
-        fcb     104,144,144,176,$00
-        fcb     96,144,152,160,$00
-        fcb     72,96,80,112,$00
-        fcb     152,96,160,112,$00
-        fcb     88,16,96,48,$AA
-        fcb     96,16,104,32,$AA
-        fcb     56,80,64,96,$AA
-        fcb     $FF
-shgob   fcb     55,21,201,78,$01
-        fcb     55,185,110,249,$01
-        fcb     165,185,219,249,$01
-        fcb     18,107,238,156,$01
-        fcb     91,7,165,185,$01
-        fcb     37,36,219,57,$01
-        fcb     73,14,183,85,$01
-        fcb     0,28,37,36,$01
-        fcb     219,28,238,43,$01
-        fcb     201,156,238,164,$01
-        fcb     110,185,128,199,$01
-        fcb     146,185,165,199,$01
-        fcb     238,28,255,36,$01
-        fcb     18,36,37,43,$01
-        fcb     55,92,201,185,$EE
-        fcb     37,100,219,142,$EE
-        fcb     238,149,255,164,$EE
-        fcb     37,235,110,249,$00
-        fcb     165,235,238,249,$00
-        fcb     110,71,165,85,$00
-        fcb     73,71,183,78,$00
-        fcb     0,21,18,28,$00
-        fcb     238,21,255,28,$00
-        fcb     73,50,91,57,$00
-        fcb     165,50,183,57,$00
-        fcb     128,64,146,85,$00
-        fcb     91,78,110,85,$00
-        fcb     73,114,91,121,$00
-        fcb     165,114,183,121,$00
-        fcb     110,242,128,249,$00
-        fcb     238,242,255,249,$00
-        fcb     37,156,201,164,$55
-        fcb     238,114,255,149,$AA
-        fcb     91,71,110,78,$AA
-        fcb     146,71,165,78,$AA
-        fcb     55,43,73,57,$BB
-        fcb     165,43,201,50,$BB
-        fcb     73,43,91,50,$BB
-        fcb     183,50,201,57,$BB
-        fcb     110,156,128,164,$BB
-        fcb     $FF
-shskl   fcb     73,0,183,66,$01
-        fcb     37,15,219,44,$01
-        fcb     55,168,73,249,$01
-        fcb     183,168,201,249,$01
-        fcb     219,88,255,146,$01
-        fcb     110,66,146,95,$01
-        fcb     128,117,146,176,$01
-        fcb     18,88,37,139,$01
-        fcb     55,7,201,59,$01
-        fcb     55,73,201,80,$01
-        fcb     73,102,183,110,$01
-        fcb     73,117,183,124,$01
-        fcb     73,161,183,168,$01
-        fcb     73,88,183,95,$01
-        fcb     91,132,183,139,$01
-        fcb     37,234,91,249,$01
-        fcb     165,234,219,249,$01
-        fcb     201,80,219,102,$01
-        fcb     37,80,55,95,$01
-        fcb     37,132,55,146,$01
-        fcb     55,80,73,88,$01
-        fcb     183,80,201,88,$01
-        fcb     73,168,91,176,$01
-        fcb     110,168,128,176,$01
-        fcb     165,168,183,176,$01
-        fcb     73,197,91,205,$01
-        fcb     165,197,183,205,$01
-        fcb     91,241,110,249,$01
-        fcb     219,241,238,249,$01
-        fcb     55,22,91,37,$00
-        fcb     165,22,201,37,$00
-        fcb     110,37,146,44,$00
-        fcb     73,51,91,59,$00
-        fcb     110,51,128,59,$00
-        fcb     146,51,165,59,$00
-        fcb     238,51,255,139,$55
-        fcb     238,124,255,139,$EE
-        fcb     73,29,91,37,$BB
-        fcb     165,29,183,37,$BB
-        fcb     $FF
-shorc   fcb     48,88,192,168,$55
-        fcb     80,0,176,168,$55
-        fcb     32,101,255,141,$55
-        fcb     48,13,208,74,$55
-        fcb     240,88,255,162,$55
-        fcb     32,88,208,141,$55
-        fcb     192,148,208,249,$55
-        fcb     64,7,192,81,$55
-        fcb     16,94,224,141,$55
-        fcb     48,34,208,74,$01
-        fcb     48,168,112,249,$01
-        fcb     144,168,208,249,$01
-        fcb     0,101,32,148,$01
-        fcb     208,101,240,148,$01
-        fcb     80,74,176,88,$01
-        fcb     64,74,192,81,$01
-        fcb     48,27,208,34,$00
-        fcb     48,236,128,249,$00
-        fcb     144,236,224,249,$00
-        fcb     80,61,176,67,$00
-        fcb     112,54,144,67,$00
-        fcb     80,40,96,47,$00
-        fcb     160,40,176,47,$00
-        fcb     80,108,96,115,$00
-        fcb     160,108,176,115,$00
-        fcb     32,243,48,249,$00
-        fcb     224,243,240,249,$00
-        fcb     208,74,255,88,$AA
-        fcb     64,61,80,74,$AA
-        fcb     176,61,192,74,$AA
-        fcb     192,81,208,88,$AA
-        fcb     224,88,240,94,$AA
-        fcb     48,141,192,148,$EE
-        fcb     64,34,80,47,$BB
-        fcb     160,34,192,40,$BB
-        fcb     80,34,96,40,$BB
-        fcb     176,40,192,47,$BB
-        fcb     112,141,128,148,$BB
-        fcb     $FF
-shtrl   fcb     77,8,179,188,$01
-        fcb     64,68,128,248,$01
-        fcb     51,68,205,143,$01
-        fcb     0,98,38,166,$01
-        fcb     141,188,192,248,$01
-        fcb     218,98,255,196,$01
-        fcb     26,75,230,105,$01
-        fcb     64,15,192,60,$01
-        fcb     90,0,166,188,$01
-        fcb     13,83,38,173,$01
-        fcb     38,68,218,105,$01
-        fcb     230,83,243,203,$01
-        fcb     179,143,192,248,$01
-        fcb     64,151,192,181,$EE
-        fcb     218,151,255,196,$EE
-        fcb     243,136,255,203,$EE
-        fcb     230,143,243,203,$EE
-        fcb     51,233,128,248,$00
-        fcb     141,233,205,248,$00
-        fcb     90,53,166,60,$00
-        fcb     77,23,102,38,$00
-        fcb     154,23,179,38,$00
-        fcb     115,45,141,60,$00
-        fcb     77,90,90,98,$00
-        fcb     166,90,179,98,$00
-        fcb     128,166,141,173,$00
-        fcb     38,241,51,248,$00
-        fcb     205,241,218,248,$00
-        fcb     243,173,255,203,$33
-        fcb     230,188,243,203,$33
-        fcb     77,53,90,60,$AA
-        fcb     166,53,179,60,$AA
-        fcb     77,30,90,38,$BB
-        fcb     166,30,179,38,$BB
-        fcb     $FF
-shspd   fcb     73,37,183,110,$01
-        fcb     101,24,155,183,$01
-        fcb     64,49,192,98,$01
-        fcb     91,134,165,171,$01
-        fcb     91,24,165,122,$01
-        fcb     82,110,174,122,$01
-        fcb     0,85,9,110,$00
-        fcb     55,85,73,98,$00
-        fcb     183,85,201,98,$00
-        fcb     247,85,255,110,$00
-        fcb     55,122,73,134,$00
-        fcb     183,122,201,134,$00
-        fcb     82,146,91,171,$00
-        fcb     165,146,174,171,$00
-        fcb     101,183,119,195,$00
-        fcb     137,183,155,195,$00
-        fcb     27,49,37,61,$00
-        fcb     219,49,229,61,$00
-        fcb     18,61,27,73,$00
-        fcb     37,61,46,73,$00
-        fcb     210,61,219,73,$00
-        fcb     229,61,238,73,$00
-        fcb     9,73,18,85,$00
-        fcb     46,73,55,85,$00
-        fcb     201,73,210,85,$00
-        fcb     238,73,247,85,$00
-        fcb     46,98,55,110,$00
-        fcb     201,98,210,110,$00
-        fcb     37,110,46,122,$00
-        fcb     210,110,219,122,$00
-        fcb     27,122,37,134,$00
-        fcb     219,122,229,134,$00
-        fcb     18,134,27,146,$00
-        fcb     46,134,55,146,$00
-        fcb     73,134,82,146,$00
-        fcb     174,134,183,146,$00
-        fcb     201,134,210,146,$00
-        fcb     229,134,238,146,$00
-        fcb     9,146,18,158,$00
-        fcb     37,146,46,158,$00
-        fcb     210,146,219,158,$00
-        fcb     238,146,247,158,$00
-        fcb     0,158,9,171,$00
-        fcb     27,158,37,171,$00
-        fcb     219,158,229,171,$00
-        fcb     247,158,255,171,$00
-        fcb     18,171,27,183,$00
-        fcb     73,171,82,183,$00
-        fcb     174,171,183,183,$00
-        fcb     229,171,238,183,$00
-        fcb     9,183,18,195,$00
-        fcb     64,183,73,195,$00
-        fcb     183,183,192,195,$00
-        fcb     238,183,247,195,$00
-        fcb     0,195,9,207,$00
-        fcb     55,195,64,207,$00
-        fcb     192,195,201,207,$00
-        fcb     247,195,255,207,$00
-        fcb     46,207,55,219,$00
-        fcb     201,207,210,219,$00
-        fcb     37,219,46,232,$00
-        fcb     210,219,219,232,$00
-        fcb     27,232,37,244,$00
-        fcb     219,232,229,244,$00
-        fcb     101,146,119,171,$DD
-        fcb     137,146,155,171,$DD
-        fcb     $FF
-shimp   fcb     73,21,165,171,$01
-        fcb     37,32,201,75,$01
-        fcb     55,96,183,160,$01
-        fcb     73,171,110,224,$01
-        fcb     128,171,165,224,$01
-        fcb     0,117,238,128,$01
-        fcb     55,21,183,85,$01
-        fcb     0,96,18,139,$01
-        fcb     219,96,238,139,$01
-        fcb     37,0,55,21,$01
-        fcb     183,0,201,21,$01
-        fcb     37,128,201,139,$01
-        fcb     165,213,201,224,$01
-        fcb     55,11,73,85,$01
-        fcb     165,11,183,85,$01
-        fcb     18,107,37,128,$01
-        fcb     201,107,219,128,$01
-        fcb     238,181,255,192,$01
-        fcb     219,192,238,203,$01
-        fcb     201,203,219,213,$01
-        fcb     55,213,73,235,$01
-        fcb     91,64,146,75,$00
-        fcb     55,224,91,235,$00
-        fcb     146,224,183,235,$00
-        fcb     73,43,91,53,$00
-        fcb     146,43,165,53,$00
-        fcb     73,64,91,75,$AA
-        fcb     110,64,128,75,$AA
-        fcb     146,64,165,75,$AA
-        fcb     55,43,73,53,$BB
-        fcb     165,43,183,53,$BB
-        fcb     $FF
-shwrt   fcb     55,12,201,146,$01
-        fcb     37,18,219,67,$01
-        fcb     91,0,165,152,$01
-        fcb     37,110,219,146,$01
-        fcb     18,55,238,67,$01
-        fcb     0,61,18,98,$01
-        fcb     238,61,255,98,$01
-        fcb     37,146,55,165,$01
-        fcb     201,146,219,165,$01
-        fcb     110,152,128,171,$01
-        fcb     73,6,183,146,$01
-        fcb     146,152,165,165,$01
-        fcb     18,67,37,73,$01
-        fcb     219,67,238,73,$01
-        fcb     55,146,73,152,$01
-        fcb     183,146,201,152,$01
-        fcb     91,152,110,158,$01
-        fcb     91,18,165,49,$00
-        fcb     73,24,183,43,$00
-        fcb     0,85,18,98,$AA
-        fcb     238,85,255,98,$AA
-        fcb     91,30,110,37,$BB
-        fcb     146,30,165,37,$BB
-        fcb     $FF
-shvmp   fcb     0,61,255,158,$01
-        fcb     0,158,91,226,$01
-        fcb     183,158,255,226,$01
-        fcb     55,55,201,158,$01
-        fcb     18,226,55,232,$01
-        fcb     201,226,238,232,$01
-        fcb     91,79,165,158,$00
-        fcb     146,158,183,244,$00
-        fcb     73,165,110,244,$00
-        fcb     73,0,183,49,$00
-        fcb     55,213,73,244,$00
-        fcb     183,213,201,244,$00
-        fcb     55,6,201,43,$00
-        fcb     73,67,91,79,$00
-        fcb     165,67,183,79,$00
-        fcb     91,73,110,244,$00
-        fcb     37,232,55,244,$00
-        fcb     201,232,219,244,$00
-        fcb     146,73,165,244,$00
-        fcb     110,158,128,165,$00
-        fcb     73,12,183,37,$AA
-        fcb     91,43,165,55,$AA
-        fcb     55,18,201,37,$AA
-        fcb     55,37,91,43,$AA
-        fcb     110,37,146,55,$AA
-        fcb     165,37,183,49,$AA
-        fcb     0,116,18,128,$AA
-        fcb     238,116,255,128,$AA
-        fcb     183,37,201,43,$AA
-        fcb     73,43,91,49,$AA
-        fcb     18,49,55,61,$DD
-        fcb     201,49,238,61,$DD
-        fcb     73,24,91,30,$DD
-        fcb     165,24,183,30,$DD
-        fcb     $FF
-obtrap  fcb     0,128,255,255,$DD
-        fcb     11,160,245,224,$00
-        fcb     11,64,43,128,$AA
-        fcb     75,64,107,128,$AA
-        fcb     139,64,171,128,$AA
-        fcb     203,64,235,128,$AA
-        fcb     21,0,32,192,$AA
-        fcb     85,0,96,192,$AA
-        fcb     149,0,160,192,$AA
-        fcb     213,0,224,192,$AA
-        fcb     21,64,32,192,$44
-        fcb     85,64,96,192,$44
-        fcb     149,64,160,192,$44
-        fcb     213,64,224,192,$44
-        fcb     $FF
-obstair fcb     0,0,255,255,$00
-        fcb     11,43,245,85,$44
-        fcb     32,128,224,171,$44
-        fcb     64,213,192,255,$55
-        fcb     $FF
-obkey   fcb     85,64,255,128,$BB
-        fcb     21,0,85,64,$BB
-        fcb     21,192,85,255,$BB
-        fcb     0,64,21,192,$BB
-        fcb     85,128,107,192,$BB
-        fcb     192,128,213,192,$BB
-        fcb     235,128,255,192,$BB
-        fcb     43,64,64,192,$00
-        fcb     $FF
-obtorch fcb     0,171,183,255,$EE
-        fcb     183,43,238,213,$DD
-        fcb     201,0,219,255,$DD
-        fcb     238,85,255,128,$DD
-        fcb     201,43,219,213,$BB
-        fcb     219,85,238,128,$BB
-        fcb     $FF
-obdagr  fcb     80,128,176,192,$AA
-        fcb     64,64,80,255,$BB
-        fcb     48,128,64,192,$BB
-        fcb     0,128,48,192,$EE
-        fcb     $FF
-obswrd  fcb     64,128,255,192,$AA
-        fcb     0,128,48,192,$EE
-        fcb     48,64,64,255,$BB
-        fcb     $FF
-obaxe   fcb     0,64,176,128,$EE
-        fcb     176,0,208,255,$AA
-        fcb     208,64,224,192,$AA
-        fcb     224,128,240,192,$AA
-        fcb     $FF
-obpadlk fcb     0,96,255,255,$BB
-        fcb     55,0,201,32,$AA
-        fcb     37,16,73,96,$AA
-        fcb     183,32,219,96,$AA
-        fcb     201,16,219,96,$AA
-        fcb     110,144,146,224,$00
-        fcb     91,144,165,176,$00
-        fcb     $FF
-* --- sprites end ---
-sprtop
+********************************************************************
+* LOW3: the split screen, resident at $0800 (copied there at start
+* from here, the one-shot area; its start-up and test code is in the
+* view work page, see far6img).
+*
+* The screen: graphics lines 0 to SPLIT-1, then TROWS text rows of
+* 80 columns down to line 199. The GIME reads the screen start once a
+* frame, so each screen's text rows follow its graphics lines in
+* memory ($65000 for A, $7B000 for B). At VBORD the graphics mode goes
+* back in; on the line before the split a timer FIRQ (FirqS) waits for
+* that line's HBORD and writes the text mode in the border, as in
+* split-demo v0.1.1.
+*
+* The timer runs on the line clock and times the sound as well: a
+* sound's FIRQ comes every per lines (PSYN for the synthesizer, 2 or 3
+* for samples), free-running, so the samples stay evenly spaced. The
+* split falls on the sound's event at or before its line (scnt events
+* on), and FirqS waits the sm lines left with SYNC on HBORD. With no
+* sound the timer is restarted at each VBORD with the split's line.
+* A sound starts or stops being timed only at a VBORD (SndQ, SndEnd).
+********************************************************************
+low3img
+        phase   LOW3
+* FqSlow: from a sound FIRQ, A = the FIRQ flags (not the timer
+* alone). D is saved in fsv.
+FqSlow  bita    #$08            VBORD?
+        lbeq    fs_t
+        ldb     sndq            restart the timer first (its count
+        orb     sndq+1          starts in this line): for a sound
+        beq     fs_r0           waiting, or the split with none
+        ldb     sqrn            (only D is saved here)
+        stb     $FF95
+        clr     $FF94
+        ldb     sqrl            (the periods after the first)
+        bra     fs_r1
+fs_r0   ldb     rstn
+        beq     fs_nr
+        stb     $FF95
+        clr     $FF94
+        ldb     rstl
+fs_r1   stb     $FF95
+fs_nr   pshs    a,x
+        inc     vbcnt
+        ldd     vmode           the graphics mode for the next frame
+        std     $FF98
+        ldx     sndq            a sound waiting: it starts now
+        beq     fs_nq
+        stx     $FEF5
+        stx     sndvec
+        ldx     sndqt
+        stx     sndv
+        ldx     #0
+        stx     sndq
+        lda     sndqp           its period, and from ptab (worked
+        sta     per             out beforehand: no time for it here,
+        ldx     #ptab-8         where every event counts): a frame
+        lsla                    in periods, and lines over; the
+        lsla                    split's event and the lines after it
+        leax    a,x
+        ldd     ,x
+        std     frq
+        ldd     2,x
+        sta     scnt
+        stb     sm
+        clr     dadj
+        clr     rstn            (it runs free from now)
+        puls    a,x
+        bra     fs_rti          (a timer flag here was the old one's)
+fs_nq   tst     per
+        beq     fs_sil
+        ldx     sndv            a sound has ended: no sound from the
+        cmpx    #FirqNT         next VBORD (this frame's split is
+        bne     fs_vx           still on its events)
+        clr     per
+        bsr     SilRst
+        bra     fs_vx
+fs_sil  clr     sm              no sound: the restart above timed the
+        tst     spon            split
+        beq     fs_vx
+        ldx     #FirqS
+        stx     $FEF5
+fs_vx   puls    a,x
+fs_t    bita    #$20            the timer too?
+        beq     fs_rti
+        fcb     $6E,$9F         JMP [sndv]
+        fdb     sndv
+fs_rti  ldd     <fsv
+        rti
+
+* SilRst: with no sound, restart the timer at each VBORD so that it
+* comes on the line before the split (split-demo's reload)
+SilRst  lda     #SPLIT+TOFF
+        adda    adj
+        suba    cald
+        sta     rstn
+        lda     #$FF            (and not again before the next VBORD)
+        sta     rstl
+        rts
+
+* FirqS: the split's timer event, at the start of the line sm lines
+* before the one the text starts after. HBORD's FIRQ goes on (it
+* only wakes the SYNCs) and the timer's flag off, both before this
+* line's HBORD, about 51 cycles from its start: up to 20 for the
+* instruction it came in, 10 to come in, 4 for the jump at $FEF4 and
+* 17 here.
+FirqS   std     <fsv
+        lda     #$38            HBORD, timer, VBORD
+        sta     $FF93
+        lda     $FF93           (clears the timer's flag)
+        bita    #$08            a VBORD: no split came (see FqSlow)
+        bne     fz_vb
+        ldb     sm              lines to wait first
+        beq     fz_1
+fz_w    fcb     $13             SYNC: an HBORD
+        lda     $FF93
+        decb
+        bne     fz_w
+fz_1    ldd     #TXTM
+        fcb     $13             SYNC: this line's HBORD
+        std     $FF98           text from the next line on (in the border)
+        ldb     #4              about 30 cycles on, in the middle of
+fz_dl   decb                    the first text line: 8 lines a row
+        bne     fz_dl
+        lda     #TXTLPR
+        sta     $FF98
+        lda     #$28            HBORD off again (its flag too)
+        sta     $FF93
+        bra     fz_bk
+fz_vb   ldb     #$28
+        stb     $FF93
+        pshs    a               (only D is saved: no X here)
+        ldd     sndvec
+        std     $FEF5
+        puls    a
+        jmp     FqSlow
+* FirqZ: the split's event with the split off
+FirqZ   std     <fsv
+        lda     $FF93
+        bita    #$08
+        bne     fz_vb
+fz_bk   ldd     sndvec          the sound's FIRQ back
+        std     $FEF5
+        lda     per             a sound: its event for the next split
+        beq     fz_go           is the frame's lines on
+        lda     sm
+        adda    frr
+        adda    dadj
+        clr     dadj
+        ldb     frq
+fz_m1   tsta
+        bpl     fz_m2
+        adda    per
+        decb
+        bra     fz_m1
+fz_m2   cmpa    per
+        blo     fz_m3
+        suba    per
+        incb
+        bra     fz_m2
+fz_m3   sta     sm
+        tfr     b,a             (the timer part counts this one too)
+fz_go   sta     scnt
+        fcb     $6E,$9F         JMP [sndv]
+        fdb     sndv
+
+* FirqN: no sound (its timer part counts the events, as the others)
+FirqN   std     <fsv
+        lda     $FF93
+        anda    #$3F
+        cmpa    #$20
+        lbne    FqSlow
+FirqNT  dec     scnt
+        bne     fn_x
+        ldd     splv
+        std     $FEF5
+fn_x    ldd     <fsv
+        rti
+
+* SndEnd: a sound's FIRQ, its sound over (D saved in fsv). If this
+* event put the split's FIRQ in the vector, it stays (it puts sndvec
+* back after it)
+SndEnd  ldd     #FirqN
+        std     sndvec
+        ldd     $FEF5
+        cmpd    #FirqS
+        beq     se_1
+        cmpd    #FirqZ
+        beq     se_1
+        ldd     #FirqN
+        std     $FEF5
+se_1    ldd     #FirqNT
+        std     sndv
+        ldd     <fsv
+        rti
+
+* SndStop: what's playing stops now; at the next VBORD the timer
+* goes back to the split alone. Keeps all. Interrupts are off only
+* for the vector's change: a long while off could hold the split's
+* FIRQ up past its HBORD; each other store is one instruction, in
+* an order that any FIRQ between them can take.
+SndStop pshs    d,x,cc
+        ldx     #0              no sound waiting
+        stx     sndq
+        ldx     #FirqN          what a split puts back after it
+        stx     sndvec
+        orcc    #$50
+        ldx     $FEF5
+        cmpx    #FirqS          (the split's FIRQ stays: it puts
+        beq     so_1            sndvec back)
+        cmpx    #FirqZ
+        beq     so_1
+        ldx     #FirqN
+        stx     $FEF5
+so_1    puls    cc
+        pshs    cc
+        ldx     #FirqNT
+        stx     sndv
+        tst     per
+        bne     so_2
+        jsr     SilRst
+        bra     so_3
+so_2    clr     rstn            (its events run on to the VBORD)
+so_3    lda     #$80
+        sta     $FF20
+        puls    d,x,cc,pc
+
+* SndQ: start the sound whose FIRQ is X (its timer part Y) at the
+* next VBORD, a sample every A lines (3 at least on a 1986 GIME).
+* The timer restarts there: its first event 4 lines on. sndq goes
+* in last (one store): VBORD takes the rest only when it's set
+SndQ    sty     sndqt
+        ldb     cald
+        addb    #2
+        pshs    b
+        cmpa    ,s+
+        bhs     sq_1
+        tfr     b,a
+sq_1    sta     sndqp
+        deca
+        suba    cald
+        sta     sqrl
+        lda     #3
+        suba    cald
+        sta     sqrn
+        stx     sndq
+        rts
+
+* SplitOn / SplitOff: the split on, or off (the 225-line screen,
+* before the disk is used: no FIRQs then). Each waits for two VBORDs
+* (interrupts on); SplitOn puts the 200 lines in first, so that the
+* VBORD the split is timed from comes at line 200.
+SplitOn pshs    d,x
+        ldx     #GFXSPL
+        stx     vmode
+        bsr     Vbl2
+        ldx     #FirqS
+        stx     splv
+        lda     #1
+        sta     spon
+        puls    d,x,pc
+SplitOff
+        pshs    d,x
+        clr     spon
+        ldx     #FirqZ
+        stx     splv
+        ldx     #GFXFUL
+        stx     vmode
+        bsr     Vbl2
+        puls    d,x,pc
+Vbl2    lda     vbcnt
+        adda    #2
+vb_w    cmpa    vbcnt
+        bne     vb_w
+        rts
+
+* TxtStr: X -> text (0 ends), U -> where in the text rows (TXTA +
+* row x 160 + column x 2), in colour tattr: into both screens' rows.
+* Slot 5 holds each in turn. Keeps X, U
+TxtStr  lda     $FFA5
+        pshs    a,x,u
+        lda     #TXTPGA
+        bsr     tx_one
+        ldx     1,s
+        ldu     3,s
+        lda     #TXTPGB
+        bsr     tx_one
+        puls    a,x,u
+        sta     $FFA5
+        rts
+tx_one  sta     $FFA5
+        ldb     tattr
+tx_lp   lda     ,x+
+        beq     tx_x
+        std     ,u++
+        bra     tx_lp
+tx_x    rts
+tattr   fcb     $10             the text's colour: palette 10 (white)
+*                               on 0 (black)
+
+* Far6: run the routine at X in the view work page (there at $C000
+* for it, see far6img); A and B in and out
+Far6    pshs    d
+        lda     $FFA6
+        pshs    a
+        lda     #DATAPG2
+        sta     $FFA6
+        ldd     1,s
+        jsr     ,x
+        std     1,s
+        puls    a
+        sta     $FFA6
+        puls    d,pc
+low3top
         dephase
-sprend
+low3end
 
 * The font (ASCII $20-$5F), in the one-shot area too: it is split
 * into FONT2 at start-up.
@@ -9380,15 +9259,18 @@ pt_no   puls    cc,d,x
         rts
 
 * PcmPlay: play sample B (from 1) at volume pvol (0 loudest-3)
-PcmPlay pshs    d,x,cc
+PcmPlay pshs    d,x,y,cc
         lda     pvol            its volume table, at the page's end
         ldb     #64             ($3F00 + 64 x volume)
         mul
         stb     <fvlo
         ldb     2,s             (B, as it came)
-        orcc    #$50
-        lda     #PCMPG          its page, start, end and timer period,
-        sta     $FFA1           from the table in the first page
+        jsr     SndStop         (what's playing stops now: FirqP
+*                               doesn't run, nor map its page, after;
+*                               interrupts stay on while the page is
+*                               at $2000: nothing they use is there)
+        lda     #PCMPG          its page, start, end and period in
+        sta     $FFA1           lines, from the table in the first page
         lda     #7
         mul
         addd    #$2000-3
@@ -9397,21 +9279,17 @@ PcmPlay pshs    d,x,cc
         sta     fpg
         ldd     ,x              its start, patched into FirqP
         std     fp_ld+1
-        ldx     4,x
-        lda     #$39
-        sta     $FFA1
-        lda     #1
-        sta     fpcm
+        lda     5,x
+        ldb     #$39
+        stb     $FFA1
+        ldb     #1
+        stb     fpcm
         clr     fvol            (a sound cut short is over)
         clr     fvol2
-        ldd     #FirqP          the FIRQ for samples
-        std     $FEF5
-        tfr     x,d
-        stb     $FF95
-        sta     $FF94
-        lda     #$20
-        sta     $FF93
-        puls    cc,d,x,pc
+        ldx     #FirqP          the FIRQ for samples, from the next
+        ldy     #FirqPT         VBORD
+        jsr     SndQ
+        puls    cc,d,x,y,pc
 
 * Growl: once a VBL (Idle): now and then the nearest monster within
 * 7 steps makes its noise, quieter the farther it is (GrowlD, in the
@@ -9442,7 +9320,14 @@ ws_x    rts
 * is used. A level is 0-63; $80 ends the sample.
 FirqP   std     <fsv
         lda     $FF93           acknowledge the timer
-        lda     <fpg
+        anda    #$3F            (bits 6-7 aren't flags)
+        cmpa    #$20            (anything else: FqSlow)
+        lbne    FqSlow
+FirqPT  dec     scnt            the next event is the split's?
+        bne     fp_go
+        ldd     splv
+        std     $FEF5
+fp_go   lda     <fpg
         sta     $FFA1
 fp_ld   ldb     $2000           the next level (address patched)
         bmi     fp_end
@@ -9457,14 +9342,12 @@ fp_tb   lda     $3F00           (low byte patched)
         inc     fp_ld+1
 fp_x    ldd     <fsv
         rti
-fp_end  lda     #$39            the end: the program's page back, no
-        sta     $FFA1           more FIRQs, the DAC to its middle
-        clr     $FF93
-        lda     #$80
+fp_end  lda     #$39            the end: the program's page back,
+        sta     $FFA1           the DAC to its middle, and no sound
+        lda     #$80            from here (SndEnd)
         sta     $FF20
         clr     <fpcm
-        ldd     <fsv
-        rti
+        jmp     SndEnd
 * Sense: now and then (1 in 8 after a move) a hidden trap or a secret
 * door next to you gives itself away as a feeling, without saying
 * where: search to find it.
@@ -9539,7 +9422,504 @@ data2end
 * at $2000, and another after it to put the program's page back (the
 * org here only keeps it apart from the rest)
 ********************************************************************
-        org     $0400
+        org     $A000           (only keeps it apart from the rest)
+* The sprites (monsters and things on the floor), in the view work
+* page ($36, at $C000 while the view is drawn) after the grids and
+* heights, at SPRPG. They load straight there, with the save page
+* after them (see below)
+sprimg
+        phase   SPRPG
+* --- sprites begin (generated by tools/sprites.py) ---
+* Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
+* a colour; $01 = the monster's colour; $BB parts show in the dark
+shrat   fcb     73,128,219,210,$01
+        fcb     37,155,73,210,$01
+        fcb     101,119,219,210,$01
+        fcb     55,137,238,183,$01
+        fcb     46,146,247,174,$01
+        fcb     27,174,37,201,$01
+        fcb     219,128,229,192,$01
+        fcb     46,201,201,210,$55
+        fcb     46,210,73,219,$55
+        fcb     155,210,183,219,$55
+        fcb     46,192,55,229,$55
+        fcb     192,101,210,119,$77
+        fcb     183,110,201,128,$77
+        fcb     37,219,64,229,$77
+        fcb     146,219,174,229,$77
+        fcb     9,192,27,201,$77
+        fcb     0,201,9,219,$77
+        fcb     192,219,210,229,$77
+        fcb     18,229,37,238,$77
+        fcb     210,110,219,119,$77
+        fcb     247,155,255,165,$77
+        fcb     9,219,18,229,$77
+        fcb     219,137,229,155,$00
+        fcb     210,146,219,155,$00
+        fcb     229,174,238,183,$AA
+        fcb     247,174,255,183,$AA
+        fcb     219,183,229,192,$AA
+        fcb     210,137,219,146,$BB
+        fcb     $FF
+shsnk   fcb     27,192,247,255,$01
+        fcb     110,37,165,101,$01
+        fcb     64,165,201,255,$01
+        fcb     91,55,183,82,$01
+        fcb     18,201,255,247,$01
+        fcb     128,110,146,255,$01
+        fcb     101,46,174,91,$01
+        fcb     119,146,155,255,$01
+        fcb     46,174,219,255,$01
+        fcb     110,155,165,255,$01
+        fcb     37,183,238,255,$01
+        fcb     9,229,18,247,$01
+        fcb     18,247,27,255,$01
+        fcb     18,238,255,247,$00
+        fcb     27,210,247,219,$00
+        fcb     46,183,229,192,$00
+        fcb     128,82,146,91,$00
+        fcb     101,64,110,73,$00
+        fcb     165,64,174,73,$00
+        fcb     137,110,146,128,$33
+        fcb     137,137,146,155,$33
+        fcb     155,192,165,210,$33
+        fcb     219,219,229,238,$33
+        fcb     128,128,137,137,$33
+        fcb     128,155,137,165,$33
+        fcb     119,165,128,174,$33
+        fcb     64,174,73,183,$33
+        fcb     91,174,101,183,$33
+        fcb     137,174,146,183,$33
+        fcb     165,174,174,183,$33
+        fcb     64,192,73,201,$33
+        fcb     110,192,119,201,$33
+        fcb     201,192,210,201,$33
+        fcb     46,201,55,210,$33
+        fcb     82,201,91,210,$33
+        fcb     119,201,128,210,$33
+        fcb     192,201,201,210,$33
+        fcb     229,201,238,210,$33
+        fcb     37,219,46,229,$33
+        fcb     82,219,91,229,$33
+        fcb     128,219,137,229,$33
+        fcb     174,219,183,229,$33
+        fcb     55,229,64,238,$33
+        fcb     110,229,119,238,$33
+        fcb     165,229,174,238,$33
+        fcb     101,55,119,64,$BB
+        fcb     155,55,165,73,$BB
+        fcb     165,55,174,64,$BB
+        fcb     110,64,119,73,$BB
+        fcb     128,101,146,110,$DD
+        fcb     119,110,128,119,$DD
+        fcb     146,110,155,119,$DD
+        fcb     $FF
+shslm   fcb     16,96,232,224,$01
+        fcb     48,48,184,224,$01
+        fcb     8,128,248,224,$01
+        fcb     72,32,144,240,$01
+        fcb     32,64,208,224,$01
+        fcb     0,160,255,224,$01
+        fcb     24,80,216,224,$01
+        fcb     8,112,240,224,$01
+        fcb     184,224,248,240,$22
+        fcb     8,224,56,240,$22
+        fcb     64,224,104,240,$22
+        fcb     136,224,176,240,$22
+        fcb     104,240,136,255,$22
+        fcb     0,192,8,224,$22
+        fcb     248,192,255,224,$22
+        fcb     8,208,16,240,$22
+        fcb     56,208,64,224,$22
+        fcb     176,208,184,224,$22
+        fcb     240,208,248,240,$22
+        fcb     40,240,48,255,$22
+        fcb     192,240,200,255,$22
+        fcb     64,80,88,128,$BB
+        fcb     144,80,168,128,$BB
+        fcb     104,144,144,176,$00
+        fcb     96,144,152,160,$00
+        fcb     72,96,80,112,$00
+        fcb     152,96,160,112,$00
+        fcb     88,16,96,48,$AA
+        fcb     96,16,104,32,$AA
+        fcb     56,80,64,96,$AA
+        fcb     $FF
+shgob   fcb     55,21,201,78,$01
+        fcb     55,185,110,249,$01
+        fcb     165,185,219,249,$01
+        fcb     18,107,238,156,$01
+        fcb     91,7,165,185,$01
+        fcb     37,36,219,57,$01
+        fcb     73,14,183,85,$01
+        fcb     0,28,37,36,$01
+        fcb     219,28,238,43,$01
+        fcb     201,156,238,164,$01
+        fcb     110,185,128,199,$01
+        fcb     146,185,165,199,$01
+        fcb     238,28,255,36,$01
+        fcb     18,36,37,43,$01
+        fcb     55,92,201,185,$EE
+        fcb     37,100,219,142,$EE
+        fcb     238,149,255,164,$EE
+        fcb     37,235,110,249,$00
+        fcb     165,235,238,249,$00
+        fcb     110,71,165,85,$00
+        fcb     73,71,183,78,$00
+        fcb     0,21,18,28,$00
+        fcb     238,21,255,28,$00
+        fcb     73,50,91,57,$00
+        fcb     165,50,183,57,$00
+        fcb     128,64,146,85,$00
+        fcb     91,78,110,85,$00
+        fcb     73,114,91,121,$00
+        fcb     165,114,183,121,$00
+        fcb     110,242,128,249,$00
+        fcb     238,242,255,249,$00
+        fcb     37,156,201,164,$55
+        fcb     238,114,255,149,$AA
+        fcb     91,71,110,78,$AA
+        fcb     146,71,165,78,$AA
+        fcb     55,43,73,57,$BB
+        fcb     165,43,201,50,$BB
+        fcb     73,43,91,50,$BB
+        fcb     183,50,201,57,$BB
+        fcb     110,156,128,164,$BB
+        fcb     $FF
+shskl   fcb     73,0,183,66,$01
+        fcb     37,15,219,44,$01
+        fcb     55,168,73,249,$01
+        fcb     183,168,201,249,$01
+        fcb     219,88,255,146,$01
+        fcb     110,66,146,95,$01
+        fcb     128,117,146,176,$01
+        fcb     18,88,37,139,$01
+        fcb     55,7,201,59,$01
+        fcb     55,73,201,80,$01
+        fcb     73,102,183,110,$01
+        fcb     73,117,183,124,$01
+        fcb     73,161,183,168,$01
+        fcb     73,88,183,95,$01
+        fcb     91,132,183,139,$01
+        fcb     37,234,91,249,$01
+        fcb     165,234,219,249,$01
+        fcb     201,80,219,102,$01
+        fcb     37,80,55,95,$01
+        fcb     37,132,55,146,$01
+        fcb     55,80,73,88,$01
+        fcb     183,80,201,88,$01
+        fcb     73,168,91,176,$01
+        fcb     110,168,128,176,$01
+        fcb     165,168,183,176,$01
+        fcb     73,197,91,205,$01
+        fcb     165,197,183,205,$01
+        fcb     91,241,110,249,$01
+        fcb     219,241,238,249,$01
+        fcb     55,22,91,37,$00
+        fcb     165,22,201,37,$00
+        fcb     110,37,146,44,$00
+        fcb     73,51,91,59,$00
+        fcb     110,51,128,59,$00
+        fcb     146,51,165,59,$00
+        fcb     238,51,255,139,$55
+        fcb     238,124,255,139,$EE
+        fcb     73,29,91,37,$BB
+        fcb     165,29,183,37,$BB
+        fcb     $FF
+shorc   fcb     48,88,192,168,$55
+        fcb     80,0,176,168,$55
+        fcb     32,101,255,141,$55
+        fcb     48,13,208,74,$55
+        fcb     240,88,255,162,$55
+        fcb     32,88,208,141,$55
+        fcb     192,148,208,249,$55
+        fcb     64,7,192,81,$55
+        fcb     16,94,224,141,$55
+        fcb     48,34,208,74,$01
+        fcb     48,168,112,249,$01
+        fcb     144,168,208,249,$01
+        fcb     0,101,32,148,$01
+        fcb     208,101,240,148,$01
+        fcb     80,74,176,88,$01
+        fcb     64,74,192,81,$01
+        fcb     48,27,208,34,$00
+        fcb     48,236,128,249,$00
+        fcb     144,236,224,249,$00
+        fcb     80,61,176,67,$00
+        fcb     112,54,144,67,$00
+        fcb     80,40,96,47,$00
+        fcb     160,40,176,47,$00
+        fcb     80,108,96,115,$00
+        fcb     160,108,176,115,$00
+        fcb     32,243,48,249,$00
+        fcb     224,243,240,249,$00
+        fcb     208,74,255,88,$AA
+        fcb     64,61,80,74,$AA
+        fcb     176,61,192,74,$AA
+        fcb     192,81,208,88,$AA
+        fcb     224,88,240,94,$AA
+        fcb     48,141,192,148,$EE
+        fcb     64,34,80,47,$BB
+        fcb     160,34,192,40,$BB
+        fcb     80,34,96,40,$BB
+        fcb     176,40,192,47,$BB
+        fcb     112,141,128,148,$BB
+        fcb     $FF
+shtrl   fcb     77,8,179,188,$01
+        fcb     64,68,128,248,$01
+        fcb     51,68,205,143,$01
+        fcb     0,98,38,166,$01
+        fcb     141,188,192,248,$01
+        fcb     218,98,255,196,$01
+        fcb     26,75,230,105,$01
+        fcb     64,15,192,60,$01
+        fcb     90,0,166,188,$01
+        fcb     13,83,38,173,$01
+        fcb     38,68,218,105,$01
+        fcb     230,83,243,203,$01
+        fcb     179,143,192,248,$01
+        fcb     64,151,192,181,$EE
+        fcb     218,151,255,196,$EE
+        fcb     243,136,255,203,$EE
+        fcb     230,143,243,203,$EE
+        fcb     51,233,128,248,$00
+        fcb     141,233,205,248,$00
+        fcb     90,53,166,60,$00
+        fcb     77,23,102,38,$00
+        fcb     154,23,179,38,$00
+        fcb     115,45,141,60,$00
+        fcb     77,90,90,98,$00
+        fcb     166,90,179,98,$00
+        fcb     128,166,141,173,$00
+        fcb     38,241,51,248,$00
+        fcb     205,241,218,248,$00
+        fcb     243,173,255,203,$33
+        fcb     230,188,243,203,$33
+        fcb     77,53,90,60,$AA
+        fcb     166,53,179,60,$AA
+        fcb     77,30,90,38,$BB
+        fcb     166,30,179,38,$BB
+        fcb     $FF
+shspd   fcb     73,37,183,110,$01
+        fcb     101,24,155,183,$01
+        fcb     64,49,192,98,$01
+        fcb     91,134,165,171,$01
+        fcb     91,24,165,122,$01
+        fcb     82,110,174,122,$01
+        fcb     0,85,9,110,$00
+        fcb     55,85,73,98,$00
+        fcb     183,85,201,98,$00
+        fcb     247,85,255,110,$00
+        fcb     55,122,73,134,$00
+        fcb     183,122,201,134,$00
+        fcb     82,146,91,171,$00
+        fcb     165,146,174,171,$00
+        fcb     101,183,119,195,$00
+        fcb     137,183,155,195,$00
+        fcb     27,49,37,61,$00
+        fcb     219,49,229,61,$00
+        fcb     18,61,27,73,$00
+        fcb     37,61,46,73,$00
+        fcb     210,61,219,73,$00
+        fcb     229,61,238,73,$00
+        fcb     9,73,18,85,$00
+        fcb     46,73,55,85,$00
+        fcb     201,73,210,85,$00
+        fcb     238,73,247,85,$00
+        fcb     46,98,55,110,$00
+        fcb     201,98,210,110,$00
+        fcb     37,110,46,122,$00
+        fcb     210,110,219,122,$00
+        fcb     27,122,37,134,$00
+        fcb     219,122,229,134,$00
+        fcb     18,134,27,146,$00
+        fcb     46,134,55,146,$00
+        fcb     73,134,82,146,$00
+        fcb     174,134,183,146,$00
+        fcb     201,134,210,146,$00
+        fcb     229,134,238,146,$00
+        fcb     9,146,18,158,$00
+        fcb     37,146,46,158,$00
+        fcb     210,146,219,158,$00
+        fcb     238,146,247,158,$00
+        fcb     0,158,9,171,$00
+        fcb     27,158,37,171,$00
+        fcb     219,158,229,171,$00
+        fcb     247,158,255,171,$00
+        fcb     18,171,27,183,$00
+        fcb     73,171,82,183,$00
+        fcb     174,171,183,183,$00
+        fcb     229,171,238,183,$00
+        fcb     9,183,18,195,$00
+        fcb     64,183,73,195,$00
+        fcb     183,183,192,195,$00
+        fcb     238,183,247,195,$00
+        fcb     0,195,9,207,$00
+        fcb     55,195,64,207,$00
+        fcb     192,195,201,207,$00
+        fcb     247,195,255,207,$00
+        fcb     46,207,55,219,$00
+        fcb     201,207,210,219,$00
+        fcb     37,219,46,232,$00
+        fcb     210,219,219,232,$00
+        fcb     27,232,37,244,$00
+        fcb     219,232,229,244,$00
+        fcb     101,146,119,171,$DD
+        fcb     137,146,155,171,$DD
+        fcb     $FF
+shimp   fcb     73,21,165,171,$01
+        fcb     37,32,201,75,$01
+        fcb     55,96,183,160,$01
+        fcb     73,171,110,224,$01
+        fcb     128,171,165,224,$01
+        fcb     0,117,238,128,$01
+        fcb     55,21,183,85,$01
+        fcb     0,96,18,139,$01
+        fcb     219,96,238,139,$01
+        fcb     37,0,55,21,$01
+        fcb     183,0,201,21,$01
+        fcb     37,128,201,139,$01
+        fcb     165,213,201,224,$01
+        fcb     55,11,73,85,$01
+        fcb     165,11,183,85,$01
+        fcb     18,107,37,128,$01
+        fcb     201,107,219,128,$01
+        fcb     238,181,255,192,$01
+        fcb     219,192,238,203,$01
+        fcb     201,203,219,213,$01
+        fcb     55,213,73,235,$01
+        fcb     91,64,146,75,$00
+        fcb     55,224,91,235,$00
+        fcb     146,224,183,235,$00
+        fcb     73,43,91,53,$00
+        fcb     146,43,165,53,$00
+        fcb     73,64,91,75,$AA
+        fcb     110,64,128,75,$AA
+        fcb     146,64,165,75,$AA
+        fcb     55,43,73,53,$BB
+        fcb     165,43,183,53,$BB
+        fcb     $FF
+shwrt   fcb     55,12,201,146,$01
+        fcb     37,18,219,67,$01
+        fcb     91,0,165,152,$01
+        fcb     37,110,219,146,$01
+        fcb     18,55,238,67,$01
+        fcb     0,61,18,98,$01
+        fcb     238,61,255,98,$01
+        fcb     37,146,55,165,$01
+        fcb     201,146,219,165,$01
+        fcb     110,152,128,171,$01
+        fcb     73,6,183,146,$01
+        fcb     146,152,165,165,$01
+        fcb     18,67,37,73,$01
+        fcb     219,67,238,73,$01
+        fcb     55,146,73,152,$01
+        fcb     183,146,201,152,$01
+        fcb     91,152,110,158,$01
+        fcb     91,18,165,49,$00
+        fcb     73,24,183,43,$00
+        fcb     0,85,18,98,$AA
+        fcb     238,85,255,98,$AA
+        fcb     91,30,110,37,$BB
+        fcb     146,30,165,37,$BB
+        fcb     $FF
+shvmp   fcb     0,61,255,158,$01
+        fcb     0,158,91,226,$01
+        fcb     183,158,255,226,$01
+        fcb     55,55,201,158,$01
+        fcb     18,226,55,232,$01
+        fcb     201,226,238,232,$01
+        fcb     91,79,165,158,$00
+        fcb     146,158,183,244,$00
+        fcb     73,165,110,244,$00
+        fcb     73,0,183,49,$00
+        fcb     55,213,73,244,$00
+        fcb     183,213,201,244,$00
+        fcb     55,6,201,43,$00
+        fcb     73,67,91,79,$00
+        fcb     165,67,183,79,$00
+        fcb     91,73,110,244,$00
+        fcb     37,232,55,244,$00
+        fcb     201,232,219,244,$00
+        fcb     146,73,165,244,$00
+        fcb     110,158,128,165,$00
+        fcb     73,12,183,37,$AA
+        fcb     91,43,165,55,$AA
+        fcb     55,18,201,37,$AA
+        fcb     55,37,91,43,$AA
+        fcb     110,37,146,55,$AA
+        fcb     165,37,183,49,$AA
+        fcb     0,116,18,128,$AA
+        fcb     238,116,255,128,$AA
+        fcb     183,37,201,43,$AA
+        fcb     73,43,91,49,$AA
+        fcb     18,49,55,61,$DD
+        fcb     201,49,238,61,$DD
+        fcb     73,24,91,30,$DD
+        fcb     165,24,183,30,$DD
+        fcb     $FF
+obtrap  fcb     0,128,255,255,$DD
+        fcb     11,160,245,224,$00
+        fcb     11,64,43,128,$AA
+        fcb     75,64,107,128,$AA
+        fcb     139,64,171,128,$AA
+        fcb     203,64,235,128,$AA
+        fcb     21,0,32,192,$AA
+        fcb     85,0,96,192,$AA
+        fcb     149,0,160,192,$AA
+        fcb     213,0,224,192,$AA
+        fcb     21,64,32,192,$44
+        fcb     85,64,96,192,$44
+        fcb     149,64,160,192,$44
+        fcb     213,64,224,192,$44
+        fcb     $FF
+obstair fcb     0,0,255,255,$00
+        fcb     11,43,245,85,$44
+        fcb     32,128,224,171,$44
+        fcb     64,213,192,255,$55
+        fcb     $FF
+obkey   fcb     85,64,255,128,$BB
+        fcb     21,0,85,64,$BB
+        fcb     21,192,85,255,$BB
+        fcb     0,64,21,192,$BB
+        fcb     85,128,107,192,$BB
+        fcb     192,128,213,192,$BB
+        fcb     235,128,255,192,$BB
+        fcb     43,64,64,192,$00
+        fcb     $FF
+obtorch fcb     0,171,183,255,$EE
+        fcb     183,43,238,213,$DD
+        fcb     201,0,219,255,$DD
+        fcb     238,85,255,128,$DD
+        fcb     201,43,219,213,$BB
+        fcb     219,85,238,128,$BB
+        fcb     $FF
+obdagr  fcb     80,128,176,192,$AA
+        fcb     64,64,80,255,$BB
+        fcb     48,128,64,192,$BB
+        fcb     0,128,48,192,$EE
+        fcb     $FF
+obswrd  fcb     64,128,255,192,$AA
+        fcb     0,128,48,192,$EE
+        fcb     48,64,64,255,$BB
+        fcb     $FF
+obaxe   fcb     0,64,176,128,$EE
+        fcb     176,0,208,255,$AA
+        fcb     208,64,224,192,$AA
+        fcb     224,128,240,192,$AA
+        fcb     $FF
+obpadlk fcb     0,96,255,255,$BB
+        fcb     55,0,201,32,$AA
+        fcb     37,16,73,96,$AA
+        fcb     183,32,219,96,$AA
+        fcb     201,16,219,96,$AA
+        fcb     110,144,146,224,$00
+        fcb     91,144,165,176,$00
+        fcb     $FF
+* --- sprites end ---
+sprtop
+        dephase
+sprend
         phase   SVPG
 * --- saving and loading, in the view work page ---------------------
 * The saved game is DUNGEON.SAV on the game's disk (made by the build,
@@ -9718,8 +10098,11 @@ dg_err  ldx     #m_dkerr
 
 * DskOn / DskOff: the machine as DSKCON wants it, and back. What it
 * keeps in RAM changes places with ours (and back again, the same way)
-DskOn   orcc    #$50
-        jsr     SndOff
+DskOn   jsr     SndOff
+        jsr     SplitOff        (the 225-line screen meanwhile)
+        orcc    #$50
+        clr     $FF93           no GIME FIRQs: DSKCON lets interrupts
+        lda     $FF93           in, and its FIRQ vector is an RTI
         sta     $FFD8           0.89 MHz, for real drives
 * a 6309 back to 6809 mode: Disk BASIC's NMI handler patches the
 * return address in its stack frame where a 6809 has it
@@ -9743,8 +10126,10 @@ df_63
         lda     QBUF+810
         sta     $FFA6
         sta     $FFD9
-        andcc   #$AF            FIRQs and IRQs on again
-        rts
+        lda     #$28            the GIME's FIRQs (timer, VBORD) and
+        sta     $FF93           the CPU's on again
+        andcc   #$AF
+        jmp     SplitOn
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
         ldb     #12
@@ -9981,6 +10366,210 @@ shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
         fcb     $FF
 
 svaend
+
         dephase
+* The split's start-up and test code, after the save page in the
+* view work page, run there at $C000 (Far6)
+far6img
+        phase   svaend-$2000
+* SplitIni: (start, interrupts off) measure the GIME by polling its
+* flags: the lines in a frame (HBORDs from one VBORD to the next) and
+* how its timer counts (a reload of 10: 11 lines on a GIME87, 12 on a
+* 1986 GIME, as split-demo's calib); then the FIRQs: timer and VBORD
+SplitIni
+        lda     #$10            HBORD in $FF92, VBORD in $FF93
+        sta     $FF92
+        lda     #$08
+        sta     $FF93
+        lda     $FF92
+        lda     $FF93
+si_v    lda     $FF93           a VBORD (only bits 0-5 are flags:
+        anda    #$08            the others are whatever was on the
+        beq     si_v            bus)
+        lda     $FF92
+        ldx     #0
+si_c    lda     $FF92           HBORDs to the next
+        anda    #$10
+        beq     si_n
+        leax    1,x
+si_n    lda     $FF93
+        anda    #$08
+        beq     si_c
+        stx     frl
+        lda     #$20            the timer in $FF93
+        sta     $FF93
+        ldd     #10
+        stb     $FF95
+        sta     $FF94
+        lda     $FF93
+si_t1   lda     $FF93           one event
+        anda    #$20
+        beq     si_t1
+        lda     $FF92
+        clrb
+si_t2   lda     $FF92           HBORDs to the next
+        anda    #$10
+        beq     si_t3
+        incb
+si_t3   lda     $FF93
+        anda    #$20
+        beq     si_t2
+        subb    #11
+        cmpb    #1
+        bls     si_t4
+        clrb                    (anything else: the 1987 count)
+si_t4   stb     cald
+        clr     $FF95           the timer stopped
+        clr     $FF94
+        clr     $FF92
+        lda     $FF92
+        jsr     SilRst
+        bsr     PtabMk
+        lda     #$28            timer and VBORD on FIRQ
+        sta     $FF93
+        lda     $FF93
+        rts
+
+* SplKeys: (each VBL while waiting for a key) , and . move the split
+* a line up or down (test build); the status row shows the state
+SplKeys lda     #$EF            , (row 5, column 4)
+        sta     $FF02
+        ldb     $FF00
+        lda     #$BF            . (row 5, column 6)
+        sta     $FF02
+        lda     $FF00
+        lsra
+        anda    #$10
+        andb    #$20
+        pshs    b
+        ora     ,s+
+        eora    #$30            1: down
+        tfr     a,b
+        eorb    skeys
+        sta     skeys
+        andb    skeys           newly down
+        clra
+        bitb    #$20
+        beq     sk_1
+        deca
+sk_1    bitb    #$10
+        beq     sk_2
+        inca
+sk_2    tsta
+        beq     sk_st
+        pshs    cc
+        orcc    #$50
+        tfr     a,b
+        addb    adj
+        stb     adj
+        tst     per             a sound: at its next split
+        beq     sk_3
+        adda    dadj
+        sta     dadj
+        bra     sk_4
+sk_3    jsr     SilRst
+sk_4    puls    cc
+        bsr     PtabMk
+        bra     SplStat
+sk_st   lda     sndqp           (the last sound's period)
+        cmpa    sshow
+        bne     SplStat
+        rts
+* PtabMk: ptab, for each period 2-5: lines a frame in periods and
+* left over; and the split's event (a restart's first comes 4 lines
+* on, SndQ) in periods, and the lines left to the split's line
+PtabMk  ldx     #ptab
+        lda     #2
+pm_p    pshs    a
+        clrb
+        pshs    b               (S: count, period)
+        ldd     frl
+pm_1    subb    1,s
+        bcc     pm_2
+        suba    #1
+        bcs     pm_3
+pm_2    inc     ,s
+        bra     pm_1
+pm_3    addb    1,s
+        lda     ,s
+        std     ,x++
+        clr     ,s
+        lda     #SPLIT+TOFF-3
+        adda    adj
+pm_4    cmpa    1,s
+        blo     pm_5
+        suba    1,s
+        inc     ,s
+        bra     pm_4
+pm_5    tfr     a,b
+        lda     ,s+
+        std     ,x++
+        puls    a
+        inca
+        cmpa    #6
+        blo     pm_p
+        rts
+* SplStat: the status row (text row 0)
+SplStat lda     sndqp
+        sta     sshow
+        ldx     #s_stat
+        ldu     #TXTA
+        jsr     TxtStr
+        lda     adj             the adjustment, signed
+        ldb     #'+
+        tsta
+        bpl     st_p
+        nega
+        ldb     #'-
+st_p    stb     nbuf-1
+        bsr     Num3
+        ldx     #nbuf-1
+        ldu     #TXTA+2*16
+        jsr     TxtStr
+        lda     #'7
+        suba    cald
+        sta     nbuf
+        clr     nbuf+1
+        ldx     #nbuf
+        ldu     #TXTA+2*27
+        jsr     TxtStr
+        ldd     frl
+        bsr     NumD
+        ldx     #nbuf
+        ldu     #TXTA+2*36
+        jsr     TxtStr
+        lda     sndqp           the last sound's lines a sample
+        bsr     Num3
+        ldx     #nbuf+2
+        ldu     #TXTA+2*46
+        jmp     TxtStr
+* Num3: A (NumD: D, below 1000) as 3 digits at nbuf
+Num3    tfr     a,b
+        clra
+NumD    ldx     #nbuf
+        clr     ,x
+n3_h    inc     ,x
+        subd    #100
+        bcc     n3_h
+        addd    #100
+        lda     ,x
+        adda    #'0-1
+        sta     ,x+
+        lda     #'0-1
+n3_t    inca
+        subb    #10
+        bcc     n3_t
+        addb    #10+'0
+        sta     ,x+
+        stb     ,x+
+        clr     ,x
+        rts
+        fcb     0
+nbuf    rmb     4
+s_stat  fcc     "SPLIT TEST  ADJ +000  GIME87  LINES 000  TICK 0  , AND . MOVE THE SPLIT"
+        fcb     0
+far6top
+        dephase
+far6end
 
         end     start
