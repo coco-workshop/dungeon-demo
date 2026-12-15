@@ -80,6 +80,7 @@ O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
 O_POT   equ     11              healing potion (+POTHP hit points)
 POTHP   equ     10
+MAXPOT  equ     3               potions you can carry
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -290,6 +291,7 @@ NewGame lda     #MAXHP
         lda     #100            a fresh torch and a dagger
         sta     fuel
         clr     wpn
+        clr     pots
         lda     #1
         sta     level
         clr     kills
@@ -312,8 +314,10 @@ NewGame lda     #MAXHP
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
+        cmpa    #16             16 P: drink a potion
+        lbeq    k_drink
         cmpa    #13             13 K save, 14 ENTER or F1 the menu,
-        bhs     k_data          15 P pause (16, 17: save, load now)
+        bhs     k_data          15 BREAK pause (17, 18: save, load now)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
         clr     ldask           (any other key: K, L must ask again)
@@ -572,10 +576,24 @@ k_torch clr     oval            a fresh torch
         ldx     #m_torch
         lda     #11
         jmp     k_log
-k_pot   clr     oval            a healing potion: drunk at once
+k_pot   lda     pots            a healing potion: carried, up to
+        cmpa    #MAXPOT         MAXPOT (more stay on the floor)
+        bhs     k_pt2
+        inc     pots
+        clr     oval
         lda     posx
         ldb     posy
         jsr     SetObj
+        ldx     #m_ptake
+        lda     #12
+        jmp     k_log
+k_pt2   ldx     #m_pfull
+        lda     #10
+        jmp     k_log
+* k_drink: P drinks a potion carried (even at full health)
+k_drink tst     pots
+        beq     k_dr0
+        dec     pots
         lda     hp
         adda    #POTHP
         cmpa    #MAXHP
@@ -584,6 +602,9 @@ k_pot   clr     oval            a healing potion: drunk at once
 k_pt1   sta     hp
         ldx     #m_pot
         lda     #12
+        jmp     k_log
+k_dr0   ldx     #m_nopot
+        lda     #10
         jmp     k_log
 k_wpn   lda     posx            a weapon: take it if it is better
         ldb     posy
@@ -831,6 +852,7 @@ kh_end  inc     jfill           put the panel back (journalled, so
         jsr     DrawStatic
         lda     #$FF
         sta     swpn
+        sta     spot
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
         std     ,x
@@ -1352,6 +1374,7 @@ keytab  fcb     $F7,$08         UP
         fcb     $BF,$02         N (row 1, column 6)
         fcb     $F7,$02         K (row 1, column 3)
         fcb     $DE,$40         ENTER or F1 (row 6, columns 0 and 5)
+        fcb     $FB,$40         BREAK (row 6, column 2)
         fcb     $FE,$04         P (row 2, column 0)
         fcb     0
 
@@ -5183,16 +5206,116 @@ ts_pg   sta     ,x+
         sta     stm+2
         rts
 
+DrawInfoD
+        jsr     KeyPeek
+        ldu     #infotab
+di_lp   ldx     ,u
+        beq     di_x
+        lda     ,x
+        ldx     2,u
+        cmpa    ,x
+        beq     di_nx
+        sta     ,x
+        pshs    a,u
+        ldd     4,u
+        sta     tcol
+        stb     trow
+        lda     6,u
+        ldb     #8
+        jsr     SetColors
+        puls    a,u
+        pshs    u
+        ldb     7,u
+        bne     di_1
+        jsr     PutNum2
+        bra     di_d
+di_1    jsr     PutNum
+di_d    puls    u
+di_nx   leau    8,u
+        bra     di_lp
+di_x    tst     tsonly          (only the time: done)
+        lbne    di_r
+        lda     wpn             the weapon in hand: icon and name
+        cmpa    swpn
+        lbeq    di_r
+        sta     swpn
+        inc     jfill           (journalled: both screens)
+        ldu     #pwclr
+        jsr     DrawRects
+        ldd     #99*256+52
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldx     #wshape
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     DrawShape
+        ldd     #108*256+52     a key and a potion, their counts
+        std     gx              beside them (infotab)
+        ldd     #5*256+12
+        std     gw
+        ldu     #shkey
+        jsr     DrawShape
+        ldd     #120*256+52
+        std     gx
+        ldd     #5*256+12
+        std     gw
+        ldu     #obpot
+        jsr     DrawShape
+        clr     jfill           (the name: the second status row,
+        lda     #25             not journalled)
+        ldb     #ST2ROW
+        std     tcol
+        lda     #14
+        ldb     #8
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+di_wn   lda     ,u+             in capitals, padded to 6
+        beq     di_wp
+        cmpa    #'a
+        blo     di_w1
+        suba    #$20
+di_w1   jsr     PutChar
+        bra     di_wn
+di_wp   lda     tcol
+        cmpa    #31
+        bhs     di_r
+        lda     #32
+        jsr     PutChar
+        bra     di_wp
+di_r    rts
+pwclr   fcb     99,52,6,12,$88      the weapon's icon
+        fcb     $FF
+
+infotab fdb     level,slev      (the status rows' columns)
+        fcb     6,STROW,10,0
+        fdb     kills,skil
+        fcb     16,STROW,10,0
+        fdb     steps,sstp
+        fcb     26,STROW,15,0
+        fdb     keys,skey       (the panel: beside the key and the
+        fcb     114,54,11,1     potion icons, in pixels)
+        fdb     pots,spot
+        fcb     126,54,13,1
+tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
+        fcb     5,ST2ROW,14,0   are labels)
+        fdb     clock+2,stm+1
+        fcb     8,ST2ROW,14,0
+        fdb     clock+1,stm+2
+        fcb     11,ST2ROW,14,0
+        fdb     0
+
 labels  fcb     0,STROW,10      the status rows (text rows 7-8):
         fcc     "LEVEL"         column, row, colour, words ($FF ends)
         fcb     0
-        fcb     10,STROW,11
-        fcc     "KEYS"
-        fcb     0
-        fcb     18,STROW,10
+        fcb     10,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     28,STROW,15
+        fcb     20,STROW,15
         fcc     "STEPS"
         fcb     0
         fcb     0,ST2ROW,14
@@ -5635,6 +5758,12 @@ m_torch fcc     "You light a fresh torch."
         fcb     0
 m_pot   fcc     "You drink a healing potion."
         fcb     0
+m_ptake fcc     "You pick up a healing potion."
+        fcb     0
+m_pfull fcc     "You can't carry another potion."
+        fcb     0
+m_nopot fcc     "You have no potion to drink."
+        fcb     0
 s_ldng  fcc     "LOADING..."        (the loading screen's)
         fcb     0
 m_take  fcc     "You take the "
@@ -5750,6 +5879,7 @@ wcnt    fcb     0                   and the columns left
 mwall   fcb     0                   this square a wall,
 mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
+spot    fcb     $FF                 potions the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left
 wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe
@@ -5759,6 +5889,7 @@ osg2    fcb     $FF,$FF,$FF,$FF
 jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
+pots    fcb     0                   potions carried (0-MAXPOT)
 loglen  fcb     0,0,0,0,0,0         characters in each log line
 level   fcb     1
 kills   fcb     0
@@ -7613,13 +7744,16 @@ hlp1
         fcc     "SMOOTH STEPS, SOUND: ON OR OFF"
         fcb     0
         fcb     4,99,7
-        fcc     "ENTER  P"
+        fcc     "ENTER  BREAK"
         fcb     0
         fcb     40,99,12
         fcc     "THE MENU; PAUSE"
         fcb     0
-        fcb     4,109,10
-        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
+        fcb     4,108,7
+        fcc     "P"
+        fcb     0
+        fcb     40,108,12
+        fcc     "DRINK A HEALING POTION (UP TO 3)"
         fcb     0
         fcb     4,118,11
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
@@ -7652,6 +7786,9 @@ hlp2
         fcb     0
         fcb     4,98,10
         fcc     "FIND THE STAIRS DOWN. THE WAY OUT IS ON LEVEL 10."
+        fcb     0
+        fcb     4,108,10
+        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
         fcb     0
         fcb     4,118,11
         fcc     "ANY KEY: BACK TO THE GAME"
@@ -8428,99 +8565,9 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
-DrawInfoD
-        jsr     KeyPeek
-        ldu     #infotab
-di_lp   ldx     ,u
-        beq     di_x
-        lda     ,x
-        ldx     2,u
-        cmpa    ,x
-        beq     di_nx
-        sta     ,x
-        pshs    a,u
-        ldd     4,u
-        sta     tcol
-        stb     trow
-        lda     6,u
-        ldb     #8
-        jsr     SetColors
-        puls    a,u
-        pshs    u
-        ldb     7,u
-        bne     di_1
-        jsr     PutNum2
-        bra     di_d
-di_1    jsr     PutNum
-di_d    puls    u
-di_nx   leau    8,u
-        bra     di_lp
-di_x    tst     tsonly          (only the time: done)
-        bne     di_r
-        lda     wpn             the weapon in hand: icon and name
-        cmpa    swpn
-        beq     di_r
-        sta     swpn
-        inc     jfill           (journalled: both screens)
-        ldu     #pwclr
-        jsr     DrawRects
-        ldd     #99*256+52
-        std     gx
-        ldd     #5*256+12
-        std     gw
-        ldx     #wshape
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     DrawShape
-        clr     jfill           (the name: the second status row,
-        lda     #25             not journalled)
-        ldb     #ST2ROW
-        std     tcol
-        lda     #14
-        ldb     #8
-        jsr     SetColors
-        ldx     #wnames
-        lda     wpn
-        lsla
-        ldu     a,x
-di_wn   lda     ,u+             in capitals, padded to 6
-        beq     di_wp
-        cmpa    #'a
-        blo     di_w1
-        suba    #$20
-di_w1   jsr     PutChar
-        bra     di_wn
-di_wp   lda     tcol
-        cmpa    #31
-        bhs     di_r
-        lda     #32
-        jsr     PutChar
-        bra     di_wp
-di_r    rts
-pwclr   fcb     99,52,58,12,$88
-        fcb     $FF
-
-infotab fdb     level,slev      (the status rows' columns)
-        fcb     6,STROW,10,0
-        fdb     keys,skey
-        fcb     15,STROW,11,1
-        fdb     kills,skil
-        fcb     24,STROW,10,0
-        fdb     steps,sstp
-        fcb     34,STROW,15,0
-tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     5,ST2ROW,14,0   are labels)
-        fdb     clock+2,stm+1
-        fcb     8,ST2ROW,14,0
-        fdb     clock+1,stm+2
-        fcb     11,ST2ROW,14,0
-        fdb     0
-
-
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
-* straight after, it's done), 14 the menu, 15 pause, 16 save and 17
+* straight after, it's done), 14 the menu, 15 pause, 17 save and 18
 * load now (chosen from the menu)
 DataKey cmpa    #14
         bhs     dk_now
@@ -8541,7 +8588,7 @@ dk_now  clr     ldask
         cmpa    #15
         blo     MenuD
         beq     PauseD
-        cmpa    #16
+        cmpa    #17
         beq     dk_sv
 dk_ld   clr     ldask
         ldx     #LoadD
@@ -8550,7 +8597,7 @@ dk_sv   clr     ldask
         ldx     #SaveD
         jmp     Go36
 
-* PauseD: P: nothing moves until a key is pressed
+* PauseD: BREAK: nothing moves until a key is pressed
 PauseD  ldx     #m_pause
         lda     #11
         jsr     LogLine
@@ -8611,7 +8658,7 @@ MnList  lda     ,u+             lines: x, row, colour, text, 0;
         jsr     PutStr
         bra     MnList
 ml_x    rts
-mnkeys  fcb     16,17,9,12,8    what 1-5 do: the keys they stand for
+mnkeys  fcb     17,18,9,12,8    what 1-5 do: the keys they stand for
 mnpg    fcb     4,4,14
         fcc     "GAME MENU"
         fcb     0
@@ -9491,6 +9538,7 @@ ld_lp   lda     #2
         jsr     ld_ff
         lda     #$FF
         sta     swpn
+        sta     spot
         sta     ocomp
         ldx     #m_loaded
         lda     #11
