@@ -7386,21 +7386,16 @@ fz_dl   decb                    the first text line: 8 lines a row
         bne     fz_dl
         lda     #TXTLPR
         sta     $FF98
-        lda     $FF93           this line's HBORD flag off (a tick that
-        anda    #$20            came is kept)
+        lda     $FF93           the HBORD flag off (a timer tick that
+        anda    #$20            came at this line's /HS is kept)
         sta     fzt
-fz_h    fcb     $13             SYNC: the next HBORD (a tick may wake
-        lda     $FF93           it first: kept, and wait on)
-        bita    #$10
-        bne     fz_40
-        anda    #$20
-        sta     fzt
-        bra     fz_h
-fz_40   ldb     #TXT40          40 columns from the next line on
-        stb     $FF99
-        anda    #$20
-        ora     fzt
-        sta     fzt
+        ldb     #TXT40
+        fcb     $13             SYNC: this line's HBORD (no tick can
+        stb     $FF99           wake it first: they come at /HS falls,
+*                               after it); the write lands in the
+*                               border as the first one (a check
+*                               first put it ~10 cycles into the next
+*                               line's picture: that line spoilt)
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
         lda     $FF93           the next tick may be here already (it
