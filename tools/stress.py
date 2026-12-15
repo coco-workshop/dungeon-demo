@@ -37,7 +37,7 @@ while n<nk:
             i=bisect.bisect_right(AD,c.pc)-1; tr.append(labs[i][1]); c.step()
         print(' '.join(dict.fromkeys(tr))); print('pc %04x s %04x'%(c.pc,c.s)); break
     if not (0x0E00<=c.pc<0x4BC0 or 0xE000<=c.pc<0xFE00 or 0x0020<=c.pc<0x0400 or 0x0C00<=c.pc<0x0D80 or 0x4C00<=c.pc<0x6000 or c.pc>=0xFEF4 and c.pc<0xFEFB
-            or 0x0800<=c.pc<S['JBUF'] or S['svaend']-0x2000<=c.pc<0xE000):   # LOW3; the split's code in the view work page
+            or 0x0800<=c.pc<S['JBUF'] or S['svaend']-0x2000<=c.pc<0xE000 or 0xC000<=c.pc<S['far34top']):   # LOW3; the split's code in the view work page; the level generator (page $34)
         print('WILD pc %04x after %d keys'%(c.pc,n)); sys.exit(1)
 else: print('ok',n)
 from PIL import Image
