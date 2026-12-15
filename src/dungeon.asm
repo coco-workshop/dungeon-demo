@@ -329,8 +329,11 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_drink
         cmpa    #17             17 T: light a spare torch
         lbeq    k_light
+        cmpa    #18             18 U: unlock the door ahead
+        lbeq    k_unlk
         cmpa    #13             13 K save, 14 ENTER or F1 the menu,
-        bhs     k_data          15 BREAK pause (18, 19: save, load now)
+        bhs     k_data          15 BREAK pause ($40, $41: the menu's
+*                               save and load now)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
         clr     ldask           (any other key: K, L must ask again)
@@ -524,8 +527,9 @@ k_bump  lda     tx              a secret door sounds hollow
         ldx     #m_hollow
         lda     #11
         bra     k_log
-k_bmp1  ldx     #m_bump
-        lda     #13             red message
+k_bmp1  ldx     #m_bump         a wall: its sound, no message
+        jsr     SndMsg
+        bra     k_fin
 
 k_log   jsr     LogLine
 k_fin   tst     hp              look ahead for traps (if alive)
@@ -554,18 +558,43 @@ k_door  lda     #O_OPEN         the door opens and stays open
         ldx     #m_open
         lda     #10
         jmp     k_log
-k_lock  ldx     #m_locked
-        lda     #13
+k_lock  ldx     #m_locked       walking into a locked door: it stays
+        lda     #13             shut (U unlocks it, with a key)
         tst     keys
-        lbeq    k_log           no key: it stays shut
+        lbeq    k_log
+        ldx     #m_lockdu
+        jmp     k_log
+* k_unlk: U: the door ahead unlocked with a key (still shut: walk
+* into it to open it)
+k_unlk  lda     facing
+        ldx     #dirx
+        ldb     a,x
+        addb    posx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    posy
+        stb     ty
+        lda     tx
+        jsr     GetObj          (B = ty)
+        ldx     #m_nolock
+        cmpa    #O_LOCK
+        bne     k_ul0
+        ldx     #m_locked
+        tst     keys
+        beq     k_ul1
         dec     keys
-        lda     #O_DOOR         unlocked, but still shut: walk into
-        sta     oval            it again to open it
+        lda     #O_DOOR
+        sta     oval
         lda     tx
         ldb     ty
         jsr     SetObj
         ldx     #m_unlock
         lda     #11
+        jmp     k_log
+k_ul1   lda     #13
+        jmp     k_log
+k_ul0   lda     #10
         jmp     k_log
 k_key   clr     oval            pick it up
         lda     posx
@@ -1409,6 +1438,7 @@ keytab  fcb     $F7,$08         UP
         fcb     $FB,$40         BREAK (row 6, column 2)
         fcb     $FE,$04         P (row 2, column 0)
         fcb     $EF,$04         T (row 2, column 4): light a torch
+        fcb     $DF,$04         U (row 2, column 5): unlock a door
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -5944,6 +5974,10 @@ m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
 m_torch fcc     "You light a fresh torch."
         fcb     0
+m_lockdu fcc    "The door is locked. U unlocks it."
+        fcb     0
+m_nolock fcc    "There's no locked door ahead."
+        fcb     0
 m_ttake fcc     "You pick up a spare torch."
         fcb     0
 m_tfull fcc     "You can't carry another torch."
@@ -7935,6 +7969,12 @@ hlp1
         fcb     40,99,12
         fcc     "DRINK A POTION; LIGHT A TORCH"
         fcb     0
+        fcb     4,108,7
+        fcc     "U"
+        fcb     0
+        fcb     40,108,12
+        fcc     "UNLOCK THE DOOR AHEAD (USES A KEY)"
+        fcb     0
         fcb     4,118,11
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
         fcb     0
@@ -8747,7 +8787,7 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
-* straight after, it's done), 14 the menu, 15 pause, 18 save and 19
+* straight after, it's done), 14 the menu, 15 pause, $40 save and $41
 * load now (chosen from the menu)
 DataKey cmpa    #14
         bhs     dk_now
@@ -8768,7 +8808,7 @@ dk_now  clr     ldask
         cmpa    #15
         blo     MenuD
         beq     PauseD
-        cmpa    #18
+        cmpa    #$40
         beq     dk_sv
 dk_ld   clr     ldask
         ldx     #LoadD
@@ -8838,7 +8878,7 @@ MnList  lda     ,u+             lines: x, row, colour, text, 0;
         jsr     PutStr
         bra     MnList
 ml_x    rts
-mnkeys  fcb     18,19,9,12,8    what 1-5 do: the keys they stand for
+mnkeys  fcb     $40,$41,9,12,8  what 1-5 do: the keys they stand for
 mnpg    fcb     4,4,14
         fcc     "GAME MENU"
         fcb     0
