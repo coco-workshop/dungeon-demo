@@ -55,21 +55,22 @@ HANDLE = ['...DDDDDD...',
           '.....tt.....',
           '.....tt.....',
           '.....tt.....']
+# the item row's pictures: 12 rows, drawn in rows 1-10 (the dagger
+# shorter), centred, so they line up with each other and their counts
 DAGGER = ['............',
+          '............',
+          '............',
           '.....W......',
-          '.....WL.....',
-          '.....WL.....',
           '.....WL.....',
           '.....WL.....',
           '.....WL.....',
           '...yyyyyy...',
           '.....tt.....',
           '.....tt.....',
-          '.....yy.....',
+          '....yyyy....',
           '............']
-SWORD = ['.....W......',
-         '.....WL.....',
-         '.....WL.....',
+SWORD = ['............',
+         '.....W......',
          '.....WL.....',
          '.....WL.....',
          '.....WL.....',
@@ -78,8 +79,10 @@ SWORD = ['.....W......',
          '..yyyyyyyy..',
          '.....tt.....',
          '.....tt.....',
-         '....yyyy....']
-AXE = ['.....tWW....',
+         '....yyyy....',
+         '............']
+AXE = ['............',
+       '.....tWW....',
        '....LtLLW...',
        '...LLtLLLW..',
        '...LLtLLLW..',
@@ -88,20 +91,19 @@ AXE = ['.....tWW....',
        '.....t......',
        '.....t......',
        '.....t......',
-       '.....t......',
-       '.....t......',
-       '.....D......']
-KEY = ['...yyyy.....',
-       '..yy..yy....',
-       '..yy..yy....',
-       '...yyyy.....',
-       '....yy......',
-       '....yy......',
-       '....yy......',
+       '.....D......',
+       '............']
+KEY = ['............',
        '....yyyy....',
-       '....yy......',
-       '....yyy.....',
-       '....yy......',
+       '...yy..yy...',
+       '...yy..yy...',
+       '....yyyy....',
+       '.....yy.....',
+       '.....yy.....',
+       '.....yyyy...',
+       '.....yy.....',
+       '.....yyy....',
+       '.....yy.....',
        '............']
 SPARE = ['............',
          '.....DD.....',
@@ -114,8 +116,8 @@ SPARE = ['............',
          '.....tt.....',
          '.....tt.....',
          '.....tt.....',
-         '.....tt.....']
-POTION = ['....tttt....',
+         '............']
+POTION = ['............',
           '....tttt....',
           '.....LL.....',
           '.....LL.....',
@@ -124,13 +126,14 @@ POTION = ['....tttt....',
           '..rrrrrrrr..',
           '..rWrrrrrr..',
           '..rWrrrrrr..',
-          '..rrrrrrrr..',
           '...rrrrrr...',
-          '....rrrr....']
+          '....rrrr....',
+          '............']
 
 # name, picture, x (bytes), y (line), (unused)
-HX, TX, WX, KX, PX = 98, 98, 98, 108, 122
-ICONS = [('pi_hrt', HEART, HX, 21, False),
+# the item row: an icon (6 bytes), 1 byte, its count (3), 3 bytes on
+HX, TX, WX, KX, PX, SX = 98, 98, 98, 107, 120, 133
+ICONS = [('pi_hrt', HEART, HX, 22, False),
          ('pi_trc', FLAMES[0] + HANDLE, TX, 34, False),
          ('pi_tr0', SPARE, TX, 35, False),   # burnt out: the spare's picture
          ('pi_dag', DAGGER, WX, 50, False),
@@ -138,7 +141,7 @@ ICONS = [('pi_hrt', HEART, HX, 21, False),
          ('pi_axe', AXE, WX, 50, False),
          ('pi_key', KEY, KX, 50, False),
          ('pi_pot', POTION, PX, 50, False),
-         ('pi_spt', SPARE, 134, 50, False)]
+         ('pi_spt', SPARE, SX, 50, False)]
 
 
 def rects(pic, x0, y0, clear=False):
