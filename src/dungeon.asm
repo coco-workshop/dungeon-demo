@@ -5068,54 +5068,54 @@ Compass sta     chead           (A: your way in eighths of a turn)
         lsla
         ldu     a,x
         jmp     DrawRects
-crose   fcb     133,66,27,32,$00   clear
-        fcb     147,69,1,12,$55    N arm
-        fcb     146,77,1,4,$05     (wider near the hub)
-        fcb     148,77,1,4,$50
-        fcb     147,83,1,12,$55    S arm
-        fcb     146,83,1,4,$05
-        fcb     148,83,1,4,$50
-        fcb     148,81,7,2,$55     E arm
-        fcb     140,81,7,2,$55     W arm
-        fcb     149,78,1,2,$55     NE
-        fcb     150,76,1,2,$55
-        fcb     151,74,1,2,$55
-        fcb     149,84,1,2,$55     SE
-        fcb     150,86,1,2,$55
-        fcb     151,88,1,2,$55
-        fcb     145,84,1,2,$55     SW
-        fcb     144,86,1,2,$55
-        fcb     143,88,1,2,$55
-        fcb     145,78,1,2,$55     NW
-        fcb     144,76,1,2,$55
-        fcb     143,74,1,2,$55
-        fcb     147,69,1,3,$DD     north's tip, red
-        fcb     147,81,1,2,$AA     hub
+crose   fcb     139,98,21,30,$00   clear
+        fcb     151,100,1,12,$55    N arm
+        fcb     150,108,1,4,$05     (wider near the hub)
+        fcb     152,108,1,4,$50
+        fcb     151,114,1,12,$55    S arm
+        fcb     150,114,1,4,$05
+        fcb     152,114,1,4,$50
+        fcb     152,112,7,2,$55     E arm
+        fcb     144,112,7,2,$55     W arm
+        fcb     153,109,1,2,$55     NE
+        fcb     154,107,1,2,$55
+        fcb     155,105,1,2,$55
+        fcb     153,115,1,2,$55     SE
+        fcb     154,117,1,2,$55
+        fcb     155,119,1,2,$55
+        fcb     149,115,1,2,$55     SW
+        fcb     148,117,1,2,$55
+        fcb     147,119,1,2,$55
+        fcb     149,109,1,2,$55     NW
+        fcb     148,107,1,2,$55
+        fcb     147,105,1,2,$55
+        fcb     151,100,1,3,$DD     north's tip, red
+        fcb     151,112,1,2,$AA     hub
         fcb     $FF
 carm    fdb     ca_n,ca_ne,ca_e,ca_se,ca_s,ca_sw,ca_w,ca_nw
-ca_n    fcb     147,72,1,9,$BB
+ca_n    fcb     151,103,1,9,$BB
         fcb     $FF
-ca_e    fcb     148,81,7,2,$BB
+ca_e    fcb     152,112,7,2,$BB
         fcb     $FF
-ca_s    fcb     147,83,1,12,$BB
+ca_s    fcb     151,114,1,12,$BB
         fcb     $FF
-ca_w    fcb     140,81,7,2,$BB
+ca_w    fcb     144,112,7,2,$BB
         fcb     $FF
-ca_ne   fcb     149,78,1,2,$BB
-        fcb     150,76,1,2,$BB
-        fcb     151,74,1,2,$BB
+ca_ne   fcb     153,109,1,2,$BB
+        fcb     154,107,1,2,$BB
+        fcb     155,105,1,2,$BB
         fcb     $FF
-ca_se   fcb     149,84,1,2,$BB
-        fcb     150,86,1,2,$BB
-        fcb     151,88,1,2,$BB
+ca_se   fcb     153,115,1,2,$BB
+        fcb     154,117,1,2,$BB
+        fcb     155,119,1,2,$BB
         fcb     $FF
-ca_sw   fcb     145,84,1,2,$BB
-        fcb     144,86,1,2,$BB
-        fcb     143,88,1,2,$BB
+ca_sw   fcb     149,115,1,2,$BB
+        fcb     148,117,1,2,$BB
+        fcb     147,119,1,2,$BB
         fcb     $FF
-ca_nw   fcb     145,78,1,2,$BB
-        fcb     144,76,1,2,$BB
-        fcb     143,74,1,2,$BB
+ca_nw   fcb     149,109,1,2,$BB
+        fcb     148,107,1,2,$BB
+        fcb     147,105,1,2,$BB
         fcb     $FF
 stclr2  fcb     99,75,8,14,$88      the AHEAD icon
         fcb     $FF
