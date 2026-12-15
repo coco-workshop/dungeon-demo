@@ -108,8 +108,13 @@ TOFF    equ     62              lines from VBORD to the split, less
 GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
 GFXFUL  equ     $803E           graphics, 200 lines (no split): the
 *                               screen's 5th page is never shown
-TXTM    equ     $0025           text, 40 columns, attributes, LPR 1
-TXTLPR  equ     $03             text, LPR 8 (mid-line, after it)
+TXTM    equ     $0035           text goes in as 80 columns, LPR 1: on
+*                               a GIME87 the address moves on into the
+*                               text by the new mode's row (160 bytes,
+*                               a graphics line); in 40 columns (80
+*                               bytes) the first row showed the last
+*                               graphics line's second half
+TXT40   equ     $0325           then mid-line: 40 columns, LPR 8
 TXTA    equ     $B000           the text rows, with slot 5 holding
 TXTPGA  equ     $32             page $32 (screen A: $65000)
 TXTPGB  equ     $3D             or $3D (screen B: $7B000)
@@ -7155,8 +7160,8 @@ fz_1    ldd     #TXTM
         ldb     #4              about 30 cycles on, in the middle of
 fz_dl   decb                    the first text line: 8 lines a row
         bne     fz_dl
-        lda     #TXTLPR
-        sta     $FF98
+        ldd     #TXT40
+        std     $FF98
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
         lda     $FF93           the next tick may be here already (it
