@@ -1730,7 +1730,7 @@ pi_spt  fcb     133,50,12
 * HBeat: the panel's heart beats (called with the flicker, 15 times
 * a second): a double beat each 16 calls, 8 below half health, 5 below
 * a quarter; the small heart (hrtB, in the view data page) at phases
-* 0 and 2, the full one back at 1 and 3; on the screen shown
+* 0 and 2, the full one back at 1 and 3; on both screens
 HBeat   lda     hp
         beq     hb_x
         ldb     #16
@@ -1753,10 +1753,12 @@ hb_2    sta     hbc
         bita    #1
         bne     hb_3
         ldu     #hrtB
-hb_3    jsr     MapFront        (the view data page too: hrtB)
+hb_3    jsr     MapFront        both screens (the view data page is
+        bsr     hb_cp           mapped with each: hrtB), so a flip
+        jsr     MapBack         shows the same heart
+hb_cp   pshs    u,y
         ldx     #SCREEN+22*STRIDE+98
         ldb     #10
-        pshs    y
 hb_lp   ldy     ,u++
         sty     ,x
         ldy     ,u++
@@ -1766,8 +1768,7 @@ hb_lp   ldy     ,u++
         leax    STRIDE,x
         decb
         bne     hb_lp
-        puls    y
-        jmp     MapBack
+        puls    u,y,pc
 hb_x    rts
 hbc     fcb     0               its count
 
