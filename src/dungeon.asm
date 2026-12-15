@@ -114,7 +114,11 @@ TXTM    equ     $0035           text goes in as 80 columns, LPR 1: on
 *                               a graphics line); in 40 columns (80
 *                               bytes) the first row showed the last
 *                               graphics line's second half
-TXT40   equ     $0325           then mid-line: 40 columns, LPR 8
+TXTLPR  equ     $03             then mid-line: LPR 8 (still 80
+*                               columns: a width change mid-line
+*                               spoils the rest of that line)
+TXT40   equ     $25             and at the next line's border, $FF99:
+*                               40 columns (the row's start is kept)
 TXTA    equ     $B000           the text rows, with slot 5 holding
 TXTPGA  equ     $32             page $32 (screen A: $65000)
 TXTPGB  equ     $3D             or $3D (screen B: $7B000)
@@ -4466,6 +4470,34 @@ remreg  fcb     $00,$04,$06,$12,$16,$34   PSHU masks for 0-5 bytes
 ********************************************************************
 * DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
 ********************************************************************
+* SplitOn / SplitOff: the split on, or off (the 225-line screen,
+* before the disk is used: no FIRQs then). Each waits for two VBORDs
+* (interrupts on); SplitOn puts the 200 lines in first, so that the
+* VBORD the split is timed from comes at line 200.
+SplitOn pshs    d,x
+        ldx     #GFXSPL
+        stx     vmode
+        jsr     Vbl2
+        ldx     #FirqS
+        stx     splv
+        lda     #1
+        sta     spon
+        puls    d,x,pc
+SplitOff
+        pshs    d,x
+        clr     spon
+        ldx     #FirqZ
+        stx     splv
+        ldx     #GFXFUL
+        stx     vmode
+        jsr     Vbl2
+        puls    d,x,pc
+Vbl2    lda     vbcnt
+        adda    #2
+vb_w    cmpa    vbcnt
+        bne     vb_w
+        rts
+
 * Blit: U -> a panel icon (x in bytes, y, rows, then 6 bytes a row,
 * tools/panelicons.py), drawn on the back screen at $6000; journalled
 * in 3 bytes ($FD and U) when jfill is on, so the other screen gets it
@@ -7201,12 +7233,16 @@ tuneend
 * view work page, see far6img).
 *
 * The screen: graphics lines 0 to SPLIT-1, then TROWS text rows of
-* 80 columns down to line 199. The GIME reads the screen start once a
+* 40 columns down to line 199. The GIME reads the screen start once a
 * frame, so each screen's text rows follow its graphics lines in
 * memory ($65000 for A, $7B000 for B). At VBORD the graphics mode goes
 * back in; on the line before the split a timer FIRQ (FirqS) waits for
 * that line's HBORD and writes the text mode in the border, as in
-* split-demo v0.1.1.
+* split-demo v0.1.1: 80 columns with 1 line a row, then mid-line 8
+* lines a row, then at the next line's border 40 columns. (Going in
+* as 40 columns, a GIME87 moved the address on by only 80 bytes: the
+* first row showed half the last graphics line. Switching to 40
+* columns mid-line spoiled that line.)
 *
 * The timer runs on the line clock and times the sound as well: a
 * sound's FIRQ comes every per lines (PSYN for the synthesizer, 2 or 3
@@ -7328,14 +7364,30 @@ fz_1    ldd     #TXTM
         ldb     #4              about 30 cycles on, in the middle of
 fz_dl   decb                    the first text line: 8 lines a row
         bne     fz_dl
-        ldd     #TXT40
-        std     $FF98
+        lda     #TXTLPR
+        sta     $FF98
+        lda     $FF93           this line's HBORD flag off (a tick that
+        anda    #$20            came is kept)
+        sta     fzt
+fz_h    fcb     $13             SYNC: the next HBORD (a tick may wake
+        lda     $FF93           it first: kept, and wait on)
+        bita    #$10
+        bne     fz_40
+        anda    #$20
+        sta     fzt
+        bra     fz_h
+fz_40   ldb     #TXT40          40 columns from the next line on
+        stb     $FF99
+        anda    #$20
+        ora     fzt
+        sta     fzt
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
         lda     $FF93           the next tick may be here already (it
         anda    #$20            comes while the split waits, with 2
-        sta     fzt             lines a tick): counted now, it can't
-        bra     fz_bk           fold into a second (its sample is lost)
+        ora     fzt             lines a tick): counted now, it can't
+        sta     fzt             fold into a second (its sample is lost)
+        bra     fz_bk
 fz_vb   ldb     #$28
         stb     $FF93
         pshs    a               (only D is saved: no X here)
@@ -7458,35 +7510,6 @@ sq_1    sta     sndqp
         sta     sqrn
         stx     sndq
         rts
-
-* SplitOn / SplitOff: the split on, or off (the 225-line screen,
-* before the disk is used: no FIRQs then). Each waits for two VBORDs
-* (interrupts on); SplitOn puts the 200 lines in first, so that the
-* VBORD the split is timed from comes at line 200.
-SplitOn pshs    d,x
-        ldx     #GFXSPL
-        stx     vmode
-        bsr     Vbl2
-        ldx     #FirqS
-        stx     splv
-        lda     #1
-        sta     spon
-        puls    d,x,pc
-SplitOff
-        pshs    d,x
-        clr     spon
-        ldx     #FirqZ
-        stx     splv
-        ldx     #GFXFUL
-        stx     vmode
-        bsr     Vbl2
-        puls    d,x,pc
-Vbl2    lda     vbcnt
-        adda    #2
-vb_w    cmpa    vbcnt
-        bne     vb_w
-        rts
-
 
 * Far6: run the routine at X in the view work page (there at $C000
 * for it, see far6img); A and B in and out. Slot 6 goes back as
