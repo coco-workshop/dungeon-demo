@@ -49,11 +49,10 @@ VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
 LOGBOT  equ     $FF             trow for the log (PutChar: the text
 *                               rows, not the screen; see TxtCh)
-LOGN    equ     6               log lines: text rows 0-5 (row 6 is
-*                               AHEAD, rows 7-8 the status rows)
-STROW   equ     $FE             trow for the status row (text row 7)
-AHROW   equ     $FD             trow for the AHEAD row (text row 6)
-ST2ROW  equ     $FC             trow for the second status row (8)
+LOGN    equ     7               log lines: text rows 0-6 (row 7 is
+*                               AHEAD, row 8 the status row)
+STROW   equ     $FE             trow for the status row (text row 8)
+AHROW   equ     $FD             trow for the AHEAD row (text row 7)
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
 MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
@@ -100,7 +99,7 @@ IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               title, font), up to $6000
 SPRPG   equ     $D000           sprites, in the view work page
 * The split screen (see SplitIni and FirqS): graphics lines 0-127,
-* then TROWS text rows (40 columns) to line 199. The GIME timer runs
+* then TROWS text rows (80 columns) to line 199. The GIME timer runs
 * on the line clock; it times both the split and the sound.
 SPLIT   equ     128             graphics lines above the text
 TROWS   equ     9               text rows below them (200 lines)
@@ -109,18 +108,13 @@ TOFF    equ     62              lines from VBORD to the split, less
 GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
 GFXFUL  equ     $803E           graphics, 200 lines (no split): the
 *                               screen's 5th page is never shown
-TXTM    equ     $0035           text goes in as 80 columns, LPR 1: on
-*                               a GIME87 the address moves on into the
-*                               text by the new mode's row (160 bytes,
-*                               a graphics line); in 40 columns (80
-*                               bytes) the first row showed the last
-*                               graphics line's second half
-TXT40   equ     $0325           then 40 columns, 8 lines a row: in
-*                               the first text line's left border,
-*                               after the address has moved on (XRoar:
-*                               21-26 cycles after the first write)
-FZN09   equ     2               its delay loop: 6809 2+2x5+2+3+6 = 23
-FZN63   equ     3               6309 native 2+3x4+1+3+5 = 23
+TXTM    equ     $0035           text, 80 columns, attributes, LPR 1
+*                               (a text row is a graphics line's 160
+*                               bytes, so the address moves on right)
+TXTLPR  equ     $03             then mid-line: LPR 8 (no width change:
+*                               40 columns spoilt the first text line
+*                               on a GIME87, see test/split40 on the
+*                               split40-test branch)
 TXTA    equ     $B000           the text rows, with slot 5 holding
 TXTPGA  equ     $32             page $32 (screen A: $65000)
 TXTPGB  equ     $3D             or $3D (screen B: $7B000)
@@ -213,11 +207,6 @@ st_l3   lda     ,x+
         sta     ,u+
         cmpu    #low3top
         blo     st_l3
-        tst     is6309          (native mode: shorter instructions,
-        beq     st_l3b          one more pass of the split's delay)
-        lda     #FZN63
-        sta     fz_n+1
-st_l3b
 
         lda     #DATAPG         the view data, from where it loaded
         sta     $FFA4           (page $3B, at $6000: screen B goes
@@ -4301,73 +4290,6 @@ v0      rts
 vtab    fdb     v0,v1,v2,v3,v4,v5,v6,v7
         fdb     v8,v9,v10,v11,v12,v13,v14,v15
 
-* LogScroll's row copy: groups of 8 bytes, numbered as in a row of
-* 20 (80 columns) though only the last 10 are kept for 40 columns;
-* enter at group 20-n to copy n, up to 10 (U = source, X = row start
-* - 8*(20-n))
-lsq
-lsq10   pulu    d,y
-        std     80,x
-        sty     82,x
-        pulu    d,y
-        std     84,x
-        sty     86,x
-lsq11   pulu    d,y
-        std     88,x
-        sty     90,x
-        pulu    d,y
-        std     92,x
-        sty     94,x
-lsq12   pulu    d,y
-        std     96,x
-        sty     98,x
-        pulu    d,y
-        std     100,x
-        sty     102,x
-lsq13   pulu    d,y
-        std     104,x
-        sty     106,x
-        pulu    d,y
-        std     108,x
-        sty     110,x
-lsq14   pulu    d,y
-        std     112,x
-        sty     114,x
-        pulu    d,y
-        std     116,x
-        sty     118,x
-lsq15   pulu    d,y
-        std     120,x
-        sty     122,x
-        pulu    d,y
-        std     124,x
-        sty     126,x
-lsq16   pulu    d,y
-        std     128,x
-        sty     130,x
-        pulu    d,y
-        std     132,x
-        sty     134,x
-lsq17   pulu    d,y
-        std     136,x
-        sty     138,x
-        pulu    d,y
-        std     140,x
-        sty     142,x
-lsq18   pulu    d,y
-        std     144,x
-        sty     146,x
-        pulu    d,y
-        std     148,x
-        sty     150,x
-lsq19   pulu    d,y
-        std     152,x
-        sty     154,x
-        pulu    d,y
-        std     156,x
-        sty     158,x
-lsq20   rts
-lsqt    fdb     lsq20,lsq19,lsq18,lsq17,lsq16,lsq15,lsq14,lsq13,lsq12,lsq11,lsq10
 
 * --- 2-11 bytes wide on the screen: per row, PSHU the width from
 * the row's end, then step U on to the next row's end ---------------
@@ -4691,7 +4613,7 @@ sc_hi   lsla
         rts
 
 PutChar ldb     trow            the log, AHEAD and the status rows:
-        cmpb    #ST2ROW         into the text rows
+        cmpb    #AHROW          into the text rows
         lbhs    TxtCh
         tst     jrep            journal it (not while replaying,
         bne     pc_0            nor below the split, hidden for now)
@@ -4841,7 +4763,8 @@ LogPut  jsr     SndMsg          (a message may have a sound)
 LogStart
         pshs    a
         jsr     LogScroll
-        clr     tcol            (the log uses all 40 columns)
+        lda     #1
+        sta     tcol
         lda     #LOGBOT
         sta     trow
         puls    a
@@ -4887,13 +4810,13 @@ tattr   fcb     $10             the text's colour: palette 10 (white)
 * 5 holds each in turn); on a column. Keeps all
 TxtCh   pshs    d,x
         ldb     tcol
-        cmpb    #40
+        cmpb    #80
         bhs     lc_x
         ldb     trow            the row's address
         eorb    #$FF
         ldx     #trtab
         lda     b,x
-        ldb     #80
+        ldb     #160
         mul
         addd    #TXTA
         tfr     d,x
@@ -4907,7 +4830,7 @@ TxtCh   pshs    d,x
         lsla
         anda    #$38
         ldb     trow            AHEAD and the status rows ($FC-$FE;
-        cmpb    #ST2ROW         not the log's $FF): on dark grey
+        cmpb    #AHROW          not the log's $FF): on dark grey
         blo     lc_a
         cmpb    #LOGBOT
         beq     lc_a
@@ -4931,11 +4854,11 @@ lc_a    sta     tatt
         ldb     tcol
         stb     loglen+LOGN-1
 lc_x    puls    d,x,pc
-trtab   fcb     LOGN-1,7,6,8    text rows of LOGBOT, STROW, AHROW, ST2ROW
+trtab   fcb     LOGN-1,8,7      text rows of LOGBOT, STROW, AHROW
 tatt    fcb     0
 tcatt   fcb     0
 
-* TxtClr: text row A blank, in both screens (keeps none); rows 6-8
+* TxtClr: text row A blank, in both screens (keeps none); rows 7-8
 * (AHEAD, status) on dark grey
 TBGST   equ     5               their background: palette 5, dark grey
 TxtClr  clr     tcatt
@@ -4943,7 +4866,7 @@ TxtClr  clr     tcatt
         blo     tc_0
         ldb     #TBGST
         stb     tcatt
-tc_0    ldb     #80
+tc_0    ldb     #160
         mul
         addd    #TXTA
         tfr     d,x
@@ -4952,7 +4875,7 @@ tc_0    ldb     #80
         tfr     b,a             one's (slot 5 left as MapBack has it)
 tc_one  sta     $FFA5
         pshs    x,b
-        leau    80,x
+        leau    160,x
         pshs    u
         lda     #$20            spaces, black (or dark grey) behind
         ldb     tcatt
@@ -4994,36 +4917,27 @@ lsc_1   tsta
         lsra
         sta     lpairs
         lda     li              the row's address
-        ldb     #80
+        ldb     #160
         mul
         addd    #TXTA
-        std     ldst
-        lda     #20             lsqt[n] copies a row's last n steps:
-        suba    lpairs          X goes back by the rest
-        lsla
-        lsla
-        lsla
-        tfr     a,b
-        clra
-        std     ladj
-        ldd     ldst
-        subd    ladj
         tfr     d,x
-        ldd     ldst
-        addd    #80
-        tfr     d,u
-        ldb     lpairs
-        lslb
-        ldy     #lsqt
-        ldy     b,y
-        jsr     ,y
+        leau    160,x           the next row
+lsc_cp  pulu    d,y             4 characters a pass
+        std     ,x
+        sty     2,x
+        pulu    d,y
+        std     4,x
+        sty     6,x
+        leax    8,x
+        dec     lpairs
+        bne     lsc_cp
 lsc_n   inc     li
         lda     li
         cmpa    #LOGN-1
         blo     lsc_r
         ldb     loglen+LOGN-1   the bottom row: spaces
         beq     lsc_x
-        ldx     #TXTA+(LOGN-1)*80
+        ldx     #TXTA+(LOGN-1)*160
         lda     #$20
         pshs    b
         clrb
@@ -5176,7 +5090,7 @@ st_bot  jsr     Look            --- bottom half: what is ahead
         lbeq    st_x
         ldu     #stclr2
         jsr     DrawRects
-        lda     #6              (and the words' row)
+        lda     #7              (and the words' row)
         jsr     TxtClr
         ldd     #100*256+76     the icon, left of the compass
         std     gx
@@ -5205,7 +5119,7 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   clra                    the words: text row 6
+st_i3   lda     #1              the words: text row 7
         ldb     #AHROW
         std     tcol
         lda     #15
@@ -5431,10 +5345,8 @@ stclr2  fcb     99,75,8,14,$88      the AHEAD icon
 * Info panel
 ********************************************************************
 DrawStatic
-        lda     #7              the status rows: blank, then their
+        lda     #8              the status row: blank, then its
         jsr     TxtClr          words
-        lda     #8
-        jsr     TxtClr
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
         cmpa    #$FF
@@ -5537,9 +5449,9 @@ di_x    tst     tsonly          (only the time: done)
         jsr     Blit
         ldu     #pi_spt         and a spare torch
         jsr     Blit
-        clr     jfill           (the name: the second status row,
-        lda     #15             not journalled)
-        ldb     #ST2ROW
+        clr     jfill           (the name: the status row, not
+        lda     #46             journalled)
+        ldb     #STROW
         std     tcol
         lda     #14
         ldb     #8
@@ -5556,7 +5468,7 @@ di_wn   lda     ,u+             in capitals, padded to 6
 di_w1   jsr     PutChar
         bra     di_wn
 di_wp   lda     tcol
-        cmpa    #21
+        cmpa    #52
         bhs     di_r
         lda     #32
         jsr     PutChar
@@ -5567,11 +5479,11 @@ pwclr   fcb     98,50,6,12,$88      the weapon's icon
         fcb     $FF
 
 infotab fdb     level,slev      (the status rows' columns)
-        fcb     6,STROW,10,0
+        fcb     7,STROW,10,0
         fdb     kills,skil
-        fcb     16,STROW,10,0
+        fcb     17,STROW,10,0
         fdb     steps,sstp
-        fcb     26,STROW,15,0
+        fcb     27,STROW,15,0
         fdb     keys,skey       (the panel: beside the key and the
         fcb     114,52,10,1     potion icons, in pixels; white as
         fdb     pots,spot       the bars' figures; tools/panelicons.py
@@ -5579,32 +5491,32 @@ infotab fdb     level,slev      (the status rows' columns)
         fdb     tors,stor
         fcb     140,52,10,1
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     5,ST2ROW,14,0   are labels)
+        fcb     36,STROW,14,0   are labels)
         fdb     clock+2,stm+1
-        fcb     8,ST2ROW,14,0
+        fcb     39,STROW,14,0
         fdb     clock+1,stm+2
-        fcb     11,ST2ROW,14,0
+        fcb     42,STROW,14,0
         fdb     0
 
-labels  fcb     0,STROW,10      the status rows (text rows 7-8):
-        fcc     "LEVEL"         column, row, colour, words ($FF ends)
+labels  fcb     1,STROW,10      the status row (text row 8): column,
+        fcc     "LEVEL"         row, colour, words ($FF ends)
         fcb     0
-        fcb     10,STROW,10
+        fcb     11,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     20,STROW,15
+        fcb     21,STROW,15
         fcc     "STEPS"
         fcb     0
-        fcb     0,ST2ROW,14
+        fcb     31,STROW,14
         fcc     "TIME"
         fcb     0
-        fcb     7,ST2ROW,14
+        fcb     38,STROW,14
         fcc     ":"
         fcb     0
-        fcb     10,ST2ROW,14
+        fcb     41,STROW,14
         fcc     ":"
         fcb     0
-        fcb     34,ST2ROW,12
+        fcb     74,STROW,12
         fcc     "? HELP"
         fcb     0
         fcb     $FF
@@ -6166,7 +6078,7 @@ hp      fcb     MAXHP
 keys    fcb     0
 pots    fcb     0                   potions carried (0-MAXPOT)
 tors    fcb     0                   spare torches carried (0-MAXTOR)
-loglen  fcb     0,0,0,0,0,0         characters in each log line
+loglen  fcb     0,0,0,0,0,0,0       characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
@@ -6187,7 +6099,6 @@ tcol    rmb     1
 trow    rmb     1
 fg      rmb     1
 bg      rmb     1
-ladj    rmb     2               LogScroll: offset adjustment
 scok    rmb     1               ctab/ntab are built (for fg/bg)
 rowcnt  rmb     1
 wcount  rmb     1
@@ -7303,16 +7214,15 @@ tuneend
 * view work page, see far6img).
 *
 * The screen: graphics lines 0 to SPLIT-1, then TROWS text rows of
-* 40 columns down to line 199. The GIME reads the screen start once a
+* 80 columns down to line 199. The GIME reads the screen start once a
 * frame, so each screen's text rows follow its graphics lines in
 * memory ($65000 for A, $7B000 for B). At VBORD the graphics mode goes
 * back in; on the line before the split a timer FIRQ (FirqS) waits for
 * that line's HBORD and writes the text mode in the border, as in
-* split-demo v0.1.1: 80 columns with 1 line a row, then mid-line 8
-* lines a row, then at the next line's border 40 columns. (Going in
-* as 40 columns, a GIME87 moved the address on by only 80 bytes: the
-* first row showed half the last graphics line. Switching to 40
-* columns mid-line spoiled that line.)
+* split-demo v0.1.1: 1 line a row, then mid-line 8 lines a row. (40
+* columns were tried: on a GIME87 any width change near the split
+* either moved the text or spoilt its first line; test/split40 on the
+* split40-test branch.)
 *
 * The timer runs on the line clock and times the sound as well: a
 * sound's FIRQ comes every per lines (PSYN for the synthesizer, 2 or 3
@@ -7430,15 +7340,12 @@ fz_w    fcb     $13             SYNC: an HBORD
         bne     fz_w
 fz_1    ldd     #TXTM
         fcb     $13             SYNC: this line's HBORD
-        std     $FF98           text, 80 col, 1 line a row, from the
-*                               next line (in the border): there the
-*                               address moves on by a graphics line
-fz_n    ldb     #FZN09          then 40 col and 8 lines a row, after
-fz_dl   decb                    that move but before the line's
-        bne     fz_dl           picture (its first line is the
-        fcb     $12            (NOP) letters' top, spoilt in 80 col):
-        ldd     #TXT40          ~23 cycles on
-        std     $FF98
+        std     $FF98           text from the next line on (in the border)
+        ldb     #4              about 30 cycles on, in the middle of
+fz_dl   decb                    the first text line: 8 lines a row
+        bne     fz_dl
+        lda     #TXTLPR
+        sta     $FF98
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
         lda     $FF93           the next tick may be here already (it
