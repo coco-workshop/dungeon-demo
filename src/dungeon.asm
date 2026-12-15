@@ -4891,7 +4891,38 @@ st_t1   jsr     DrawShape
         lda     #$DD
 st_t3   sta     rc
         jsr     FillRect
-st_t2
+st_t2   lda     #10             the figures right of the bars: HP
+        ldb     #8              "nn/30", the torch "nnn%"
+        jsr     SetColors
+        ldd     #138*256+23
+        std     tcol
+        lda     hp
+        jsr     PutNum2
+        ldu     #s_max
+        jsr     PutStr
+        ldd     #138*256+37
+        std     tcol
+        lda     fuel
+        cmpa    #100
+        blo     st_f1
+        lda     #'1             (fuel is 0-100)
+        jsr     PutChar
+        lda     fuel
+        suba    #100
+        jsr     PutNum2
+        bra     st_f3
+st_f1   pshs    a
+        lda     #32
+        jsr     PutChar
+        lda     ,s
+        cmpa    #10
+        bhs     st_f2
+        lda     #32
+        jsr     PutChar
+st_f2   puls    a
+        jsr     PutNum
+st_f3   lda     #'%
+        jsr     PutChar
 st_bot  jsr     Look            --- bottom half: what is ahead
         ldd     akind
         std     sg2
