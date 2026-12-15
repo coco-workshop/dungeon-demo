@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [0.25.0] - 2026-12-15
+
+### Added
+- **A split screen:** 16-colour graphics on the top 128 lines, then 9 rows of the GIME's own 80-column text below a blue rule: a 7-line message log, the Ahead line and one status line (LEVEL, KILLS, STEPS, TIME, the weapon, ? HELP). Messages are now in mixed case. A FIRQ on the line before the split switches the GIME to text in the border, then sets 8 lines a row partway into the first text line; the graphics mode goes back at the vertical border. The same timer still drives the sound.
+- **A graphical panel** at the top right: a beating heart (faster as your health drops) with a health bar and HP/30, a flickering flame with a torch bar and its percentage, a row of what you carry (weapon, keys, potions, spare torches, each with its count), the Ahead picture, and the compass rose in the lower right corner. The icons are pixel art from the new [tools/panelicons.py](tools/panelicons.py).
+- **Potions are carried:** stepping on one picks it up (up to 3, kept from level to level); **P** drinks one (+10 HP; at full health it's wasted).
+- **Spare torches are carried:** up to 3; **T** lights one, a fresh torch at 99%. A torch that burns out leaves you in the dark until you light another.
+- **U** unlocks the locked door ahead, using a key. Walking into a locked door only says it's locked (and, with a key, that U unlocks it).
+- While the game saves or loads, SAVING YOUR GAME... or LOADING YOUR GAME... shows where the text is (the split is off while the disk runs).
+- [test/split40](https://github.com/coco-workshop/dungeon-demo/tree/split40-test/test/split40) on the `split40-test` branch: a test program for a 40-column split, which showed on a GIME87 and in XRoar that it can't be entered cleanly after a 160-byte graphics line (the first text line's top dots shift by one, or its address doesn't move on). So the text is 80 columns.
+
+### Changed
+- **Keys:** pause is now **Break** (was P); sound on/off and smooth steps on/off are in the game menu only (**N** and the old **T** are gone, which frees a line of the help); the menu stays up when 4 or 5 is pressed, so you see the switch change.
+- Steps and turns aren't written to the log (their sounds still play); walking into a wall only thumps (no "Ouch!" message).
+- The letters drawn on the graphics screen (help, menu, map, panel figures) use the GIME's own text shapes, so they match the text rows.
+- The map and its legend have no left frame line, and the map sits accordingly.
+- The legend's torch flickers, as in the panel.
+- **Faster:** in the test emulator, over the same 120 bot key presses, the game took about 19% fewer cycles than 0.24.0 (337,704 a key against 417,365; the bot doesn't use U, P or T). Where the saving comes from wasn't measured part by part; the likely main one is the text, at two bytes a character where the old graphics text took 24.
+- Docs: the user guide's screen picture is numbered anew (9 parts) and every picture regenerated; [tools/docshots.py](tools/docshots.py) draws the text rows with the GIME font from the new [tools/gimefont.py](tools/gimefont.py); TRICKS.md describes the split.
+- Saved games: the save now holds the potions and spare torches carried; a save from 0.24.0 isn't loaded.
+- Memory: the split's code at $0800 (LOW3), the panel's journal at $0A58-$0BFF (424 bytes); page $34, once each screen's unused fifth page, holds the level generator.
+
+### Fixed
+- Menu keys 4 and 5 sometimes went on to the game instead of switching: the menu's key scan is retried, and a key must be up for about 23 ms before the next is taken.
+- Garbage showed in the text area while saving or loading (the text rows shown as graphics with the split off).
+
 ## [0.24.0] - 2026-12-11
 
 ### Changed

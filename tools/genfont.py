@@ -1,9 +1,11 @@
-"""The game's font: 5x7 letters drawn in 6-pixel cells (3 bytes on
-screen), as in The Long Dusk (coco-workshop/adventure-demo), whose
-letter shapes these are. Writes the font into src/dungeon.asm between
-the font markers: 64 characters from space ($20) to '_' ($5F), 8 rows
-each (the eighth blank), each row a byte with the leftmost pixel in
-bit 7 (bits 7-3; bits 2-0 blank).
+"""The game's font: 5-pixel-wide letters drawn in 6-pixel cells (3
+bytes on screen), with the shapes of the GIME's text characters (as
+in XRoar's tcc1014/font-gime.c), so the text drawn on the graphics
+screen looks like the text rows below the split. Writes the font into
+src/dungeon.asm between the font markers: 64 characters from space
+($20) to '_' ($5F), 8 rows each (the eighth blank except the tails of
+',' and ';'), each row a byte with the leftmost pixel in bit 7 (bits
+7-3; bits 2-0 blank).
 
 Usage: python3 tools/genfont.py
 
@@ -13,34 +15,41 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
-# seven rows, five pixels each (bit 4 is the leftmost), as hex
-F = {' ': '00 00 00 00 00 00 00', 'A': '0E 11 11 1F 11 11 11', 'B': '1E 11 11 1E 11 11 1E',
-     'C': '0E 11 10 10 10 11 0E', 'D': '1E 11 11 11 11 11 1E', 'E': '1F 10 10 1E 10 10 1F',
-     'F': '1F 10 10 1E 10 10 10', 'G': '0E 11 10 17 11 11 0E', 'H': '11 11 11 1F 11 11 11',
-     'I': '0E 04 04 04 04 04 0E', 'J': '07 02 02 02 02 12 0C', 'K': '11 12 14 18 14 12 11',
-     'L': '10 10 10 10 10 10 1F', 'M': '11 1B 15 15 11 11 11', 'N': '11 19 15 13 11 11 11',
-     'O': '0E 11 11 11 11 11 0E', 'P': '1E 11 11 1E 10 10 10', 'Q': '0E 11 11 11 15 12 0D',
-     'R': '1E 11 11 1E 14 12 11', 'S': '0F 10 10 0E 01 01 1E', 'T': '1F 04 04 04 04 04 04',
-     'U': '11 11 11 11 11 11 0E', 'V': '11 11 11 11 11 0A 04', 'W': '11 11 11 15 15 1B 11',
-     'X': '11 11 0A 04 0A 11 11', 'Y': '11 11 0A 04 04 04 04', 'Z': '1F 01 02 04 08 10 1F',
-     '0': '0E 11 13 15 19 11 0E', '1': '04 0C 04 04 04 04 0E', '2': '0E 11 01 06 08 10 1F',
-     '3': '1E 01 01 0E 01 01 1E', '4': '02 06 0A 12 1F 02 02', '5': '1F 10 1E 01 01 11 0E',
-     '6': '0E 10 10 1E 11 11 0E', '7': '1F 01 02 04 08 08 08', '8': '0E 11 11 0E 11 11 0E',
-     '9': '0E 11 11 0F 01 01 0E', '/': '01 01 02 04 08 10 10', '.': '00 00 00 00 00 0C 0C',
-     ',': '00 00 00 00 0C 04 08', "'": '0C 04 08 00 00 00 00', '!': '04 04 04 04 04 00 04', '%': '18 19 02 04 08 13 03',
-     '?': '0E 11 01 02 04 00 04', ':': '00 0C 0C 00 0C 0C 00', '+': '00 04 04 1F 04 04 00',
-     '-': '00 00 00 1F 00 00 00', '(': '02 04 08 08 08 04 02', ')': '08 04 02 02 02 04 08',
-     '=': '00 00 1F 00 1F 00 00', '"': '0A 0A 00 00 00 00 00', '<': '02 04 08 10 08 04 02',
-     '>': '08 04 02 01 02 04 08', '_': '00 00 00 00 00 00 1F', '*': '00 15 0E 1F 0E 15 00',
-     ';': '00 0C 0C 00 0C 04 08', '#': '0A 0A 1F 0A 1F 0A 0A'}
+# eight rows, five pixels each (bit 4 is the leftmost), as hex: the
+# shapes of the GIME's own text characters (rows 1-8 of its 12), so
+# drawn text matches the text rows below the split
+F = {
+     ' ': '00 00 00 00 00 00 00 00', '!': '04 04 04 04 04 00 04 00', '"': '0A 0A 0A 00 00 00 00 00',
+     '#': '0A 0A 1F 0A 1F 0A 0A 00', '$': '04 0F 14 0E 05 1E 04 00', '%': '18 19 02 04 08 13 03 00',
+     '&': '08 14 14 08 15 12 0D 00', "'": '04 04 08 00 00 00 00 00', '(': '02 04 08 08 08 04 02 00',
+     ')': '08 04 02 02 02 04 08 00', '*': '00 04 15 0E 0E 15 04 00', '+': '00 04 04 1F 04 04 00 00',
+     ',': '00 00 00 00 00 04 04 08', '-': '00 00 00 1F 00 00 00 00', '.': '00 00 00 00 00 00 04 00',
+     '/': '00 01 02 04 08 10 00 00', '0': '0E 11 13 15 19 11 0E 00', '1': '04 0C 04 04 04 04 0E 00',
+     '2': '0E 11 01 0E 10 10 1F 00', '3': '0E 11 01 02 01 11 0E 00', '4': '02 06 0A 12 1F 02 02 00',
+     '5': '1F 10 1E 01 01 11 0E 00', '6': '0E 10 10 1E 11 11 0E 00', '7': '1F 01 02 04 08 10 10 00',
+     '8': '0E 11 11 0E 11 11 0E 00', '9': '0E 11 11 0E 01 01 0E 00', ':': '00 00 04 00 00 04 00 00',
+     ';': '00 00 04 00 00 04 04 08', '<': '02 04 08 10 08 04 02 00', '=': '00 00 1F 00 1F 00 00 00',
+     '>': '08 04 02 01 02 04 08 00', '?': '0E 11 01 02 04 00 04 00', '@': '0E 11 01 0D 13 13 0E 00',
+     'A': '04 0A 11 11 1F 11 11 00', 'B': '1E 09 09 0E 09 09 1E 00', 'C': '0E 11 10 10 10 11 0E 00',
+     'D': '1E 09 09 09 09 09 1E 00', 'E': '1F 10 10 1C 10 10 1F 00', 'F': '1F 10 10 1C 10 10 10 00',
+     'G': '0E 11 10 10 13 11 0E 00', 'H': '11 11 11 1F 11 11 11 00', 'I': '0E 04 04 04 04 04 0E 00',
+     'J': '01 01 01 01 01 11 0E 00', 'K': '11 12 14 18 14 12 11 00', 'L': '10 10 10 10 10 10 1F 00',
+     'M': '11 1B 15 15 11 11 11 00', 'N': '11 11 19 15 13 11 11 00', 'O': '0E 11 11 11 11 11 0E 00',
+     'P': '1E 11 11 1E 10 10 10 00', 'Q': '0E 11 11 11 15 12 0D 00', 'R': '1E 11 11 1E 14 12 11 00',
+     'S': '0E 11 10 0E 01 11 0E 00', 'T': '1F 04 04 04 04 04 04 00', 'U': '11 11 11 11 11 11 0E 00',
+     'V': '11 11 11 0A 0A 04 04 00', 'W': '11 11 11 11 15 1B 11 00', 'X': '11 11 0A 04 0A 11 11 00',
+     'Y': '11 11 0A 04 04 04 04 00', 'Z': '1F 01 02 04 08 10 1F 00', '[': '0E 08 08 08 08 08 0E 00',
+     '\\': '00 10 08 04 02 01 00 00', ']': '0E 02 02 02 02 02 0E 00', '^': '04 0E 15 04 04 04 04 00',
+     '_': '00 04 08 1F 08 04 00 00'
+}
 
 
 def main():
     out = ['* --- font begin (generated by tools/genfont.py) ---',
-           '* 5x7 in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7', 'font']
+           '* the GIME\'s text shapes in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7', 'font']
     for code in range(0x20, 0x60):
         ch = chr(code)
-        rows = [int(v, 16) << 3 for v in F.get(ch, F[' ']).split()] + [0]
+        rows = [int(v, 16) << 3 for v in F[ch].split()]
         out.append('        fcb     %s   %r' % (','.join('$%02X' % r for r in rows), ch))
     out.append('* --- font end ---')
     s = open(ASM).read()

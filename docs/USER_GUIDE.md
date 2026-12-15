@@ -1,6 +1,6 @@
 # Dungeon Escape — User Guide
 
-*For version 0.24.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.25.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
@@ -34,9 +34,9 @@ Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emula
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. **N** turns all sound off or on.
+**Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. The [game menu](#the-game-menu) turns all sound off or on.
 
-On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy (a little longer in some emulators); the screen says LOADING... meanwhile. If it can't, the message log says so: "SOUND SAMPLES NOT LOADED", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
+On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy (a little longer in some emulators); the screen says LOADING... meanwhile. If it can't, the message log says so: "Sound samples not loaded", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -44,31 +44,36 @@ On a 512K machine the game reads its sounds from the disk as it starts, which ta
 
 ![The game screen, numbered](images/guide_screen.png)
 
+The top of the screen is pictures, the bottom is text: the view and the panel above the blue line, the message log and two status lines below it.
+
 1. **The view:** what lies ahead of you, in 3D. Walls are light grey, floor and ceiling dark grey, and doors wood-coloured. Dotted lines mark the edges of the squares.
-2. **The info panel:** your record: the level you are on, the keys you hold, your kills, your position (X, Y), your step count, your play time so far (see [Levels and death](#levels-and-death)) and the weapon in your hand, and a reminder that **?** brings up the help.
-3. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, and red is trouble.
-4. **Health:** the heart, a bar, and your hit points out of 30.
-5. **Torch:** how much fuel your torch has left, in a bar like the health bar: full for a fresh torch.
-6. **Ahead:** what is straight in front of you and how far, as far as you can see. A monster is shown with its hit points.
-7. **Compass:** N, E, S and W round a cross, with small marks between them; the way you face is the yellow arm and letter. As you turn, it swings through the diagonal with the view.
+2. **Health:** the heart, a bar, and your hit points out of 30. The heart beats faster when you're hurt.
+3. **Torch:** how much your torch has left, as a bar and a percentage: 99% for a fresh torch. The flame flickers while it burns.
+4. **What you carry:** your weapon, then your keys, healing potions and spare torches, each with how many you hold.
+5. **Ahead:** a picture of what is straight in front of you.
+6. **Compass:** the way you face is the yellow arm; north has a red tip. As you turn, it swings through the diagonal with the view.
+7. **The message log:** what has just happened, newest at the bottom. White is ordinary news, yellow is good news or a discovery, green is help and healing, and red is trouble.
+8. **The Ahead line:** what is straight in front of you and how far, as far as you can see. A monster is shown with its hit points.
+9. **The status line:** the level you are on, your kills, your step count, your play time so far (see [Levels and death](#levels-and-death)), the weapon in your hand, and a reminder that **?** brings up the help.
 
 ## Keys
 
 | Key | What it does |
 |---|---|
-| **↑** | Walk forward. Walking into a door opens it (a locked one needs a key); walking into a monster's square puts you face to face with it. |
+| **↑** | Walk forward. Walking into a door opens it; walking into a monster's square puts you face to face with it. |
 | **↓** | Step back, without turning round. |
 | **←** / **→** | Turn left / right on the spot. |
 | **Space** | Attack the monster on the side of your square that you face. |
 | **S** | Search the four squares around you for traps and secret doors. |
+| **U** | Unlock the locked door in front of you, using a key. |
+| **P** | Drink a healing potion. |
+| **T** | Light a spare torch. |
 | **M** | Show or hide the map. |
-| **T** | Smooth steps on or off (see [Moving around](#moving-around)). |
 | **?** or **H** | The help pages (below). |
-| **N** | Sound on or off. |
-| **Enter** or **F1** | The game menu (below). |
+| **Enter** or **F1** | The game menu (below): saving, loading, help, sound and smooth steps. |
 | **K** | Save the game: press it twice (see [Saving the game](#saving-the-game)). |
 | **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
-| **P** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
+| **Break** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
 
 The title, level and end screens take any key.
 
@@ -80,7 +85,7 @@ Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Pr
 
 1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): from the menu there's no need to press twice.
 3. **Help**: the help pages, as with **?**.
-4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); choosing one turns it the other way, as **N** and **T** do.
+4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); pressing the number turns it the other way, and the menu stays up so you can see it change.
 
 ### Help
 
@@ -92,9 +97,9 @@ A key you press while the game is still drawing your last move is not lost: it i
 
 ## Moving around
 
-Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Press **T** to switch these off ("SMOOTH STEPS OFF: ONE FRAME A MOVE."): each move then draws only its new view, which is quicker. **T** again switches them back on.
+Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Switch **Smooth steps** off in the [game menu](#the-game-menu) and each move draws only its new view, which is quicker.
 
-Walking into a wall does nothing but hurt your pride: "OUCH! A WALL BLOCKS THE WAY." Walking into a closed door opens it, and it stays open.
+Steps and turns aren't written in the log: the view shows them. Walking into a wall does nothing but make a thump. Walking into a closed door opens it, and it stays open.
 
 You heal slowly as you walk, and a little more each time you go down the stairs. A **healing potion** heals a good deal more.
 
@@ -102,15 +107,15 @@ You heal slowly as you walk, and a little more each time you go down the stairs.
 
 Your torch lights the way, and it burns whether you move or not.
 
-- A fresh torch lights your square and the two ahead. The gauge in the status bar shows how much is left: a fresh torch lasts a few minutes.
-- "YOUR TORCH BURNS LOWER.": it lights one square less.
-- "YOUR TORCH IS FLICKERING.": only your own square is lit, and the walls start to flicker.
-- "YOUR TORCH BURNS OUT. IT IS DARK!": nothing is lit.
-- Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **DARKNESS**.
+- A fresh torch lights your square and the two ahead. The torch bar in the panel shows how much is left: a fresh torch (99%) lasts a few minutes.
+- "Your torch burns lower.": it lights one square less.
+- "Your torch is flickering.": only your own square is lit, and the walls start to flicker.
+- "Your torch burns out. It is dark!": nothing is lit, until you light another.
+- Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **darkness**.
 
 ![The torch burning down](images/light_preview.png)
 
-Picking up a spare torch replaces yours with a fresh one. Keep an eye out for them.
+**Spare torches** are picked up as you walk over them ("You pick up a spare torch."). You can carry three; the panel shows how many you have. Press **T** to light one: you get a fresh torch, and whatever was left of the old one is gone. So when yours burns out, you stay in the dark until you press **T**. Keep an eye out for them.
 
 ## The map
 
@@ -142,21 +147,21 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 - **Stairs down:** walk onto them to go down to the next level.
 - **Doors:** wooden, with a barred window and an iron knob. Walk into one to open it.
-- **Locked doors:** these have a brass padlock on them. "THE DOOR IS LOCKED. FIND A KEY." Walk into one with a key to unlock it, using up the key, then walk into it again to open it. The key is somewhere on the same level.
-- **Keys:** picked up as you walk over them. The info panel shows how many you hold.
+- **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. U unlocks it."). Face it and press **U** to unlock it, using up a key, then walk into it to open it. The key is somewhere on the same level.
+- **Keys:** picked up as you walk over them. The panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
-- **Healing potions:** a small red flask with a cork. Step on it and you drink it at once: "YOU DRINK A HEALING POTION.", worth 10 hit points (never more than 30). There's one on every level, and two on the deeper ones.
-- **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("YOU LEAVE THE DAGGER." otherwise).
+- **Healing potions:** a small red flask with a cork. Step on it and you pick it up ("You pick up a healing potion."); you can carry three, and keep them from level to level. Press **P** to drink one, worth 10 hit points (never more than 30): drunk at full health, it's wasted. There's one on every level, and two on the deeper ones.
+- **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("You leave the dagger." otherwise).
 - **Traps:** hidden spike traps are scattered about.
-  - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "SOMETHING FEELS WRONG HERE." It doesn't say where. Searching is how to find out.
-  - **Spotting:** as you walk you may spot one ahead, in the torchlight: "YOU SPOT A TRAP AHEAD!". It isn't likely, and the nearer it is, the better your chance.
+  - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "Something feels wrong here." It doesn't say where. Searching is how to find out.
+  - **Spotting:** as you walk you may spot one ahead, in the torchlight: "You spot a trap ahead!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
   - **Known traps:** you step around them safely.
   - **Unknown traps:** stepping on one hurts.
 
 ## Secret doors
 
-Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "THIS WALL SOUNDS HOLLOW...". Now and then, standing next to one, you may also feel "A FAINT DRAFT." without being told where. Search (**S**) next to it, perhaps more than once, until "YOU FIND A SECRET DOOR!". It is then an ordinary door. Somewhere there may be a **hidden room**; where it is, and what it holds, is for you to find out.
+Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "This wall sounds hollow...". Now and then, standing next to one, you may also feel "a faint draft" without being told where. Search (**S**) next to it, perhaps more than once, until "You find a secret door!". It is then an ordinary door. Somewhere there may be a **hidden room**; where it is, and what it holds, is for you to find out.
 
 ![Finding a secret door](images/guide_secret.png)
 
@@ -169,11 +174,11 @@ Rats, snakes and slimes, then spiders, goblins, imps, skeletons, orcs and trolls
 - **Awake,** it follows you through the corridors, each kind at its own speed.
 - **You can lose it** if you get far enough away.
 
-The **Ahead** line in the status bar names a monster in front of you and shows its hit points.
+The **Ahead** line below the log names a monster in front of you and shows its hit points.
 
 ## Fighting
 
-Fights happen **inside a square**. A monster that reaches you comes into your square ("THE GOBLIN IS UPON YOU!"), on the side it came from. You attack a monster the same way: walk into its square, and it stands on the side you came in towards.
+Fights happen **inside a square**. A monster that reaches you comes into your square ("The goblin is upon you!"), on the side it came from. You attack a monster the same way: walk into its square, and it stands on the side you came in towards.
 
 - Your square has room for **one monster on each of its four sides**. You see the one on the side you face, close up.
 - **Space** attacks the monster on the side you face. Turn to face another.
@@ -198,22 +203,23 @@ You have **one life**. If your hit points reach 0, the game is over, and the nex
 
 ## Saving the game
 
-Choose **1** in the [game menu](#the-game-menu), or press **K** twice, to save the game. (The first **K** asks: **PRESS K AGAIN TO SAVE YOUR GAME.** Any other key carries on.) It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **GAME SAVED.** There is one saved game: saving again replaces it.
+Choose **1** in the [game menu](#the-game-menu), or press **K** twice, to save the game. (The first **K** asks: **Press K again to save your game.** Any other key carries on.) It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **Game saved.** There is one saved game: saving again replaces it.
 
-Choose **2** in the menu, or press **L** twice, to load it. (The first **L** asks: **PRESS L AGAIN TO LOAD YOUR GAME.**) You are back where you saved, with the same level, health, torch, weapon, keys and map, and the log says **GAME LOADED.** (On the map, **L** shows the legend instead: put the map away first.)
+Choose **2** in the menu, or press **L** twice, to load it. (The first **L** asks: **Press L again to load your game.**) You are back where you saved, with the same level, health, torch, weapon, keys, potions, spare torches and map, and the log says **Game loaded.** (On the map, **L** shows the legend instead: put the map away first.)
 
-The drive runs for a moment each time, and the sound stops while it does. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
+The drive runs for a moment each time, the sound stops while it does, and **SAVING YOUR GAME...** or **LOADING YOUR GAME...** shows below the view instead of the log. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
 
 | Message | What it means |
 |---|---|
-| THERE'S NO SAVED GAME YET. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
-| DISK ERROR. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
-| NO DUNGEON.SAV ON THE DISK. | The disk in the drive isn't the game's disk. |
-| NEEDS DISK BASIC. | The game was started without Disk BASIC (from the plain `DUNGEON.BIN`, say), so it can't use the disk. |
+| There's no saved game yet. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
+| Disk error. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
+| No DUNGEON.SAV on the disk. | The disk in the drive isn't the game's disk. |
+| Needs Disk BASIC. | The game was started without Disk BASIC (from the plain `DUNGEON.BIN`, say), so it can't use the disk. |
 
 ## Tips
 
-- **Light is life.** Watch the torch gauge. Pick up spare torches on the way, and don't linger in a level once it is half burnt.
+- **Light is life.** Watch the torch bar. Pick up spare torches on the way, and don't linger in a level once your torch is half burnt.
+- **Keep a potion.** Drink it when you need it, not the moment you find it.
 - **Search dead ends.** A wall that sounds hollow is worth an **S** or two.
 - **Pick your fights.** Not every monster is worth fighting with a dagger and a few hit points.
 - **Don't get surrounded.** With monsters on several sides, back out through a free side and take them one at a time.

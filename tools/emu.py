@@ -6,6 +6,10 @@ class CPU:
         s.m=mem; s.a=s.b=s.x=s.y=s.u=s.s=s.pc=0; s.N=s.Z=s.V=s.C=0; s.col=0xFF; s.keyfn=keyfn
         s.Ef=s.H=0; s.Fm=s.Im=1         # E, H; FIRQ and IRQ masks (set at reset)
         s.tcount=0; s.tpend=0; s.nfirq=0; s.dac=[]   # GIME timer, FIRQs taken, DAC writes
+        # the GIME's lines: IPL instructions a line, LF lines a frame;
+        # HBORD each line, VBORD after the active lines, the timer on
+        # the line clock (TINS 0); flags latch only if enabled
+        s.line=0; s.lin=0; s.lcount=0; s.firqf=0; s.irqf=0; s.nsplit=0
         s.mmu=mmu
         if mmu:
             s.phys=bytearray(512*1024)
@@ -32,7 +36,13 @@ class CPU:
         if a==0xFF00: return s.keyfn(s.col)
         if a==0xFF03: return s.m[a]|(0x80 if getattr(s,'vs',1) else 0)
         if a==0xFF02: s.vs=0; return s.m[a]
-        if a==0xFF93: v=0x20 if s.tpend else 0; s.tpend=0; return v   # FIRQ status: acknowledges
+        if a==0xFF93:                           # FIRQ flags: reading clears them
+            if not s.lineclk(): v=0x20 if s.tpend else 0; s.tpend=0; return v
+            v=s.firqf|0x80; s.firqf=0; return v  # (bits 6-7 aren't flags: here
+        if a==0xFF92: v=s.irqf|0x80; s.irqf=0; return v
+        # the MMU isn't to be read back: on a real machine bits 6-7 of a
+        # read aren't the register's (and pick the bank past 512K)
+        assert not (s.mmu and 0xFFA0<=a<0xFFB0 and getattr(s,'started',0)), 'MMU read at $%04X (pc $%04X)'%(a,s.pc)   # the bus's last byte, $9x, as XRoar)
         if s.mmu and a<0xFF00: return s.phys[s.tr(a)]
         return s.m[a]
     def wr(s,a,v):
@@ -42,6 +52,33 @@ class CPU:
         if a==0xFF94: s.tcount=0                # writing the high byte starts the timer
         if s.mmu and a<0xFF00: s.phys[s.tr(a)]=v; return
         s.m[a]=v
+        if a==0xFF94:                           # (on the line clock: reload + 1, GIME87)
+            r=(s.m[0xFF94]&15)<<8|s.m[0xFF95]; s.lcount=r+1 if r else 0
+        if a==0xFF93:
+            s.firqf&=v
+            # (test option) a write to $FF93 in the line the timer fired
+            # latches its flag again, as a real GIME might
+            if s.relatch and v&0x20 and s.line==getattr(s,'tline',-1): s.firqf|=0x20
+        if a==0xFF92: s.irqf&=v
+    IPL=25; LF=263; relatch=False
+    def lineclk(s): return s.mmu and not s.m[0xFF91]&0x20
+    def flag(s,bit):
+        if s.m[0xFF93]&bit: s.firqf|=bit
+        if s.m[0xFF92]&bit: s.irqf|=bit
+    def newline(s):
+        s.line+=1
+        if s.line>=s.LF: s.line=0; s.vs=1
+        if s.lineclk() and s.lcount>0:
+            s.lcount-=1
+            if s.lcount==0:
+                s.tline=s.line
+                s.flag(0x20); r=(s.m[0xFF94]&15)<<8|s.m[0xFF95]; s.lcount=r+1 if r else 0
+        act={0:192,1:200,3:225}.get(s.m[0xFF99]>>5&3,200)
+        if s.line==act: s.flag(0x08)          # VBORD: early in its line
+    def tick(s):
+        s.lin+=1
+        if s.lin>=s.IPL: s.lin=0; s.newline()
+        if s.lin==s.IPL*51//114: s.flag(0x10)   # HBORD: 51 of 114 cycles on
     def rd16(s,a): return s.rd(a)<<8|s.rd(a+1)
     def wr16(s,a,v): s.wr(a,v>>8); s.wr(a+1,v)
     def f8(s): v=s.rd(s.pc); s.pc=(s.pc+1)&0xFFFF; return v
@@ -57,6 +94,7 @@ class CPU:
         else: s.s=v
     def ea_idx(s):
         pb=s.f8(); r=pb>>5&3; R=s.getr(r)
+        if pb==0x9F: return s.rd16(s.f16())     # [address]
         if not pb&0x80:
             o=pb&0x1F; o=o-32 if o&0x10 else o; return (R+o)&0xFFFF
         t=pb&0x1F
@@ -89,6 +127,9 @@ class CPU:
         assert s.rd(0x8A)==0 and s.rd(0x8B)==0, 'DSKCON: ZERO ($8A) is not 0'
         assert all(s.rd(0xA7D1+i)==v for i,v in enumerate((0x9E,0x8A,0x30,0x1F,0x26,0xFC,0x39))), 'DSKCON: no delay routine at $A7D1'
         assert s.rd(0xFEF4)==0x3B and (s.rd(0xFEF7)==0x3B or s.rd(0xFEF7)==0xB6 and s.rd(0xFEFA)==0x3B), 'DSKCON: unsafe FIRQ/IRQ vectors'
+        # it lets interrupts in: a GIME FIRQ left on would come back for
+        # ever (the RTI there doesn't clear its flag)
+        assert not (s.m[0xFF90]&0x10 and s.m[0xFF93]), 'DSKCON: GIME FIRQs on ($FF93=$%02X)'%s.m[0xFF93]
         nmi=s.rd(0xFEFD),s.rd(0xFEFE)<<8|s.rd(0xFEFF)
         assert nmi[0]==0x16 and nmi[1]==0x0209 and s.rd(0x0109)==0x7E or nmi[0]==0x7E and 0xC000<=nmi[1]<0xE000, 'DSKCON: the NMI does not lead to its handler'
         if s.rd(0xEA)==3:                       # write
@@ -98,19 +139,25 @@ class CPU:
         s.wr(0xF0,0)
         s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS
     def step(s):
-        if s.dsk is not None and s.pc==0xC100: s.dskcon(); return
+        if s.dsk is not None and s.pc==0xC100 and (not s.mmu or s.m[0xFFA6]&0x3F in (0x37,0x3E)): s.dskcon(); return   # DSKCON (Disk BASIC's page at $C000)
         # GIME timer: counts at 3.58 MHz (about 9 counts per instruction
         # here); its FIRQ, when enabled and not masked, goes via $FEF4
         per=s.m[0xFF94]<<8|s.m[0xFF95]
-        if per and s.mmu:
+        if per and s.mmu and not s.lineclk():
             s.tcount+=9
             if s.tcount>=per: s.tcount-=per; s.tpend=1
             if s.tpend and not s.Fm and s.m[0xFF90]&0x10 and s.m[0xFF93]&0x20:
                 s.push(s.pc&0xFF); s.push(s.pc>>8); s.Ef=0; s.push(s.cc)
                 s.Fm=s.Im=1; s.pc=0xFEF4; s.nfirq+=1; s.tpend=0
                 s.firqack=True
-        s.vn=getattr(s,'vn',0)+1
-        if s.vn>=6600: s.vn=0; s.vs=1
+        if s.lineclk():
+            s.tick()
+            if s.firqf&s.m[0xFF93] and not s.Fm and s.m[0xFF90]&0x10:
+                s.push(s.pc&0xFF); s.push(s.pc>>8); s.Ef=0; s.push(s.cc)
+                s.Fm=s.Im=1; s.pc=0xFEF4; s.nfirq+=1
+        else:
+            s.vn=getattr(s,'vn',0)+1
+            if s.vn>=6600: s.vn=0; s.vs=1
         # the vertical blank's IRQ (PIA0 CB1 enabled, IRQs not masked):
         # the whole state, through $FEF7
         if getattr(s,'vs',1) and s.m[0xFF03]&1 and not s.Im and s.mmu:
@@ -189,6 +236,13 @@ class CPU:
             v=s.f8(); s.cc=s.cc|v; return          # orcc
         if op==0x1C:
             v=s.f8(); s.cc=s.cc&v; return          # andcc
+        if op==0x12: return                         # nop
+        if op==0x13:                               # sync: wait for an interrupt line
+            for _ in range(s.IPL*s.LF*2):
+                if s.firqf and s.m[0xFF90]&0x10 or s.irqf and s.m[0xFF90]&0x20 or getattr(s,'vs',0) and s.m[0xFF03]&1: break
+                s.tick()
+            else: raise Exception('SYNC never woke at %04x'%s.pc)
+            return
         if op==0x3B:                               # rti
             s.cc=s.pull()
             if s.Ef:

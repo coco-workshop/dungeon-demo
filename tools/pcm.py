@@ -568,8 +568,10 @@ PEAK = {'thud': 0.3, 'tinkle': 0.55, 'step1': 0.4, 'step2': 0.4, 'reveal': 0.5} 
 
 
 # name: rate (samples a second); the order is the sounds' numbers
-RATES = {'chop': 8000, 'clang': 8000, 'clank': 8000, 'whoosh': 8000, 'thud': 8000, 'tinkle': 8000, 'step1': 8000, 'step2': 8000, 'reveal': 8000}
-CLOCK = 3579545                          # the GIME timer's clock
+# the timer runs on the line clock: a sample every 2 lines (FAST) or 3
+LINE = 14318180 / 912                    # GIME line rate (912 dots of 14.318 MHz a line)
+FAST, SLOWR = LINE / 2, LINE / 3         # 7,850 and 5,233 samples a second
+RATES = {'chop': FAST, 'clang': FAST, 'clank': FAST, 'whoosh': FAST, 'thud': FAST, 'tinkle': FAST, 'step1': FAST, 'step2': FAST, 'reveal': FAST}
 PAGE = 8192
 PCMPG = 0x00                             # the first page (as in dungeon.asm)
 
@@ -580,7 +582,9 @@ GAINS = [1.0, 0.7, 0.45, 0.25]          # the volume tables: near to far
 def coco(x, rate, peak=1.0):
     """down to rate, then to the DAC's 6 bits: a level 0-63 a sample
     (the player looks each up in a volume table on its way out)"""
-    y = signal.resample_poly(x, rate, HI)
+    from fractions import Fraction
+    f = Fraction(rate / HI).limit_denominator(2000)   # (the line rates aren't whole)
+    y = signal.resample_poly(x, f.numerator, f.denominator)
     y = y / np.max(np.abs(y)) * peak * 31
     lv = np.clip(np.round(y), -31, 31).astype(int)
     return bytes(32 + int(v) for v in lv)
@@ -616,13 +620,13 @@ NPAGES = 16
 
 # sounds with nothing much above 2-2.5 kHz play slower: less CPU,
 # less memory, the same sound
-SLOW = {'thud': 5000, 'whoosh': 5000, 'knock': 5000, 'gutter': 5000, 'creak': 6000,
-        'light': 6000, 'fizzle': 6000, 'slime': 5000, 'wraith': 5000, 'orc': 6000, 'troll': 6000}
+SLOW = {'thud': SLOWR, 'whoosh': SLOWR, 'knock': SLOWR, 'gutter': SLOWR, 'creak': SLOWR,
+        'light': SLOWR, 'fizzle': SLOWR, 'slime': SLOWR, 'wraith': SLOWR, 'orc': SLOWR, 'troll': SLOWR}
 RATES.update(SLOW)
 
 
 def make(name):
-    rate = RATES.get(name, 8000)
+    rate = RATES.get(name, FAST)
     if name == 'death':
         return coco(groanclatter(), rate, 0.85)
     late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
@@ -632,7 +636,7 @@ def make(name):
     if name in ('creak', 'unlock'):
         return coco({'creak': creak, 'unlock': unlock}[name](), rate, {'creak': 0.10, 'unlock': 0.65}[name])
     if name in SOUNDS:
-        return coco(SOUNDS[name](), RATES.get(name, 8000), PEAK.get(name, 1.0))
+        return coco(SOUNDS[name](), RATES.get(name, FAST), PEAK.get(name, 1.0))
     return coco(MONSTERS[name](), rate, 0.85)
 
 
@@ -654,9 +658,9 @@ def main():
         where[name] = (k, 0x2000 + len(pages[k])); pages[k] += d + b'\x80'   # $80 ends it
     table = b'SND1'
     for name in ORDER:
-        d = data[name]; k, start = where[name]; rate = RATES.get(name, 8000)
-        wav(os.path.join(prev, name + '.wav'), d, rate)
-        per = round(CLOCK / rate)
+        d = data[name]; k, start = where[name]; rate = RATES.get(name, FAST)
+        wav(os.path.join(prev, name + '.wav'), d, round(rate))
+        per = round(LINE / rate)              # lines between samples
         table += bytes([PCMPG + k, start >> 8, start & 255, (start + len(d)) >> 8, (start + len(d)) & 255, per >> 8, per & 255])
         print('%-8s %5d samples, page $%02X' % (name, len(d), PCMPG + k))
     pages[0][:head] = table

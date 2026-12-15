@@ -15,7 +15,8 @@ Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
-RATE, TICK = 3000, 24
+LINE = 14318180 / 912                  # GIME line rate (912 dots of 14.318 MHz a line)
+RATE, TICK = LINE / 5, 25                # a sample every 5 lines (PSYN), STICK
 TMS = 1000 * TICK / RATE                 # ms per tick
 
 SQ, NZ = 0, 1

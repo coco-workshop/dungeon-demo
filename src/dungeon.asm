@@ -1,10 +1,13 @@
 ********************************************************************
 * DUNGEON.ASM  -  Dungeon Escape, a CoCo 3 dungeon crawl
 *
-* 320x192, 16 colours (GIME), laid out as:
-*   3D view     192x128  top left   (bytes 0-95,   rows 0-127)
-*   info panel  128x128  top right  (bytes 96-159, rows 0-127)
-*   message log 320x64   bottom     (7 lines of 8x8 text)
+* A split screen (GIME): 320x128 graphics in 16 colours on top,
+* then 9 rows of the GIME's 80-column text below, laid out as:
+*   3D view     192x128  top left   (bytes 0-95,   lines 0-127)
+*   panel       128x128  top right  (bytes 96-159, lines 0-127):
+*               health, torch, what you carry, ahead, compass
+*   text        80x9     bottom: 7 lines of message log, the AHEAD
+*               line and the status line
 *
 * Each level is a new random maze with monsters, hidden traps,
 * doors (some locked; their keys are on the same level) and stairs
@@ -12,21 +15,25 @@
 * Traps in sight may be spotted; S searches the squares around you.
 *
 * Controls:  UP = walk forward   DOWN = step back
-*            LEFT / RIGHT = turn 90 degrees
-*            M = show / hide the top-down map (arrows still work)
-*            S = search the squares around you for traps
+*            LEFT / RIGHT = turn 90 degrees   SPACE = attack
+*            S = search   U = unlock the door ahead
+*            P = drink a potion   T = light a spare torch
+*            M = map   ? or H = help   ENTER or F1 = menu
+*            K / L = save / load   BREAK = pause
 *
 * Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
 * Exit:   press RESET
 *
-* Takes over the machine: interrupts off, BASIC ROM pages unmapped.
-* 6809 code; on a 6309 it switches to native mode and uses a few of
-* its instructions (TFM to scroll the log).
+* Takes over the machine: its own interrupts, BASIC ROM unmapped.
+* 6809 code; on a 6309 it switches to native mode (faster), but uses
+* none of its instructions.
 * Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
-* also go in pages $00-$0A): two 320x225 screens, A at
-* physical $60000 (pages $30-$34) and B at $76000 ($3B-$3F), flipped
-* at vertical blank; the view data page $35 and work page $36; $37 a
+* also go in pages $00-$0A): two 200-line screens (128 graphics lines,
+* then the text rows), A at physical $60000 (pages $30-$33) and B at
+* $76000 ($3B-$3E), flipped at vertical blank; page $34 holds the
+* level generator, and $3F (up to the constant page) is free; the
+* view data page $35 and work page $36; $37 a
 * copy of Disk BASIC's page $3E, for saving (K) and loading (L) with
 * its DSKCON; $38-$3A hold the program, its variables and the level
 * (see TRICKS.md).
@@ -35,16 +42,22 @@
 SCREEN  equ     $6000           logical address of the screen
 FONT2   equ     $0400           the font split for PutChar (1K, built
 *                               at start in the low RAM BASIC used)
-JBUF    equ     $0800           text journal (see Present)
-JEND    equ     $0C00           journal limit (1K; a busy frame uses
-*                               about 650 bytes); the stack is
-*                               $0C00-$0DFF, below the program
+LOW3    equ     $0800           the split screen's code (and the sound
+*                               starters), copied at start from the
+*                               view work page (see low3img)
+JBUF    equ     $0A58           text journal (see Present)
+JEND    equ     $0C00           journal limit (424 bytes); then LOW2,
+*                               and the stack $0D80-$0DFF
 DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
-LOGTOP  equ     131             first pixel row of the message log
-LOGBOT  equ     LOGTOP+48       pixel row of the newest log line
+LOGBOT  equ     $FF             trow for the log (PutChar: the text
+*                               rows, not the screen; see TxtCh)
+LOGN    equ     7               log lines: text rows 0-6 (row 7 is
+*                               AHEAD, row 8 the status row)
+STROW   equ     $FE             trow for the status row (text row 8)
+AHROW   equ     $FD             trow for the AHEAD row (text row 7)
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
 MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
@@ -71,6 +84,9 @@ O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
 O_POT   equ     11              healing potion (+POTHP hit points)
 POTHP   equ     10
+MAXPOT  equ     3               potions you can carry
+MAXTOR  equ     3               spare torches you can carry
+FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -88,9 +104,31 @@ IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               only at start (sound player, sprites,
 *                               title, font), up to $6000
 SPRPG   equ     $D000           sprites, in the view work page
-SNDPER  equ     1193            timer counts between samples (3 kHz)
-STICK   equ     24              samples per sound tick (8 ms)
-fsv     equ     LOWVAR          FIRQ: saved D
+* The split screen (see SplitIni and FirqS): graphics lines 0-127,
+* then TROWS text rows (80 columns) to line 199. The GIME timer runs
+* on the line clock; it times both the split and the sound.
+SPLIT   equ     128             graphics lines above the text
+RULEC   equ     $99             the rule above the text (palette 9, blue,
+*                               as the map's frame)
+TROWS   equ     9               text rows below them (200 lines)
+TOFF    equ     62              lines from VBORD to the split, less
+*                               SPLIT (GIME87 count; split-demo)
+GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
+GFXFUL  equ     $803E           graphics, 200 lines (no split): the
+*                               screen's 5th page is never shown
+TXTM    equ     $0035           text, 80 columns, attributes, LPR 1
+*                               (a text row is a graphics line's 160
+*                               bytes, so the address moves on right)
+TXTLPR  equ     $03             then mid-line: LPR 8 (no width change:
+*                               40 columns spoilt the first text line
+*                               on a GIME87, see test/split40 on the
+*                               split40-test branch)
+TXTA    equ     $B000           the text rows, with slot 5 holding
+TXTPGA  equ     $32             page $32 (screen A: $65000)
+TXTPGB  equ     $3D             or $3D (screen B: $7B000)
+PSYN    equ     5               synthesizer: a sample every 5 lines
+STICK   equ     25              samples per sound tick (8 ms)
+fsv     equ     LOWVAR          FIRQ: saved D (direct: FirqS's first)
 fph     equ     LOWVAR+2        phase
 fstep   equ     LOWVAR+4        phase step (pitch)
 fdstep  equ     LOWVAR+6        its change per tick
@@ -109,7 +147,7 @@ fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
 floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
-fquiet  equ     LOWVAR+28       sound off (N)
+fquiet  equ     LOWVAR+28       sound off (the menu)
 fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
 fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
 pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
@@ -171,18 +209,12 @@ st_l2   lda     ,x+
         cmpx    #low2end-$8000
         blo     st_l2
         inc     flfsr
-        lda     $FFA6           the sprites to the view work page
-        pshs    a               (mapped at $C000 a moment)
-        lda     #DATAPG2
-        sta     $FFA6
-        ldx     #sprimg
-        ldu     #SPRPG
-st_spr  lda     ,x+
+        ldx     #low3img        the split's code to LOW3
+        ldu     #LOW3
+st_l3   lda     ,x+
         sta     ,u+
-        cmpx    #sprend
-        blo     st_spr
-        puls    a
-        sta     $FFA6
+        cmpu    #low3top
+        blo     st_l3
 
         lda     #DATAPG         the view data, from where it loaded
         sta     $FFA4           (page $3B, at $6000: screen B goes
@@ -208,9 +240,9 @@ st_dat  ldd     ,x++
 
         jsr     GimeIni         the GIME: mode, MMU, palette, video
 
-        lda     #$7E            sound: the FIRQ vector ($FFF6) leads to
-        sta     $FEF4           $FEF4: a jump to the player there
-        ldd     #Firq
+        lda     #$7E            the FIRQ vector ($FFF6) leads to $FEF4:
+        sta     $FEF4           a jump to the split's or a sound's
+        ldd     #FirqN          FIRQ (see LOW3)
         std     $FEF5
         lda     #$7E            the IRQ vector ($FFF8) leads to $FEF7:
         sta     $FEF7           a jump to VIrq, each vertical blank
@@ -221,8 +253,9 @@ st_dat  ldd     ,x++
         lda     #$3C
         sta     $FF23
         jsr     PcmChk          the samples loaded (PcmLoad)?
-        andcc   #$AF            FIRQs and IRQs on; the timer's FIRQ
-*                               runs only while a sound plays
+        ldx     #SplitIni       the GIME measured; its FIRQs on
+        jsr     Far6
+        andcc   #$AF            FIRQs and IRQs on
 
 * --- draw the first screen ----------------------------------------
         jsr     ToScreen
@@ -241,6 +274,7 @@ ini_lp  jsr     MapBack
         clr     jrep
         ldx     #JBUF
         stx     jptr
+        jsr     SplitOn         the split on
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
@@ -267,9 +301,11 @@ st_n63
 
 NewGame lda     #MAXHP
         sta     hp
-        lda     #100            a fresh torch and a dagger
+        lda     #FRESH          a fresh torch and a dagger
         sta     fuel
         clr     wpn
+        clr     pots
+        clr     tors
         lda     #1
         sta     level
         clr     kills
@@ -292,8 +328,15 @@ NewGame lda     #MAXHP
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
+        cmpa    #16             16 P: drink a potion
+        lbeq    k_drink
+        cmpa    #17             17 T: light a spare torch
+        lbeq    k_light
+        cmpa    #18             18 U: unlock the door ahead
+        lbeq    k_unlk
         cmpa    #13             13 K save, 14 ENTER or F1 the menu,
-        bhs     k_data          15 P pause (16, 17: save, load now)
+        bhs     k_data          15 BREAK pause ($40, $41: the menu's
+*                               save and load now)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
         clr     ldask           (any other key: K, L must ask again)
@@ -301,9 +344,9 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_search
         cmpa    #7              7 space: attack
         lbeq    k_attack
-        cmpa    #8              8 T: smooth steps on or off
+        cmpa    #8              8 smooth steps on or off (the menu)
         lbeq    k_smth
-        cmpa    #12             12 N: sound on or off
+        cmpa    #12             12 sound on or off (the menu)
         lbeq    k_snd
         bra     mn_1
 mn_l    tst     mapmode
@@ -328,8 +371,7 @@ k_right lda     facing          turn right
         sta     facing
         lda     #1
         jsr     TurnAnim
-        ldx     #m_right
-        jmp     k_ok
+        jmp     k_fin           (turns aren't logged: the view shows them)
 
 k_map   lda     mapmode         toggle the map
         eora    #1
@@ -347,8 +389,7 @@ k_left  lda     facing          turn left
         sta     facing
         clra
         jsr     TurnAnim
-        ldx     #m_left
-        jmp     k_ok
+        jmp     k_fin
 
 k_fwd   ldx     #m_fwd
         clr     isback
@@ -475,7 +516,9 @@ k_rg    lda     posx            what is on the new square?
         bne     k_plain
         ldx     #m_avoid
         bra     k_ok
-k_plain ldx     msg
+k_plain ldx     msg             a plain step: its sound, not logged
+        jsr     SndMsg          (the view shows it)
+        jmp     k_fin
 k_ok    lda     #10             white message
         bra     k_log
 
@@ -487,8 +530,9 @@ k_bump  lda     tx              a secret door sounds hollow
         ldx     #m_hollow
         lda     #11
         bra     k_log
-k_bmp1  ldx     #m_bump
-        lda     #13             red message
+k_bmp1  ldx     #m_bump         a wall: its sound, no message
+        jsr     SndMsg
+        bra     k_fin
 
 k_log   jsr     LogLine
 k_fin   tst     hp              look ahead for traps (if alive)
@@ -517,18 +561,43 @@ k_door  lda     #O_OPEN         the door opens and stays open
         ldx     #m_open
         lda     #10
         jmp     k_log
-k_lock  ldx     #m_locked
-        lda     #13
+k_lock  ldx     #m_locked       walking into a locked door: it stays
+        lda     #13             shut (U unlocks it, with a key)
         tst     keys
-        lbeq    k_log           no key: it stays shut
+        lbeq    k_log
+        ldx     #m_lockdu
+        jmp     k_log
+* k_unlk: U: the door ahead unlocked with a key (still shut: walk
+* into it to open it)
+k_unlk  lda     facing
+        ldx     #dirx
+        ldb     a,x
+        addb    posx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    posy
+        stb     ty
+        lda     tx
+        jsr     GetObj          (B = ty)
+        ldx     #m_nolock
+        cmpa    #O_LOCK
+        bne     k_ul0
+        ldx     #m_locked
+        tst     keys
+        beq     k_ul1
         dec     keys
-        lda     #O_DOOR         unlocked, but still shut: walk into
-        sta     oval            it again to open it
+        lda     #O_DOOR
+        sta     oval
         lda     tx
         ldb     ty
         jsr     SetObj
         ldx     #m_unlock
         lda     #11
+        jmp     k_log
+k_ul1   lda     #13
+        jmp     k_log
+k_ul0   lda     #10
         jmp     k_log
 k_key   clr     oval            pick it up
         lda     posx
@@ -543,19 +612,51 @@ k_k1    ldx     #m_key
         jmp     k_log
 
 * --- torches and weapons -----------------------------------------
-k_torch clr     oval            a fresh torch
+k_torch lda     tors            a spare torch: carried, up to
+        cmpa    #MAXTOR         MAXTOR (more stay on the floor)
+        bhs     k_tc2
+        inc     tors
+        clr     oval
         lda     posx
         ldb     posy
         jsr     SetObj
-        lda     #100
+        ldx     #m_ttake
+        lda     #11
+        jmp     k_log
+k_tc2   ldx     #m_tfull
+        lda     #10
+        jmp     k_log
+* k_light: T lights a spare torch (a fresh one, whatever is left of
+* the old)
+k_light tst     tors
+        beq     k_lt0
+        dec     tors
+        lda     #FRESH
         sta     fuel
         ldx     #m_torch
         lda     #11
         jmp     k_log
-k_pot   clr     oval            a healing potion: drunk at once
+k_lt0   ldx     #m_notor
+        lda     #10
+        jmp     k_log
+k_pot   lda     pots            a healing potion: carried, up to
+        cmpa    #MAXPOT         MAXPOT (more stay on the floor)
+        bhs     k_pt2
+        inc     pots
+        clr     oval
         lda     posx
         ldb     posy
         jsr     SetObj
+        ldx     #m_ptake
+        lda     #12
+        jmp     k_log
+k_pt2   ldx     #m_pfull
+        lda     #10
+        jmp     k_log
+* k_drink: P drinks a potion carried (even at full health)
+k_drink tst     pots
+        beq     k_dr0
+        dec     pots
         lda     hp
         adda    #POTHP
         cmpa    #MAXHP
@@ -564,6 +665,9 @@ k_pot   clr     oval            a healing potion: drunk at once
 k_pt1   sta     hp
         ldx     #m_pot
         lda     #12
+        jmp     k_log
+k_dr0   ldx     #m_nopot
+        lda     #10
         jmp     k_log
 k_wpn   lda     posx            a weapon: take it if it is better
         ldb     posy
@@ -729,10 +833,6 @@ ks_new  jsr     MapBack
         jmp     NewGame
 ks_end  jsr     MapBack         (saving, loading: back from the data
         jmp     k_fin2          page)
-kl_end  jsr     MapBack
-        jsr     Present
-        jsr     AnyKey
-        jmp     k_fin2
 
 * FontSp: split the font for PutChar, into FONT2
 FontSp
@@ -757,6 +857,12 @@ st_fnt  ldb     ,x+             per row: the left 4 pixels as an
 * page back (for code there)
 ShowKey jsr     MapBack
         jsr     Present
+        jsr     AnyKey
+        bra     DPmap
+* WaitKey: the same without showing anything new (the log is in both
+* screens' text rows already: a flip would show the hidden screen,
+* maybe a smooth move's in-between frame)
+WaitKey jsr     MapBack
         jsr     AnyKey
 DPmap   ldb     #DATAPG
         stb     $FFA7
@@ -799,12 +905,14 @@ kh_sh   clr     jrep
         beq     kh_pg
 kh_end0 jsr     MapBack
 kh_end  inc     jfill           put the panel back (journalled, so
-        ldu     #rects+10       both screens get it)
+        ldu     #rects+5        both screens get it)
         jsr     DrawRects
         clr     jfill
         jsr     DrawStatic
         lda     #$FF
         sta     swpn
+        sta     spot
+        sta     stor
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
         std     ,x
@@ -813,18 +921,30 @@ kh_end  inc     jfill           put the panel back (journalled, so
         std     6,x
         std     8,x             (and the time)
         sta     10,x
+        sta     ocomp           (and the panel's bars, compass, AHEAD
+        ldx     #osg1           icon)
+        std     ,x
+        std     2,x
+        std     osg2
+        std     osg2+2
         jmp     k_fin2
 
 
 * face (step into a monster's square to fight it) ------------------
 k_attack
+        tst     acd             still recovering from the last swing,
+        lbne    main            hit, miss or empty: the press is ignored
         ldb     facing
         ldx     #foeo
         tst     b,x
         beq     ka_ahd
         stb     fside
         jmp     k_fslot
-ka_ahd  ldx     #m_swing        nothing there: monsters are fought
+ka_ahd  ldx     #wrec           an empty swing takes as long as a blow
+        ldb     wpn
+        lda     b,x
+        sta     acd
+        ldx     #m_swing        nothing there: monsters are fought
         lda     #11             in your square, as they fight you
         jmp     k_log
 
@@ -1154,7 +1274,8 @@ rn_ok   rts
 ********************************************************************
 NewLevel
         clr     keys            keys only work on their own level
-        jsr     Generate
+        ldx     #Generate       (in page $34: see far34img)
+        jsr     Far34
         lda     #1
         sta     posx
         sta     posy
@@ -1169,575 +1290,10 @@ nl_e    lda     #1
 nl_f    sta     facing
         rts
 
-********************************************************************
-* Generate: random maze on the odd cells (1,3,...,21) by depth-
-* first search, a few extra openings so there are loops, then
-* stairs, monsters and traps.
-********************************************************************
-Generate
-        ldx     #MAP            all walls, no objects
-gn_clr  lda     #1
-        sta     ,x
-        clr     OBJ-MAP,x
-        clr     UNDER-MAP,x
-        clr     SEEN-MAP,x      nothing seen yet
-        leax    1,x
-        cmpx    #MAP+NCELL
-        bne     gn_clr
-
-        clr     acd             ready to strike
-        clr     foeo            nothing in your square
-        clr     foeo+1
-        clr     foeo+2
-        clr     foeo+3
-        ldx     #mcd            monster pace counters
-        ldu     #mper
-        ldb     #NMON
-gn_mc   lda     ,u+
-        sta     ,x+
-        decb
-        bne     gn_mc
-        lda     #5              the hidden room: 3x3 on the maze
-        jsr     RandN           cells, carved first so the maze goes
-        lsla                    round it; x 1-9 (clear of the stairs),
-        inca                    y 5-19 (clear of the start)
-        sta     hidx
-        sta     rmx
-        lda     #8
-        jsr     RandN
-        lsla
-        adda    #5
-        sta     hidy
-        sta     rmy
-        ldd     #3*256+3
-        std     rmw
-        jsr     CarveRm
-        lda     #1              start at 1,1
-        ldb     #1
-        jsr     SetFloor
-        ldu     #DSTK
-        ldd     #$0101
-        std     ,u++
-gn_loop cmpu    #DSTK           stack empty: maze done
-        lbeq    gn_done
-        ldd     -2,u            current cell = top of stack
-        sta     cx
-        stb     cy
-        clr     ncount          list the unvisited cells 2 away
-        clra
-gn_dir  sta     gdir
-        ldx     #dirx
-        ldb     a,x
-        lslb
-        addb    cx
-        stb     tx
-        ldx     #diry
-        ldb     a,x
-        lslb
-        addb    cy
-        stb     ty
-        lda     tx              inside 1..21?
-        deca
-        cmpa    #MAPW-3
-        bhs     gn_nx
-        lda     ty
-        deca
-        cmpa    #MAPW-3
-        bhs     gn_nx
-        lda     tx
-        ldb     ty
-        jsr     GetCell
-        tsta
-        beq     gn_nx           already carved
-        ldx     #nbrs
-        ldb     ncount
-        lda     gdir
-        sta     b,x
-        inc     ncount
-gn_nx   lda     gdir
-        inca
-        cmpa    #4
-        blo     gn_dir
-        lda     ncount
-        bne     gn_go
-        leau    -2,u            dead end: back up
-        bra     gn_loop
-gn_go   jsr     RandN           pick one at random
-        ldx     #nbrs
-        lda     a,x
-        sta     gdir
-        ldx     #dirx           carve the wall between...
-        ldb     a,x
-        addb    cx
-        stb     tx
-        ldx     #diry
-        ldb     a,x
-        addb    cy
-        stb     ty
-        lda     tx
-        ldb     ty
-        jsr     SetFloor
-        lda     gdir            ...and the cell beyond
-        ldx     #dirx
-        ldb     a,x
-        addb    tx
-        stb     tx
-        ldx     #diry
-        ldb     a,x
-        addb    ty
-        stb     ty
-        lda     tx
-        ldb     ty
-        jsr     SetFloor
-        lda     tx
-        ldb     ty
-        std     ,u++
-        jmp     gn_loop
-
-gn_done lda     #30             knock out some walls between cells
-        sta     gcnt
-gn_lp   lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     tx
-        lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     ty
-        adda    tx              x+y odd = a wall between two cells
-        bita    #1
-        beq     gn_lnx
-        lda     tx              (not into the hidden room)
-        sta     rmx
-        lda     ty
-        sta     rmy
-        ldd     #1*256+1
-        std     rmw
-        jsr     InHidR
-        bne     gn_lnx
-        lda     tx
-        ldb     ty
-        jsr     SetFloor
-gn_lnx  dec     gcnt
-        bne     gn_lp
-
-        lda     #3              rooms: 3-5 of them, 2x3 to 3x5
-        jsr     RandN
-        adda    #3
-        sta     gcnt
-gr_lp   lda     #2              one side 2 or 3, the other 3 to 5
-        jsr     RandN
-        adda    #2
-        sta     rmw
-        lda     #3
-        jsr     RandN
-        adda    #3
-        sta     rmh
-        jsr     Rand            either way round
-        andb    #1
-        beq     gr_1
-        lda     rmw
-        ldb     rmh
-        sta     rmh
-        stb     rmw
-gr_1    lda     #MAPW-1         top left: inside the outer wall
-        suba    rmw
-        jsr     RandN
-        inca
-        sta     rmx
-        lda     #MAPW-1
-        suba    rmh
-        jsr     RandN
-        inca
-        sta     rmy
-        jsr     InHidR          not into the hidden room
-        bne     gr_nx
-        bsr     CarveRm
-gr_nx   dec     gcnt
-        bne     gr_lp
-        bra     gr_end
-* InHidR: Z clear if the rectangle rmx,rmy (rmw x rmh) touches the
-* hidden room or the walls round it (hidx-1..hidx+3, likewise y)
-InHidR  lda     rmx             right of it?
-        ldb     hidx
-        addb    #3
-        pshs    b
-        cmpa    ,s+
-        bhi     ih_no
-        adda    rmw             left of it?
-        ldb     hidx
-        cmpa    hidx
-        blo     ih_no
-        lda     rmy             below it?
-        ldb     hidy
-        addb    #3
-        pshs    b
-        cmpa    ,s+
-        bhi     ih_no
-        adda    rmh             above it?
-        cmpa    hidy
-        blo     ih_no
-        lda     #1
-        rts
-ih_no   clra
-        rts
-* CarveRm: open the room rmx,rmy (rmw x rmh)
-CarveRm lda     rmy
-        sta     ty
-gr_row  lda     rmx
-        sta     tx
-        ldb     rmw
-        stb     tmp2
-gr_col  lda     tx
-        ldb     ty
-        jsr     SetFloor
-        inc     tx
-        dec     tmp2
-        bne     gr_col
-        inc     ty
-        lda     ty
-        suba    rmy
-        cmpa    rmh
-        blo     gr_row
-        rts
-gr_end
-
-        lda     #2              the hidden room's secret door: on
-        jsr     RandN           its right side, at its top or bottom
-        lsla                    row
-        adda    hidy
-        tfr     a,b
-        lda     hidx
-        adda    #3
-        jsr     CellAddr
-        lda     #O_SECRT
-        sta     OBJ-MAP,x
-        lda     hidx            a spare torch inside
-        inca
-        ldb     hidy
-        incb
-        jsr     CellAddr
-        lda     #O_TORCH
-        sta     OBJ-MAP,x
-
-        lda     level           secret doors: 3 + level/3 walls
-        ldb     #85             between two cells ((A*85)>>8 = A/3)
-        mul
-        adda    #3
-        sta     gcnt
-gs_lp   lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     tx
-        lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     ty
-        adda    tx              x+y odd: a wall between two cells
-        bita    #1
-        beq     gs_lp
-        lda     tx
-        ldb     ty
-        jsr     CellAddr
-        tst     ,x              still rock, not already secret,
-        beq     gs_lp           with open squares on both sides
-        tst     -1,x            (rooms can leave walls with rock on
-        bne     gs_ns           one side)
-        tst     1,x
-        beq     gs_ok
-gs_ns   tst     -MAPW,x
-        bne     gs_lp
-        tst     MAPW,x
-        bne     gs_lp
-gs_ok
-        lda     OBJ-MAP,x
-        bne     gs_lp
-        lda     #O_SECRT
-        sta     OBJ-MAP,x
-        dec     gcnt
-        bne     gs_lp
-
-        lda     #5              stairs: a cell in the far quarter
-        jsr     RandN
-        lsla
-        adda    #13
-        sta     tx
-        lda     #5
-        jsr     RandN
-        lsla
-        adda    #13
-        tfr     a,b
-        lda     #O_STAIR
-        sta     oval
-        lda     tx
-        jsr     SetObj
-
-        lda     level           doors: 8 + level/2, up to 12; the
-        lsra                    first 1 (2 from level 3) are locked
-        adda    #8
-        cmpa    #12
-        bls     gd_0
-        lda     #12
-gd_0    sta     gcnt
-        lda     #1
-        ldb     level
-        cmpb    #3
-        blo     gd_1
-        inca
-gd_1    sta     nlock
-        sta     ltmp
-gd_lp   jsr     RandFree        a free square between two cells
-        lda     tx              (x+y odd), in a corridor: rock on
-        adda    ty              both sides of it
-        bita    #1
-        beq     gd_lp
-        lda     tx
-        ldb     ty
-        jsr     CellAddr
-        tst     -1,x
-        beq     gd_ns
-        tst     1,x
-        bne     gd_ok
-gd_ns   tst     -MAPW,x
-        beq     gd_lp
-        tst     MAPW,x
-        beq     gd_lp
-gd_ok
-        lda     #O_DOOR
-        tst     ltmp
-        beq     gd_2
-        dec     ltmp
-        lda     #O_LOCK
-gd_2    sta     oval
-        lda     tx
-        ldb     ty
-        jsr     SetObj
-        dec     gcnt
-        bne     gd_lp
-
-        jsr     Flood           where can you get without keys?
-        jsr     CountFree
-        cmpa    nlock
-        bhs     gk_lp0
-        ldx     #OBJ            not enough room: unlock them all
-gk_un   lda     ,x
-        cmpa    #O_LOCK
-        bne     gk_un1
-        lda     #O_DOOR
-        sta     ,x
-gk_un1  leax    1,x
-        cmpx    #OBJ+NCELL
-        bne     gk_un
-        bra     gk_done
-gk_lp0  lda     nlock           one key per locked door, all in
-        sta     gcnt            the part you can reach without keys
-gk_lp   lda     #MAPW-3         any reachable empty square but 1,1
-        jsr     RandN
-        inca
-        sta     tx
-        lda     #MAPW-3
-        jsr     RandN
-        inca
-        ldb     tx
-        exg     a,b
-        jsr     CellAddr
-        cmpx    #MAP+MAPW+1
-        beq     gk_lp
-        tst     ,x
-        bne     gk_lp
-        tst     OBJ-MAP,x
-        bne     gk_lp
-        tst     MHP-MAP,x
-        beq     gk_lp
-        lda     #O_KEY
-        sta     OBJ-MAP,x
-        dec     gcnt
-        bne     gk_lp
-gk_done
-        jsr     RandFree        a spare torch on every level
-        lda     #O_TORCH
-        sta     oval
-        lda     tx
-        ldb     ty
-        jsr     SetObj
-        lda     level           healing potions: one on every level,
-        cmpa    #6              two from level 6
-        blo     gp_1
-        jsr     gp_pot
-gp_1    jsr     gp_pot
-        lda     level           a weapon from level 2: a sword,
-        cmpa    #2              an axe from level 4; it lies in the
-        blo     gw_done         hidden room
-        lda     hidx
-        adda    #2
-        sta     tx
-        lda     hidy
-        adda    #2
-        sta     ty
-        lda     #O_WPN
-        sta     oval
-        lda     tx
-        ldb     ty
-        jsr     SetObj
-        lda     tx
-        ldb     ty
-        jsr     CellAddr
-        lda     #1
-        ldb     level
-        cmpb    #4
-        blo     gw_1
-        inca
-gw_1    sta     MHP-MAP,x
-gw_done
-
-        bsr     gn_cnt          monsters: 8 + level, up to 16
-        inc     gcnt
-        inc     gcnt
-gm_lp   jsr     RandFree
-        lda     level           the first min(level+2, 11) of the
-        adda    #2              types, weakest first (mpool): rats,
-*                               snakes and slimes on level 1, then
-        cmpa    #NMON           one more each level
-        bls     gm_1
-        lda     #NMON
-gm_1    jsr     RandN
-        ldx     #mpool
-        lda     a,x
-        sta     mtype
-        adda    #O_MON
-        sta     oval
-        lda     tx
-        ldb     ty
-        jsr     SetObj
-        ldx     #mhpini
-        ldb     mtype
-        lda     b,x
-        pshs    a
-        lda     tx
-        ldb     ty
-        jsr     CellAddr
-        puls    a
-        sta     MHP-MAP,x
-        lda     #$88            its home: here (it wanders near it)
-        sta     HOME-MAP,x
-        dec     gcnt
-        bne     gm_lp
-
-        bsr     gn_cnt          traps: 6 + level, up to 14
-gt_lp   jsr     RandFree
-        lda     #O_TRAP
-        sta     oval
-        lda     tx
-        ldb     ty
-        jsr     SetObj
-        dec     gcnt
-        bne     gt_lp
-        rts
-
-gp_pot  jsr     RandFree        a healing potion somewhere free
-        lda     #O_POT
-        sta     oval
-        lda     tx
-        ldb     ty
-        jmp     SetObj
-gn_cnt  lda     level
-        adda    #6
-        cmpa    #14
-        bls     gc_1
-        lda     #14
-gc_1    sta     gcnt
-        rts
-
-********************************************************************
-* Flood: mark (in the MHP array, used as scratch before monsters
-* are placed) every square reachable from 1,1 without going through
-* a locked door. Breadth-first, with a queue at DSTK.
-* CountFree: A = number of marked squares with nothing on them,
-* not counting the start square.
-********************************************************************
-Flood   ldx     #MHP
-fl_clr  clr     ,x+
-        cmpx    #MHP+NCELL
-        bne     fl_clr
-        ldu     #DSTK           read pointer
-        ldy     #DSTK           write pointer
-        ldd     #MAPW+1         1,1
-        std     ,y++
-        inc     MHP+MAPW+1
-fl_lp   pshs    y
-        cmpu    ,s++
-        beq     fl_x
-        ldd     ,u++
-        std     fcell
-        clr     fdir
-fl_d    ldx     #nboff
-        ldb     fdir
-        lslb
-        ldd     b,x
-        addd    fcell
-        std     fnb
-        addd    #MAP
-        tfr     d,x
-        tst     ,x
-        bne     fl_n            wall
-        tst     MHP-MAP,x
-        bne     fl_n            seen already
-        lda     OBJ-MAP,x
-        cmpa    #O_LOCK
-        beq     fl_n            locked door
-        inc     MHP-MAP,x
-        ldd     fnb
-        std     ,y++
-fl_n    inc     fdir
-        lda     fdir
-        cmpa    #4
-        blo     fl_d
-        bra     fl_lp
-fl_x    rts
-
-CountFree
-        clra
-        ldx     #MAP+1
-cf_lp   tst     MHP-MAP,x
-        beq     cf_n
-        tst     OBJ-MAP,x
-        bne     cf_n
-        cmpx    #MAP+MAPW+1
-        beq     cf_n
-        inca
-        bne     cf_n            (255 is plenty)
-        deca
-cf_n    leax    1,x
-        cmpx    #MAP+NCELL
-        bne     cf_lp
-        rts
-
+* nboff: neighbour steps (the level generator, in page $34, uses
+* it too)
 nboff   fdb     -MAPW,1,MAPW,-1     N E S W as map index steps
 
-* RandFree: tx,ty = random empty floor cell away from the start
-RandFree
-rf_lp   lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     tx
-        lda     #MAPW-3
-        jsr     RandN
-        inca
-        sta     ty
-        adda    tx
-        cmpa    #5
-        blo     rf_lp
-        lda     tx
-        ldb     ty
-        jsr     GetCell
-        tsta
-        bne     rf_lp
-        lda     tx
-        ldb     ty
-        jsr     GetObj
-        tsta
-        bne     rf_lp
-        rts
 
 ********************************************************************
 * GetKey: wait for all keys up, then for a key we use.
@@ -1871,14 +1427,17 @@ keytab  fcb     $F7,$08         UP
         fcb     $DF,$02         M
         fcb     $F7,$04         S (row 2, column 3)
         fcb     $7F,$08         SPACE (row 3, column 7)
-        fcb     $EF,$04         T (row 2, column 4)
+        fcb     $FF,$40         (none: smooth steps is in the menu)
         fcb     $7F,$20         / (and ?) (row 5, column 7)
         fcb     $FE,$02         H (row 1, column 0)
         fcb     $EF,$02         L (row 1, column 4)
-        fcb     $BF,$02         N (row 1, column 6)
+        fcb     $FF,$40         (none: sound on/off is in the menu)
         fcb     $F7,$02         K (row 1, column 3)
         fcb     $DE,$40         ENTER or F1 (row 6, columns 0 and 5)
+        fcb     $FB,$40         BREAK (row 6, column 2)
         fcb     $FE,$04         P (row 2, column 0)
+        fcb     $EF,$04         T (row 2, column 4): light a torch
+        fcb     $DF,$04         U (row 2, column 5): unlock a door
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -1890,8 +1449,14 @@ ak_rel  clra                    drive every column low
         ora     #$80
         inca
         bne     ak_rel
-        ldx     #2000
-ak_dly  leax    -1,x
+        ldx     #1500           and stay let go ~23 ms (a key's contact
+ak_dly  clra                    bounces as it opens: a bounce read as a
+        sta     $FF02           new press left the menu when a 4 or 5
+        lda     $FF00           was let go)
+        ora     #$80
+        inca
+        bne     ak_rel
+        leax    -1,x
         bne     ak_dly
 ak_lp   ldd     tick
         addd    #1
@@ -1944,6 +1509,7 @@ id_1    inc     itick
         anda    #3
         bne     id_2
         jsr     Flicker
+        jsr     HBeat           and the heart beats
 id_2    lda     itick           the torch burns down over time: a
         anda    #127            unit every 128 ticks (about 2 s);
         bne     id_2b           its light reaches 3 squares, then 2
@@ -2029,31 +1595,216 @@ fk_w    sta     $FFB4
         bne     fk_1
         clrb
 fk_1    lslb
-        ldx     #flames
+        pshs    b
+        jsr     MapFront        the flicker, on the torch icon in the
+        puls    b               (the frames are read after it, as
+        ldx     #flames         there with the screen)
         ldu     b,x
-        jsr     MapFront
-        clr     cdark
-        ldd     #62*256+195     the flicker, on the torch icon
-        std     gx
-        ldd     #4*256+12
-        std     gw
-        jsr     DrawShape
+        ldx     #SCREEN+PFLY*STRIDE+PFLX     panel: 3 bytes a line
+        ldb     #PFLH
+        pshs    y
+fk_r    lda     ,u+
+        sta     ,x
+        ldy     ,u++
+        sty     1,x
+        leax    STRIDE,x
+        decb
+        bne     fk_r
+        puls    y
         jsr     MapBack
 fk_x    rts
 
-flames  fdb     fl0,fl1,fl2
-fl0     fcb     64,0,192,96,$00
-        fcb     80,16,176,96,$BB
-        fcb     112,32,144,80,$DD
-        fcb     $FF
-fl1     fcb     64,0,192,96,$00
-        fcb     96,0,176,96,$BB
-        fcb     128,32,160,80,$DD
-        fcb     $FF
-fl2     fcb     64,0,192,96,$00
-        fcb     80,32,160,96,$BB
-        fcb     96,48,144,80,$DD
-        fcb     $FF
+* --- panelicons begin (generated by tools/panelicons.py) ---
+* each: x (bytes), y (line), rows, the address of its bytes (6 a
+* row, shared by icons with the same picture), for Blit
+pi_hrt  fcb     98,22,10
+        fdb     pi_hrtd
+pi_hrtd
+        fcb     $88,$DD,$D8,$8D,$DD,$88
+        fcb     $8D,$DD,$DD,$DD,$DD,$D8
+        fcb     $DD,$A7,$DD,$DD,$DD,$DD
+        fcb     $DD,$77,$DD,$DD,$DD,$DD
+        fcb     $DD,$DD,$DD,$DD,$DD,$DD
+        fcb     $8D,$DD,$DD,$DD,$DD,$D8
+        fcb     $88,$DD,$DD,$DD,$DD,$88
+        fcb     $88,$8D,$DD,$DD,$D8,$88
+        fcb     $88,$88,$DD,$DD,$88,$88
+        fcb     $88,$88,$8D,$D8,$88,$88
+pi_trc  fcb     98,34,14
+        fdb     pi_trcd
+pi_trcd
+        fcb     $88,$88,$8B,$88,$88,$88
+        fcb     $88,$88,$BB,$B8,$88,$88
+        fcb     $88,$88,$BD,$B8,$88,$88
+        fcb     $88,$8B,$DD,$DB,$88,$88
+        fcb     $88,$8B,$DD,$DB,$88,$88
+        fcb     $88,$88,$BB,$B8,$88,$88
+        fcb     $88,$85,$55,$55,$58,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+pi_tr0  fcb     98,35,12
+        fdb     pi_tr0d
+pi_tr0d
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$85,$58,$88,$88
+        fcb     $88,$88,$55,$55,$88,$88
+        fcb     $88,$88,$55,$55,$88,$88
+        fcb     $88,$85,$55,$55,$58,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_dag  fcb     98,50,12
+        fdb     pi_dagd
+pi_dagd
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$8A,$88,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$8B,$BB,$BB,$B8,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$BB,$BB,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_swd  fcb     98,50,12
+        fdb     pi_swdd
+pi_swdd
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$8A,$88,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$88,$8A,$48,$88,$88
+        fcb     $88,$BB,$BB,$BB,$BB,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$BB,$BB,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_axe  fcb     98,50,12
+        fdb     pi_axed
+pi_axed
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$8E,$AA,$88,$88
+        fcb     $88,$88,$4E,$44,$A8,$88
+        fcb     $88,$84,$4E,$44,$4A,$88
+        fcb     $88,$84,$4E,$44,$4A,$88
+        fcb     $88,$88,$4E,$44,$A8,$88
+        fcb     $88,$88,$8E,$AA,$88,$88
+        fcb     $88,$88,$8E,$88,$88,$88
+        fcb     $88,$88,$8E,$88,$88,$88
+        fcb     $88,$88,$8E,$88,$88,$88
+        fcb     $88,$88,$85,$88,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_key  fcb     107,50,12
+        fdb     pi_keyd
+pi_keyd
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$BB,$BB,$88,$88
+        fcb     $88,$8B,$B8,$8B,$B8,$88
+        fcb     $88,$8B,$B8,$8B,$B8,$88
+        fcb     $88,$88,$BB,$BB,$88,$88
+        fcb     $88,$88,$8B,$B8,$88,$88
+        fcb     $88,$88,$8B,$B8,$88,$88
+        fcb     $88,$88,$8B,$BB,$B8,$88
+        fcb     $88,$88,$8B,$B8,$88,$88
+        fcb     $88,$88,$8B,$BB,$88,$88
+        fcb     $88,$88,$8B,$B8,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_pot  fcb     120,50,12
+        fdb     pi_potd
+pi_potd
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$84,$48,$88,$88
+        fcb     $88,$88,$84,$48,$88,$88
+        fcb     $88,$88,$44,$44,$88,$88
+        fcb     $88,$8D,$DD,$DD,$D8,$88
+        fcb     $88,$DD,$DD,$DD,$DD,$88
+        fcb     $88,$DA,$DD,$DD,$DD,$88
+        fcb     $88,$DA,$DD,$DD,$DD,$88
+        fcb     $88,$8D,$DD,$DD,$D8,$88
+        fcb     $88,$88,$DD,$DD,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+pi_spt  fcb     133,50,12
+        fdb     pi_tr0d
+* --- panelicons end ---
+
+* --- heartbeat begin (generated by tools/panelicons.py) ---
+PFLX    equ     99               the flames: first byte, line
+PFLY    equ     34
+PFLH    equ     6
+pf_fl0  fcb     $88,$8B,$88,$88,$BB,$B8,$88,$BD,$B8,$8B,$DD,$DB,$8B,$DD,$DB,$88,$BB,$B8
+pf_fl1  fcb     $88,$88,$B8,$88,$8B,$B8,$88,$BB,$DB,$8B,$DD,$DB,$8B,$DD,$DB,$88,$BB,$B8
+pf_fl2  fcb     $88,$B8,$88,$88,$BB,$88,$8B,$DB,$B8,$8B,$DD,$DB,$8B,$DD,$DB,$88,$BB,$B8
+flames  fdb     pf_fl0,pf_fl1,pf_fl2
+hrtB
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$DD,$88,$88,$DD,$88
+        fcb     $8D,$DD,$D8,$8D,$DD,$D8
+        fcb     $8D,$A7,$DD,$DD,$DD,$D8
+        fcb     $8D,$77,$DD,$DD,$DD,$D8
+        fcb     $88,$DD,$DD,$DD,$DD,$88
+        fcb     $88,$8D,$DD,$DD,$D8,$88
+        fcb     $88,$88,$DD,$DD,$88,$88
+        fcb     $88,$88,$8D,$D8,$88,$88
+        fcb     $88,$88,$88,$88,$88,$88
+* --- heartbeat end ---
+* HBeat: the panel's heart beats (called with the flicker, 15 times
+* a second): a double beat each 16 calls, 8 below half health, 5 below
+* a quarter; the small heart (hrtB, in the view data page) at phases
+* 0 and 2, the full one back at 1 and 3; on both screens
+HBeat   lda     hp
+        beq     hb_x
+        ldb     #16
+        cmpa    #MAXHP/2
+        bhs     hb_1
+        ldb     #8
+        cmpa    #MAXHP/4
+        bhs     hb_1
+        ldb     #5
+hb_1    lda     hbc
+        inca
+        pshs    b
+        cmpa    ,s+
+        blo     hb_2
+        clra
+hb_2    sta     hbc
+        cmpa    #3
+        bhi     hb_x
+        ldu     #pi_hrtd
+        bita    #1
+        bne     hb_3
+        ldu     #hrtB
+hb_3    jsr     MapFront        both screens (the view data page is
+        bsr     hb_cp           mapped with each: hrtB), so a flip
+        jsr     MapBack         shows the same heart
+hb_cp   pshs    u,y
+        ldx     #SCREEN+22*STRIDE+98
+        ldb     #10
+hb_lp   ldy     ,u++
+        sty     ,x
+        ldy     ,u++
+        sty     2,x
+        ldy     ,u++
+        sty     4,x
+        leax    STRIDE,x
+        decb
+        bne     hb_lp
+        puls    u,y,pc
+hb_x    rts
+hbc     fcb     0               its count
 
 ********************************************************************
 * Monsters on the move. Each type has its own pace (mper, in 1/60 s:
@@ -4282,12 +4033,37 @@ DrawMap lda     #DATAPG         the map is drawn by MapPg, in the
 * in the screen window at $6000, where everything is drawn.
 * Present: at vertical blank show the back screen, then make the
 * other one the back and replay the text journal onto it, so the
-* panel and log stay the same on both screens.
+* panel stays the same on both screens (the log, in the text rows,
+* is written into both at once: LogCh).
 * The journal records every character printed (char, column, row,
-* fg, bg), every log scroll ($FF + the 7 line lengths before it)
-* and every status bar rectangle ($FE + x,y,w,h,colour).
+* fg, bg) above the split and every status bar rectangle ($FE +
+* x,y,w,h,colour) above it.
 ********************************************************************
+* DkSay: while the disk is used (the split off, the shown screen's
+* text rows blanked and its third page in slot 5), what is going on,
+* as graphics text below the view (line 144 is in that page)
+DKROW   equ     144
+DKCOL   equ     (160-20*3)/2
+DkSay   ldd     #DKCOL*256+DKROW
+        std     tcol
+        lda     #11
+        clrb
+        jsr     SetColors
+        ldu     dkmsg
+        jmp     PutStr
+dkmsg   fdb     s_dsav          what DskOn says (SaveD, LoadD set it)
+s_dsav  fcc     " SAVING YOUR GAME..."
+        fcb     0
+s_dlod  fcc     "LOADING YOUR GAME..."
+        fcb     0
+
 Present jsr     KeyPeek         (a key pressed while drawing)
+        jsr     MapBack         the rule between the pictures and the
+        ldx     #SCREEN+(SPLIT-1)*STRIDE    text: the last graphics
+        ldd     #RULEC*256+RULEC    line, the whole width, whatever
+pr_ru   std     ,x++            was drawn there (view, map, help)
+        cmpx    #SCREEN+SPLIT*STRIDE
+        blo     pr_ru
         jsr     WaitVBL
         lda     #$C0            show the back screen: A at $60000,
         tst     back            B at $76000
@@ -4301,19 +4077,20 @@ pr_1    sta     $FF9D
         ldx     jptr            replay the journal on the new back
         cmpx    #JBUF
         lbeq    pr_x
-        ldx     #loglen         (keep the line lengths as they are)
-        ldu     #lsave
-        ldb     #7
-pr_sv   lda     ,x+
-        sta     ,u+
-        decb
-        bne     pr_sv
         inc     jrep
         ldu     #JBUF
 pr_lp   cmpu    jptr
         beq     pr_end
         lda     ,u+
-        cmpa    #$FE
+        cmpa    #$FD
+        bne     pr_rc
+        pshs    u               a panel icon
+        ldu     ,u
+        jsr     Blit
+        puls    u
+        leau    2,u
+        bra     pr_lp
+pr_rc   cmpa    #$FE
         bne     pr_ls
         ldd     ,u++            a status bar rectangle
         std     rx
@@ -4325,19 +4102,7 @@ pr_lp   cmpu    jptr
         jsr     FillRect
         puls    u
         bra     pr_lp
-pr_ls   cmpa    #$FF
-        bne     pr_ch
-        ldx     #loglen         a log scroll
-        ldb     #7
-pr_ll   lda     ,u+
-        sta     ,x+
-        decb
-        bne     pr_ll
-        pshs    u
-        jsr     LogScroll
-        puls    u
-        bra     pr_lp
-pr_ch   pshs    a               a character
+pr_ls   pshs    a               a character
         ldd     ,u++
         sta     tcol
         stb     trow
@@ -4355,13 +4120,6 @@ pr_pc   puls    a
         puls    u
         bra     pr_lp
 pr_end  clr     jrep
-        ldx     #lsave
-        ldu     #loglen
-        ldb     #7
-pr_rs   lda     ,x+
-        sta     ,u+
-        decb
-        bne     pr_rs
         ldx     #JBUF
         stx     jptr
 pr_x    rts
@@ -4371,16 +4129,16 @@ MapBack lda     back            map the hidden screen at $6000
 MapFront
         lda     back            map the shown one
         eora    #1
-mp_0    ldx     #scrpg          5 pages per screen (36000 bytes):
-        lda     a,x             $6000-$FDFF; $FE00 up stays the
-        sta     $FFA3           constant page and I/O
-        inca
-        sta     $FFA4
-        inca
-        sta     $FFA5
-        inca
+mp_0    ldx     #scrpg          the screen's first 4 pages at $6000-
+        lda     a,x             $DFFF (200 lines: the split's 128 and
+        sta     $FFA3           the text rows need only 3, but at
+        inca                    start a whole 200 are cleared); $E000:
+        sta     $FFA4           the view data page. The 5th page of
+        inca                    each screen ($34, $3F up to the
+        sta     $FFA5           constant page at $7FE00) is never
+        inca                    mapped, drawn or shown: free
         sta     $FFA6
-        inca
+        lda     #DATAPG
         sta     $FFA7
         rts
 scrpg   fcb     $30,$3B         first page of screen A, screen B
@@ -4489,11 +4247,14 @@ HEdges  lda     ry
 FillRect
         tst     jfill           status bar graphics are journaled
         beq     fr_go           so both screens get them
-        tst     jrep
+        tst     jrep            (not below the split: hidden for now)
         bne     fr_go
-        ldx     jptr
-        cmpx    #JEND
+        lda     ry
+        cmpa    #SPLIT
         bhs     fr_go
+        ldx     jptr            (room for the whole entry: the journal
+        cmpx    #JEND-6         ends where LOW2's code starts)
+        bhi     fr_go
         lda     #$FE
         sta     ,x+
         ldd     rx
@@ -4588,132 +4349,6 @@ v0      rts
 vtab    fdb     v0,v1,v2,v3,v4,v5,v6,v7
         fdb     v8,v9,v10,v11,v12,v13,v14,v15
 
-* LogScroll's row copy: 20 groups of 8 bytes; enter at group 20-n
-* to copy n (U = source, X = row start - 8*(20-n))
-lsq
-lsq0    pulu    d,y
-        std     0,x
-        sty     2,x
-        pulu    d,y
-        std     4,x
-        sty     6,x
-lsq1    pulu    d,y
-        std     8,x
-        sty     10,x
-        pulu    d,y
-        std     12,x
-        sty     14,x
-lsq2    pulu    d,y
-        std     16,x
-        sty     18,x
-        pulu    d,y
-        std     20,x
-        sty     22,x
-lsq3    pulu    d,y
-        std     24,x
-        sty     26,x
-        pulu    d,y
-        std     28,x
-        sty     30,x
-lsq4    pulu    d,y
-        std     32,x
-        sty     34,x
-        pulu    d,y
-        std     36,x
-        sty     38,x
-lsq5    pulu    d,y
-        std     40,x
-        sty     42,x
-        pulu    d,y
-        std     44,x
-        sty     46,x
-lsq6    pulu    d,y
-        std     48,x
-        sty     50,x
-        pulu    d,y
-        std     52,x
-        sty     54,x
-lsq7    pulu    d,y
-        std     56,x
-        sty     58,x
-        pulu    d,y
-        std     60,x
-        sty     62,x
-lsq8    pulu    d,y
-        std     64,x
-        sty     66,x
-        pulu    d,y
-        std     68,x
-        sty     70,x
-lsq9    pulu    d,y
-        std     72,x
-        sty     74,x
-        pulu    d,y
-        std     76,x
-        sty     78,x
-lsq10   pulu    d,y
-        std     80,x
-        sty     82,x
-        pulu    d,y
-        std     84,x
-        sty     86,x
-lsq11   pulu    d,y
-        std     88,x
-        sty     90,x
-        pulu    d,y
-        std     92,x
-        sty     94,x
-lsq12   pulu    d,y
-        std     96,x
-        sty     98,x
-        pulu    d,y
-        std     100,x
-        sty     102,x
-lsq13   pulu    d,y
-        std     104,x
-        sty     106,x
-        pulu    d,y
-        std     108,x
-        sty     110,x
-lsq14   pulu    d,y
-        std     112,x
-        sty     114,x
-        pulu    d,y
-        std     116,x
-        sty     118,x
-lsq15   pulu    d,y
-        std     120,x
-        sty     122,x
-        pulu    d,y
-        std     124,x
-        sty     126,x
-lsq16   pulu    d,y
-        std     128,x
-        sty     130,x
-        pulu    d,y
-        std     132,x
-        sty     134,x
-lsq17   pulu    d,y
-        std     136,x
-        sty     138,x
-        pulu    d,y
-        std     140,x
-        sty     142,x
-lsq18   pulu    d,y
-        std     144,x
-        sty     146,x
-        pulu    d,y
-        std     148,x
-        sty     150,x
-lsq19   pulu    d,y
-        std     152,x
-        sty     154,x
-        pulu    d,y
-        std     156,x
-        sty     158,x
-lsq20   rts
-lsqt    fdb     lsq20,lsq19,lsq18,lsq17,lsq16,lsq15,lsq14,lsq13,lsq12,lsq11,lsq10
-        fdb     lsq9,lsq8,lsq7,lsq6,lsq5,lsq4,lsq3,lsq2,lsq1,lsq0
 
 * --- 2-11 bytes wide on the screen: per row, PSHU the width from
 * the row's end, then step U on to the next row's end ---------------
@@ -4870,6 +4505,70 @@ remreg  fcb     $00,$04,$06,$12,$16,$34   PSHU masks for 0-5 bytes
 ********************************************************************
 * DrawRects: U -> list of x,y,w,h,colour entries ending with $FF
 ********************************************************************
+* SplitOn / SplitOff: the split on, or off (the 225-line screen,
+* before the disk is used: no FIRQs then). Each waits for two VBORDs
+* (interrupts on); SplitOn puts the 200 lines in first, so that the
+* VBORD the split is timed from comes at line 200.
+SplitOn pshs    d,x
+        ldx     #GFXSPL
+        stx     vmode
+        jsr     Vbl2
+        ldx     #FirqS
+        stx     splv
+        lda     #1
+        sta     spon
+        puls    d,x,pc
+SplitOff
+        pshs    d,x
+        clr     spon
+        ldx     #FirqZ
+        stx     splv
+        ldx     #GFXFUL
+        stx     vmode
+        jsr     Vbl2
+        puls    d,x,pc
+Vbl2    lda     vbcnt
+        adda    #2
+vb_w    cmpa    vbcnt
+        bne     vb_w
+        rts
+
+* Blit: U -> a panel icon (x in bytes, y, rows, then the address of
+* its bytes, 6 a row: tools/panelicons.py; two icons can share them), drawn on the back screen at $6000; journalled
+* in 3 bytes ($FD and U) when jfill is on, so the other screen gets it
+* at Present. Keeps Y and U.
+Blit    pshs    y,u
+        tst     jfill
+        beq     bl_go
+        tst     jrep
+        bne     bl_go
+        ldx     jptr            (room for the whole entry)
+        cmpx    #JEND-3
+        bhi     bl_go
+        lda     #$FD
+        sta     ,x+
+        stu     ,x++
+        stx     jptr
+bl_go   ldb     1,u             X = the icon's place
+        lda     #STRIDE
+        mul
+        addd    #SCREEN
+        tfr     d,x
+        ldb     ,u
+        abx
+        lda     2,u             rows
+        ldu     3,u
+bl_lp   ldy     ,u++
+        sty     ,x
+        ldy     ,u++
+        sty     2,x
+        ldy     ,u++
+        sty     4,x
+        leax    STRIDE,x
+        deca
+        bne     bl_lp
+        puls    y,u,pc
+
 DrawRects
 dr_lp   lda     ,u
         cmpa    #$FF
@@ -4916,7 +4615,7 @@ di3_1   sta     rc
         rts
 
 ********************************************************************
-* Text. Characters are 5x7 in 6x8 cells (3 bytes wide).
+* Text. Characters are 5x8 (the GIME's text shapes) in 6x8 cells (3 bytes wide).
 *   tcol = byte column (0-157), trow = pixel row (any); PutChar
 *   moves tcol on by 3
 * SetColors: A = foreground, B = background (0-15)
@@ -4972,11 +4671,17 @@ sc_hi   lsla
         lsla
         rts
 
-PutChar tst     jrep            journal it (not while replaying)
-        bne     pc_0
-        ldx     jptr
-        cmpx    #JEND
+PutChar ldb     trow            the log, AHEAD and the status rows:
+        cmpb    #AHROW          into the text rows
+        lbhs    TxtCh
+        tst     jrep            journal it (not while replaying,
+        bne     pc_0            nor below the split, hidden for now)
+        ldb     trow
+        cmpb    #SPLIT
         bhs     pc_0
+        ldx     jptr            (room for the whole entry)
+        cmpx    #JEND-5
+        bhi     pc_0
         sta     ,x+
         ldb     tcol
         stb     ,x+
@@ -5100,134 +4805,205 @@ pn_1    pshs    a
         jmp     PutChar
 
 ********************************************************************
-* LogLine: A = colour, X -> zero-terminated message.
-* Scrolls the 7-line log up one line and prints at the bottom.
-* LogStart + LogPut (+ PutNum) build a line from pieces.
+* LogLine: A = colour (10-15), X -> zero-terminated message.
+* Scrolls the log (text rows 0-7, below the split) up a line and
+* prints at the bottom. LogStart + LogPut (+ PutNum) build a line
+* from pieces: PutChar sends trow LOGBOT to the text rows (LogCh).
 ********************************************************************
 LogLine pshs    x
         bsr     LogStart
         puls    x
 LogPut  jsr     SndMsg          (a message may have a sound)
         tfr     x,u             X -> more text for the same line
-        jsr     PutStr
-        lda     tcol            remember how long the line is
-        sta     loglen+6
-        rts
+        jmp     PutStr
 
-* LogStart: A = colour; scroll the log and start a new bottom line
+* LogStart: A = colour (10-15, the text's foregrounds); scroll the log
+* and start a new bottom line
 LogStart
         pshs    a
-        tst     jrep            journal the scroll with the line
-        bne     ls_j            lengths it starts from
-        ldx     jptr
-        cmpx    #JEND
-        bhs     ls_j
-        lda     #$FF
-        sta     ,x+
-        ldu     #loglen
-        ldb     #7
-ls_jl   lda     ,u+
-        sta     ,x+
-        decb
-        bne     ls_jl
-        stx     jptr
-ls_j    bsr     LogScroll
-        lda     #4
-        sta     tcol
+        jsr     LogScroll
+        clr     tcol            (column 0: in line with the view)
         lda     #LOGBOT
         sta     trow
         puls    a
         clrb
         jmp     SetColors
 
-* LogScroll: move the log up a line and clear the bottom line
-LogScroll
-        clr     li              line i (top = 0) takes line i+1;
-ls_lp   ldx     #loglen         copy only as wide as the longer of
-        ldb     li              the two texts, and only the 7 rows
-        abx                     a glyph uses
-        lda     ,x
-        ldb     1,x
-        stb     ,x
+* TxPgs: the text rows' pages for slot 5: A the shown screen's, B
+* the hidden one's. Writing the shown one first leaves slot 5 as
+* MapBack has it. (The MMU is never read back: bits 6-7 of a read
+* aren't the register's, and with more than 512K they pick the bank.)
+TxPgs   lda     #TXTPGB
+        ldb     #TXTPGA
+        tst     back
+        beq     tp_x
+        exg     a,b
+tp_x    rts
+
+* TxtStr: X -> text (0 ends), U -> where in the text rows (TXTA +
+* row x 80 + column x 2), in colour tattr: into both screens' rows.
+* Keeps X, U
+TxtStr  pshs    x,u
+        bsr     TxPgs
         pshs    b
-        cmpa    ,s+
-        bhs     ls_1
-        tfr     b,a
-ls_1    tsta
-        lbeq    ls_nx           both empty: nothing to move
-        adda    #7              bytes -> groups of 8
-        lsra
+        bsr     tx_one
+        puls    a
+        ldx     ,s
+        ldu     2,s
+        bsr     tx_one
+        puls    x,u,pc
+tx_one  sta     $FFA5
+        ldb     tattr
+tx_lp   lda     ,x+
+        beq     tx_x
+        std     ,u++
+        bra     tx_lp
+tx_x    rts
+tattr   fcb     $10             the text's colour: palette 10 (white)
+*                               on 0 (black)
+
+* TxtCh: PutChar's text rows: A at column tcol of the row trow names
+* (LOGBOT the log's bottom line, AHROW, STROW), in colour fg (10-15:
+* attribute bits 5-3, on palette 0), in both screens' text rows (slot
+* 5 holds each in turn); on a column. Keeps all
+TxtCh   pshs    d,x
+        ldb     tcol
+        cmpb    #80
+        bhs     lc_x
+        ldb     trow            the row's address
+        eorb    #$FF
+        ldx     #trtab
+        lda     b,x
+        ldb     #160
+        mul
+        addd    #TXTA
+        tfr     d,x
+        ldb     tcol
+        lslb
+        abx
+        lda     fg              the attribute
+        suba    #8
+        lsla
+        lsla
+        lsla
+        anda    #$38
+        ldb     trow            AHEAD and the status rows ($FC-$FE;
+        cmpb    #AHROW          not the log's $FF): on dark grey
+        blo     lc_a
+        cmpb    #LOGBOT
+        beq     lc_a
+        ora     #TBGST
+lc_a    sta     tatt
+        bsr     TxPgs
+        sta     $FFA5           the shown screen's
+        pshs    b
+        lda     1,s
+        ldb     tatt
+        std     ,x
+        puls    b               then the hidden one's (as MapBack)
+        stb     $FFA5
+        lda     ,s
+        ldb     tatt
+        std     ,x
+        inc     tcol
+        lda     trow
+        inca
+        bne     lc_x
+        ldb     tcol
+        stb     loglen+LOGN-1
+lc_x    puls    d,x,pc
+trtab   fcb     LOGN-1,8,7      text rows of LOGBOT, STROW, AHROW
+tatt    fcb     0
+tcatt   fcb     0
+
+* TxtClr: text row A blank, in both screens (keeps none); rows 7-8
+* (AHEAD, status) on dark grey
+TBGST   equ     5               their background: palette 5, dark grey
+TxtClr  clr     tcatt
+        cmpa    #LOGN
+        blo     tc_0
+        ldb     #TBGST
+        stb     tcatt
+tc_0    ldb     #160
+        mul
+        addd    #TXTA
+        tfr     d,x
+        jsr     TxPgs           (keeps X)
+        bsr     tc_one          the shown screen's, then the hidden
+        tfr     b,a             one's (slot 5 left as MapBack has it)
+tc_one  sta     $FFA5
+        pshs    x,b
+        leau    160,x
+        pshs    u
+        lda     #$20            spaces, black (or dark grey) behind
+        ldb     tcatt
+tc_lp   std     ,x++
+        cmpx    ,s
+        blo     tc_lp
+        leas    2,s
+        puls    x,b,pc
+
+* LogScroll: the log's rows up one in both screens, each row taking
+* the next as wide as the longer of the two (lsq, 4 characters a
+* step), and the bottom row cleared
+LogScroll
+        jsr     TxPgs           the shown screen's, then the hidden
+        pshs    b               one's (slot 5 left as MapBack has it)
+        bsr     lsc_one
+        puls    a
+        bsr     lsc_one
+        ldx     #loglen         the lengths move up too
+lsc_l   lda     1,x
+        sta     ,x+
+        cmpx    #loglen+LOGN-1
+        blo     lsc_l
+        clr     ,x
+        rts
+lsc_one sta     $FFA5
+        clr     li
+lsc_r   ldx     #loglen
+        ldb     li
+        abx
+        lda     ,x
+        cmpa    1,x
+        bhs     lsc_1
+        lda     1,x
+lsc_1   tsta
+        beq     lsc_n
+        adda    #3              characters -> steps of 4
         lsra
         lsra
         sta     lpairs
-        lda     li              destination row address
-        lsla
-        lsla
-        lsla
-        adda    #LOGTOP
-        ldb     #STRIDE
+        lda     li              the row's address
+        ldb     #160
         mul
-        addd    #SCREEN
-        std     ldst
-        lda     #7
-        sta     lrows
-        ldb     lpairs          the unrolled copy for that many
-        lslb                    pairs, and how far before the row
-        ldx     #lsqt           its offsets start
-        ldx     b,x
-        stx     lseq
-        lda     #20
-        suba    lpairs
-        ldb     #8
-        mul
-        std     ladj
-        tst     is6309          a 6309 copies each row with TFM
-        bne     ls_r63
-ls_row  ldd     ldst
+        addd    #TXTA
         tfr     d,x
-        leau    8*STRIDE,x      source: one text line lower
-        subd    ladj
-        tfr     d,x
-        ldy     lseq
-        jsr     ,y
-        ldd     ldst
-        addd    #STRIDE
-        std     ldst
-        dec     lrows
-        bne     ls_row
-        bra     ls_nx
-* 6309: TFM X+,Y+ moves W bytes at 3 cycles each (the unrolled copy
-* above takes about 5.5)
-ls_r63  lda     lpairs          bytes = groups * 8
-        ldb     #8
-        mul
-        std     lbytes
-ls_r6   ldy     ldst            to: this row
-        leax    8*STRIDE,y      from: a text line lower
-        fcb     $10,$B6         LDW lbytes
-        fdb     lbytes
-        fcb     $11,$38,$12     TFM X+,Y+
-        ldd     ldst
-        addd    #STRIDE
-        std     ldst
-        dec     lrows
-        bne     ls_r6
-ls_nx   inc     li
+        leau    160,x           the next row
+lsc_cp  pulu    d,y             4 characters a pass
+        std     ,x
+        sty     2,x
+        pulu    d,y
+        std     4,x
+        sty     6,x
+        leax    8,x
+        dec     lpairs
+        bne     lsc_cp
+lsc_n   inc     li
         lda     li
-        cmpa    #6
-        lblo    ls_lp
-        lda     loglen+6        clear what the bottom line held
-        beq     ls_c
-        sta     rw
-        clr     rx
-        lda     #LOGBOT
-        sta     ry
-        lda     #8
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        clr     loglen+6
-ls_c    rts
+        cmpa    #LOGN-1
+        blo     lsc_r
+        ldb     loglen+LOGN-1   the bottom row: spaces
+        beq     lsc_x
+        ldx     #TXTA+(LOGN-1)*160
+        lda     #$20
+        pshs    b
+        clrb
+lsc_c   std     ,x++
+        dec     ,s
+        bne     lsc_c
+        leas    1,s
+lsc_x   rts
 
 ********************************************************************
 * Status bar (rows 193-224, the extra lines of the 225-line mode).
@@ -5245,27 +5021,24 @@ DrawStatus jsr     KeyPeek
         sta     ocomp
         lsla                    (in eighths of a turn)
         jsr     Compass
-st_top  lda     hp              --- top half: health and torch
-        sta     sg1
-        lda     fuel
-        sta     sg1+2
-        ldx     #sg1
-        ldu     #osg1
-        jsr     SigChg
-        lbeq    st_bot
-        ldu     #stclr1         clear, frames
-        jsr     DrawRects
+st_top  lda     hp              --- health, only when it changed
+        cmpa    osg1
+        lbeq    st_tch
+        ldb     osg1
+        sta     osg1
         clr     cdark           (the view may have left it set: the
 *                               icons would lose all but their gold)
-        ldd     #1*256+196      heart
-        std     gx
-        ldd     #4*256+10
-        std     gw
-        ldu     #shheart
-        jsr     DrawShape
-        lda     #7              HP bar: one byte per hit point
+        cmpb    #$FF            first time (or the panel redrawn):
+        bne     st_h1           the row, its frame and the heart
+        ldu     #pnlhp
+        jsr     DrawRects
+        ldu     #pi_hrt
+        jsr     Blit
+st_h1   ldu     #pnlhpi         the bar's inside, then the bar: one
+        jsr     DrawRects       byte per hit point
+        lda     #107
         sta     rx
-        lda     #198
+        lda     #24
         sta     ry
         lda     hp
         jsr     min1
@@ -5286,28 +5059,40 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #40             "nn/30"
-        ldb     #198
+st_b2   jsr     st_col          "nn/30" right of it
+        ldd     #140*256+23
         std     tcol
-        lda     #10
-        clrb
-        jsr     SetColors
         lda     hp
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-        ldd     #62*256+195     torch: lit or burnt out
-        std     gx
-        ldd     #4*256+12
-        std     gw
-        ldu     #shtorch
+st_tch  lda     fuel            --- the torch, only when it changed
+        cmpa    osg1+2
+        lbeq    st_bot
+        ldb     osg1+2
+        sta     osg1+2
+        clr     cdark
+        cmpb    #$FF            first time: the row and its frame
+        bne     st_t0
+        ldu     #pnltc
+        jsr     DrawRects
+        bra     st_ti
+st_t0   tstb                    the icon only when the torch goes
+        beq     st_ti           out or is lit again
+        tsta
+        bne     st_tb
+st_ti   ldu     #pnltci
+        jsr     DrawRects
+        ldu     #pi_trc         lit or burnt out
         tst     fuel
         bne     st_t1
-        ldu     #shtorch0
-st_t1   jsr     DrawShape
-        lda     #68             fuel bar: 30 bytes for a fresh
-        sta     rx              torch (100), like the HP bar
-        lda     #198
+        ldu     #pi_tr0
+st_t1   jsr     Blit
+st_tb   ldu     #pnltcb         the bar's inside, then the bar: 30
+        jsr     DrawRects       bytes for a fresh torch (99)
+        lda     #107
+        sta     rx
+        lda     #38
         sta     ry
         lda     #6
         sta     rh
@@ -5324,7 +5109,17 @@ st_t1   jsr     DrawShape
         lda     #$DD
 st_t3   sta     rc
         jsr     FillRect
-st_t2
+st_t2   jsr     st_col          "nn%" right of it, as the HP
+        ldd     #140*256+37
+        std     tcol
+        lda     fuel
+        jsr     PutNum2
+        lda     #'%
+        jsr     PutChar
+        bra     st_bot
+st_col  lda     #10             the figures: white on the panel
+        ldb     #8
+        jmp     SetColors
 st_bot  jsr     Look            --- bottom half: what is ahead
         ldd     akind
         std     sg2
@@ -5336,7 +5131,9 @@ st_bot  jsr     Look            --- bottom half: what is ahead
         lbeq    st_x
         ldu     #stclr2
         jsr     DrawRects
-        ldd     #1*256+211      the icon
+        lda     #7              (and the words' row)
+        jsr     TxtClr
+        ldd     #100*256+76     the icon, left of the compass
         std     gx
         ldd     #6*256+12
         std     gw
@@ -5363,8 +5160,8 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   lda     #12             the words
-        ldb     #213
+st_i3   clra                    the words: text row 7
+        ldb     #AHROW
         std     tcol
         lda     #15
         clrb
@@ -5382,9 +5179,7 @@ st_i3   lda     #12             the words
         lsla
         ldu     a,x
         jsr     PutStr
-        lda     tcol            (a space)
-        adda    #3
-        sta     tcol
+        inc     tcol            (a space)
         lda     ahp
         jsr     PutNum
         ldu     #s_hp
@@ -5511,121 +5306,91 @@ iconptr fdb     0,shwall,0,shdoor,shlockd,shopen,shstair,shkey,shtrap
         fdb     obpot
 aheadw  fdb     s_pass,s_wall,0,s_door,s_lock,s_open,s_stair,s_key,s_trap
         fdb     s_torch,0,s_dark,s_pot
-stclr1  fcb     0,193,132,15,$00    top half of the bar (the compass
-*                                   is right of it)
-        fcb     6,197,32,8,$55      HP bar frame
-        fcb     7,198,30,6,$00
-        fcb     67,197,32,8,$55     torch fuel frame, the same size
-        fcb     68,198,30,6,$00
+pnlhp   fcb     97,20,62,13,$88     the health row, in the panel
+        fcb     106,23,32,8,$55     its bar's frame
+        fcb     $FF
+pnlhpi  fcb     107,24,30,6,$00     the bar's inside
+        fcb     $FF
+pnltc   fcb     97,33,62,15,$88     the torch row
+        fcb     106,37,32,8,$55     its bar's frame, the same size
+        fcb     $FF
+pnltci  fcb     98,34,6,14,$88      the torch icon's place
+        fcb     $FF
+pnltcb  fcb     107,38,30,6,$00     the bar's inside
         fcb     $FF
 * Compass: A = heading in eighths of a turn (0 N, 1 NE, 2 E ...).
-* A compass rose at the right of the status bar: N, E, S, W round a
+* A compass rose in the panel, right: N, E, S, W round a
 * cross, with small marks between them; the arm you head along is
 * yellow, and its letter too.
-Compass sta     chead
-        ldu     #crose
-        jsr     DrawRects
-        ldx     #carm
+Compass sta     chead           (A: your way in eighths of a turn)
+        ldu     #crose          the rose: four long arms, the north
+        jsr     DrawRects       tipped red, and four diagonals
+        ldx     #carm           then your way's arm in yellow
         lda     chead
         lsla
         ldu     a,x
-        jsr     DrawRects
-        ldu     #cletr          the letters
-        clr     mt
-cp_lp   lda     ,u+
-        sta     tcol
-        lda     ,u+
-        sta     trow
-        lda     #4              light grey, or yellow for your way
-        ldb     mt
-        lslb
-        cmpb    chead
-        bne     cp_1
-        lda     #11
-cp_1    clrb
-        pshs    u
-        jsr     SetColors
-        puls    u
-        lda     ,u+
-        pshs    u
-        jsr     PutChar
-        puls    u
-        inc     mt
-        lda     mt
-        cmpa    #4
-        blo     cp_lp
-        rts
-crose   fcb     133,193,27,32,$00   clear
-        fcb     147,202,1,6,$55     N arm
-        fcb     148,208,7,2,$55     E arm
-        fcb     147,210,1,6,$55     S arm
-        fcb     139,208,8,2,$55     W arm
-        fcb     150,202,1,2,$55     marks: NE
-        fcb     151,200,1,2,$55
-        fcb     150,214,1,2,$55     SE
-        fcb     151,216,1,2,$55
-        fcb     144,214,1,2,$55     SW
-        fcb     143,216,1,2,$55
-        fcb     144,202,1,2,$55     NW
-        fcb     143,200,1,2,$55
-        fcb     147,208,1,2,$AA     hub
+        jmp     DrawRects
+crose   fcb     139,98,21,30,$00   clear
+        fcb     151,100,1,12,$55    N arm
+        fcb     150,108,1,4,$05     (wider near the hub)
+        fcb     152,108,1,4,$50
+        fcb     151,114,1,12,$55    S arm
+        fcb     150,114,1,4,$05
+        fcb     152,114,1,4,$50
+        fcb     152,112,7,2,$55     E arm
+        fcb     144,112,7,2,$55     W arm
+        fcb     153,109,1,2,$55     NE
+        fcb     154,107,1,2,$55
+        fcb     155,105,1,2,$55
+        fcb     153,115,1,2,$55     SE
+        fcb     154,117,1,2,$55
+        fcb     155,119,1,2,$55
+        fcb     149,115,1,2,$55     SW
+        fcb     148,117,1,2,$55
+        fcb     147,119,1,2,$55
+        fcb     149,109,1,2,$55     NW
+        fcb     148,107,1,2,$55
+        fcb     147,105,1,2,$55
+        fcb     151,100,1,3,$DD     north's tip, red
+        fcb     151,112,1,2,$AA     hub
         fcb     $FF
 carm    fdb     ca_n,ca_ne,ca_e,ca_se,ca_s,ca_sw,ca_w,ca_nw
-ca_n    fcb     147,202,1,6,$BB
-        fcb     146,203,1,2,$0B
-        fcb     148,203,1,2,$B0
+ca_n    fcb     151,103,1,9,$BB
         fcb     $FF
-ca_e    fcb     148,208,7,2,$BB
-        fcb     153,207,1,4,$BB
+ca_e    fcb     152,112,7,2,$BB
         fcb     $FF
-ca_s    fcb     147,210,1,6,$BB
-        fcb     146,213,1,2,$0B
-        fcb     148,213,1,2,$B0
+ca_s    fcb     151,114,1,12,$BB
         fcb     $FF
-ca_w    fcb     139,208,8,2,$BB
-        fcb     140,207,1,4,$BB
+ca_w    fcb     144,112,7,2,$BB
         fcb     $FF
-ca_ne   fcb     148,206,1,2,$BB
-        fcb     149,204,1,2,$BB
-        fcb     150,202,1,2,$BB
-        fcb     151,200,1,2,$BB
+ca_ne   fcb     153,109,1,2,$BB
+        fcb     154,107,1,2,$BB
+        fcb     155,105,1,2,$BB
         fcb     $FF
-ca_se   fcb     148,210,1,2,$BB
-        fcb     149,212,1,2,$BB
-        fcb     150,214,1,2,$BB
-        fcb     151,216,1,2,$BB
+ca_se   fcb     153,115,1,2,$BB
+        fcb     154,117,1,2,$BB
+        fcb     155,119,1,2,$BB
         fcb     $FF
-ca_sw   fcb     146,210,1,2,$BB
-        fcb     145,212,1,2,$BB
-        fcb     144,214,1,2,$BB
-        fcb     143,216,1,2,$BB
+ca_sw   fcb     149,115,1,2,$BB
+        fcb     148,117,1,2,$BB
+        fcb     147,119,1,2,$BB
         fcb     $FF
-ca_nw   fcb     146,206,1,2,$BB
-        fcb     145,204,1,2,$BB
-        fcb     144,202,1,2,$BB
-        fcb     143,200,1,2,$BB
+ca_nw   fcb     149,109,1,2,$BB
+        fcb     148,107,1,2,$BB
+        fcb     147,105,1,2,$BB
         fcb     $FF
-cletr   fcb     146,194,'N         column, row, letter: N E S W
-        fcb     156,205,'E
-        fcb     146,217,'S
-        fcb     136,205,'W
-stclr2  fcb     0,208,132,17,$00    bottom half
+stclr2  fcb     99,75,8,14,$88      the AHEAD icon
         fcb     $FF
 
 ********************************************************************
 * Info panel
 ********************************************************************
 DrawStatic
-        jsr     PrintAt
-        fcb     113,6,11,8
-        fcc     "ADVENTURER"
-        fcb     0
-        jsr     PrintAt
-        fcb     119,112,12,8
-        fcc     "? HELP"
-        fcb     0
+        lda     #8              the status row: blank, then its
+        jsr     TxtClr          words
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
+        cmpa    #$FF
         beq     ds_x
         sta     tcol
         ldd     ,u++            row, colour
@@ -5678,34 +5443,124 @@ ts_pg   sta     ,x+
         sta     stm+2
         rts
 
-labels  fcb     100,24,10
-        fcc     "LEVEL"
+DrawInfoD
+        jsr     KeyPeek
+        ldu     #infotab
+di_lp   ldx     ,u
+        beq     di_x
+        lda     ,x
+        ldx     2,u
+        cmpa    ,x
+        beq     di_nx
+        sta     ,x
+        pshs    a,u
+        ldd     4,u
+        sta     tcol
+        stb     trow
+        lda     6,u
+        ldb     #8
+        jsr     SetColors
+        puls    a,u
+        pshs    u
+        ldb     7,u
+        bne     di_1
+        jsr     PutNum2
+        bra     di_d
+di_1    jsr     PutNum
+di_d    puls    u
+di_nx   leau    8,u
+        bra     di_lp
+di_x    tst     tsonly          (only the time: done)
+        lbne    di_r
+        lda     wpn             the weapon in hand: icon and name
+        cmpa    swpn
+        lbeq    di_r
+        sta     swpn
+        inc     jfill           (journalled: both screens)
+        ldu     #pwclr
+        jsr     DrawRects
+        ldx     #pwicon
+        lda     wpn
+        lsla
+        ldu     a,x
+        jsr     Blit
+        ldu     #pi_key         a key and a potion, their counts
+        jsr     Blit            beside them (infotab)
+        ldu     #pi_pot
+        jsr     Blit
+        ldu     #pi_spt         and a spare torch
+        jsr     Blit
+        clr     jfill           (the name: the status row, not
+        lda     #45             journalled)
+        ldb     #STROW
+        std     tcol
+        lda     #14
+        ldb     #8
+        jsr     SetColors
+        ldx     #wnames
+        lda     wpn
+        lsla
+        ldu     a,x
+di_wn   lda     ,u+             in capitals, padded to 6
+        beq     di_wp
+        cmpa    #'a
+        blo     di_w1
+        suba    #$20
+di_w1   jsr     PutChar
+        bra     di_wn
+di_wp   lda     tcol
+        cmpa    #51
+        bhs     di_r
+        lda     #32
+        jsr     PutChar
+        bra     di_wp
+di_r    rts
+pwicon  fdb     pi_dag,pi_swd,pi_axe   the weapons' panel icons
+pwclr   fcb     98,50,6,12,$88      the weapon's icon
+        fcb     $FF
+
+infotab fdb     level,slev      (the status rows' columns)
+        fcb     6,STROW,10,0
+        fdb     kills,skil
+        fcb     16,STROW,10,0
+        fdb     steps,sstp
+        fcb     26,STROW,15,0
+        fdb     keys,skey       (the panel: beside the key and the
+        fcb     114,52,10,1     potion icons, in pixels; white as
+        fdb     pots,spot       the bars' figures; tools/panelicons.py
+        fcb     127,52,10,1     has the icons' places)
+        fdb     tors,stor
+        fcb     140,52,10,1
+tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
+        fcb     35,STROW,14,0   are labels)
+        fdb     clock+2,stm+1
+        fcb     38,STROW,14,0
+        fdb     clock+1,stm+2
+        fcb     41,STROW,14,0
+        fdb     0
+
+labels  fcb     0,STROW,10      the status row (text row 8): column,
+        fcc     "LEVEL"         row, colour, words ($FF ends)
         fcb     0
-        fcb     100,34,11
-        fcc     "KEYS"
-        fcb     0
-        fcb     100,44,10
+        fcb     10,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     100,60,15
-        fcc     "POS  X"
-        fcb     0
-        fcb     124,60,15
-        fcc     " Y"
-        fcb     0
-        fcb     100,70,15
+        fcb     20,STROW,15
         fcc     "STEPS"
         fcb     0
-        fcb     100,80,14
+        fcb     30,STROW,14
         fcc     "TIME"
         fcb     0
-        fcb     134,80,14
+        fcb     37,STROW,14
         fcc     ":"
         fcb     0
-        fcb     143,80,14
+        fcb     40,STROW,14
         fcc     ":"
         fcb     0
+        fcb     73,STROW,12
+        fcc     "? HELP"
         fcb     0
+        fcb     $FF
 
 ********************************************************************
 * Data
@@ -5719,13 +5574,12 @@ palette
         fcb     $00,$01,$10,$06,$38,$07,$15,$2D
         fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
 
-rects   fcb     0,0,160,225,$00     clear the screen
-        fcb     0,192,160,1,$99     rule above the status bar
+rects   fcb     0,0,160,200,$00     clear the screen (200 lines: the
+*                               5th page, $34/$3F, is free; see mp_0)
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
-        fcb     0,128,160,1,$99     rule above the message log
         fcb     $FF
-mapedge fcb     0,0,1,128,$99       a frame round the map: left
-        fcb     95,0,1,128,$99      right (the log's rule is below)
+mapedge fcb     95,0,1,128,$99      the map's edge on its right, by the
+*                                   panel (the rule is below it)
         fcb     $FF
 
 * Ceiling and floor bands, band heights and the view tables are made
@@ -5795,27 +5649,27 @@ mnames  fdb     mn_rat,mn_snk,mn_slm,mn_gob,mn_skl,mn_orc,mn_trl
         fdb     mn_spd,mn_imp,mn_wrt,mn_vmp
 * the types weakest first, as they come in deeper (mtype order)
 mpool   fcb     0,1,2,7,3,8,4,5,6,9,10
-mn_spd  fcc     "SPIDER"
+mn_spd  fcc     "spider"
         fcb     0
-mn_imp  fcc     "IMP"
+mn_imp  fcc     "imp"
         fcb     0
-mn_wrt  fcc     "WRAITH"
+mn_wrt  fcc     "wraith"
         fcb     0
-mn_vmp  fcc     "VAMPIRE"
+mn_vmp  fcc     "vampire"
         fcb     0
-mn_rat  fcc     "RAT"
+mn_rat  fcc     "rat"
         fcb     0
-mn_snk  fcc     "SNAKE"
+mn_snk  fcc     "snake"
         fcb     0
-mn_slm  fcc     "SLIME"
+mn_slm  fcc     "slime"
         fcb     0
-mn_skl  fcc     "SKELETON"
+mn_skl  fcc     "skeleton"
         fcb     0
-mn_gob  fcc     "GOBLIN"
+mn_gob  fcc     "goblin"
         fcb     0
-mn_orc  fcc     "ORC"
+mn_orc  fcc     "orc"
         fcb     0
-mn_trl  fcc     "TROLL"
+mn_trl  fcc     "troll"
         fcb     0
 mhpini  fcb     5,6,8,9,11,14,20,7,10,15,22  hit points
 mdmg    fcb     2,3,2,3,4,5,7,3,4,6,8       most damage per hit
@@ -5836,9 +5690,6 @@ shtorch fcb     112,96,144,255,$EE
         fcb     80,16,176,96,$BB
         fcb     112,32,144,80,$DD
         fcb     $FF
-shtorch0 fcb    112,96,144,255,$EE
-        fcb     96,64,160,96,$55
-        fcb     $FF
 shdagger fcb    112,64,144,160,$AA
         fcb     64,160,192,176,$BB
         fcb     112,176,144,255,$EE
@@ -5850,13 +5701,6 @@ shsword fcb     112,0,144,176,$AA
 shaxe   fcb     112,32,144,255,$EE
         fcb     32,16,128,112,$AA
         fcb     16,32,32,96,$AA
-        fcb     $FF
-shheart fcb     32,32,112,96,$DD
-        fcb     144,32,224,96,$DD
-        fcb     16,64,240,144,$DD
-        fcb     48,144,208,192,$DD
-        fcb     80,192,176,224,$DD
-        fcb     112,224,144,255,$DD
         fcb     $FF
 shdoor  fcb     32,0,224,255,$EE
         fcb     32,0,48,255,$00
@@ -6042,145 +5886,157 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
-m_nosnd fcc     "SOUND SAMPLES NOT LOADED ("
+m_nosnd fcc     "Sound samples not loaded ("
 m_nsc   fcc     "0)."
         fcb     0
-m_hello1 fcc    "WELCOME. THE WAY OUT IS TEN LEVELS DOWN."
+m_hello1 fcc    "Welcome. The way out is ten levels down."
         fcb     0
-m_enter fcc     "ARROWS MOVE, SPACE FIGHTS. ? FOR HELP."
+m_enter fcc     "Arrows move, SPACE fights. ? for help."
         fcb     0
-m_avoid fcc     "YOU STEP AROUND THE TRAP."
+m_avoid fcc     "You step around the trap."
         fcb     0
-m_youhit fcc    "YOU HIT THE "
+m_youhit fcc    "You hit the "
         fcb     0
-m_ymiss fcc     "YOU MISS THE "
+m_ymiss fcc     "You miss the "
         fcb     0
-m_the   fcc     "THE "
+m_the   fcc     "The "
         fcb     0
-m_dies  fcc     " DIES."
+m_dies  fcc     " dies."
         fcb     0
-m_win   fcc     "DAYLIGHT! YOU ARE FREE."
+m_win   fcc     "Daylight! You are free."
         fcb     0
-m_upon  fcc     " IS UPON YOU!"
+m_upon  fcc     " is upon you!"
         fcb     0
-m_block fcc     " BLOCKS YOUR WAY!"
+m_block fcc     " blocks your way!"
         fcb     0
-m_sndon fcc     "SOUND ON."
+m_sndon fcc     "Sound on."
         fcb     0
-m_sndof fcc     "SOUND OFF."
+m_sndof fcc     "Sound off."
         fcb     0
-m_smon  fcc     "SMOOTH STEPS ON."
+m_smon  fcc     "Smooth steps on."
         fcb     0
-m_smoff fcc     "SMOOTH STEPS OFF: ONE FRAME A MOVE."
+m_smoff fcc     "Smooth steps off: one frame a move."
         fcb     0
-m_6309  fcc     "6309 FOUND: NATIVE MODE."
+m_6309  fcc     "6309 found: native mode."
         fcb     0
-m_swing fcc     "YOU SWING AT EMPTY AIR."
+m_swing fcc     "You swing at empty air."
         fcb     0
-m_hits  fcc     " HITS YOU FOR "
+m_hits  fcc     " hits you for "
         fcb     0
-m_miss  fcc     " MISSES."
+m_miss  fcc     " misses."
         fcb     0
 m_dot   fcc     "."
         fcb     0
-m_trap  fcc     "A SPIKE TRAP HITS YOU FOR "
+m_trap  fcc     "A spike trap hits you for "
         fcb     0
-m_desc  fcc     "YOU DESCEND TO LEVEL "
+m_desc  fcc     "You descend to level "
         fcb     0
 s_max   fcc     "/30"
         fcb     0
-s_ahead fcc     "AHEAD: "
+s_ahead fcc     "Ahead: "
         fcb     0
 s_hp    fcc     " HP"
         fcb     0
 s_comma fcc     ", "
         fcb     0
-s_away  fcc     " AWAY"
+s_away  fcc     " away"
         fcb     0
-s_pass  fcc     "AN OPEN PASSAGE"
+s_pass  fcc     "an open passage"
         fcb     0
-s_dark  fcc     "DARKNESS"
+s_dark  fcc     "darkness"
         fcb     0
-s_wall  fcc     "A WALL"
+s_wall  fcc     "a wall"
         fcb     0
-s_door  fcc     "A DOOR"
+s_door  fcc     "a door"
         fcb     0
-s_lock  fcc     "A LOCKED DOOR"
+s_lock  fcc     "a locked door"
         fcb     0
-s_open  fcc     "AN OPEN DOOR"
+s_open  fcc     "an open door"
         fcb     0
-s_stair fcc     "STAIRS DOWN"
+s_stair fcc     "stairs down"
         fcb     0
-s_key   fcc     "A KEY"
+s_key   fcc     "a key"
         fcb     0
-s_trap  fcc     "A TRAP"
+s_trap  fcc     "a trap"
         fcb     0
-s_torch fcc     "A TORCH"
+s_torch fcc     "a torch"
         fcb     0
-s_pot   fcc     "A POTION"
+s_pot   fcc     "a potion"
         fcb     0
-s_a     fcc     "A "
+s_a     fcc     "a "
         fcb     0
-m_lower fcc     "YOUR TORCH BURNS LOWER."
+m_lower fcc     "Your torch burns lower."
         fcb     0
-m_flick fcc     "YOUR TORCH IS FLICKERING."
+m_flick fcc     "Your torch is flickering."
         fcb     0
-m_out   fcc     "YOUR TORCH BURNS OUT. IT IS DARK!"
+m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
-m_torch fcc     "YOU LIGHT A FRESH TORCH."
+m_torch fcc     "You light a fresh torch."
         fcb     0
-m_pot   fcc     "YOU DRINK A HEALING POTION."
+m_lockdu fcc    "The door is locked. U unlocks it."
+        fcb     0
+m_nolock fcc    "There's no locked door ahead."
+        fcb     0
+m_ttake fcc     "You pick up a spare torch."
+        fcb     0
+m_tfull fcc     "You can't carry another torch."
+        fcb     0
+m_notor fcc     "You have no spare torch."
+        fcb     0
+m_pot   fcc     "You drink a healing potion."
+        fcb     0
+m_ptake fcc     "You pick up a healing potion."
+        fcb     0
+m_pfull fcc     "You can't carry another potion."
+        fcb     0
+m_nopot fcc     "You have no potion to drink."
         fcb     0
 s_ldng  fcc     "LOADING..."        (the loading screen's)
         fcb     0
-m_take  fcc     "YOU TAKE THE "
+m_take  fcc     "You take the "
         fcb     0
-m_leave fcc     "YOU LEAVE THE "
+m_leave fcc     "You leave the "
         fcb     0
 * Weapons: DAGGER, SWORD, AXE
 wnames  fdb     wn_dag,wn_swd,wn_axe
-wn_dag  fcc     "DAGGER"
+wn_dag  fcc     "dagger"
         fcb     0
-wn_swd  fcc     "SWORD"
+wn_swd  fcc     "sword"
         fcb     0
-wn_axe  fcc     "AXE"
+wn_axe  fcc     "axe"
         fcb     0
 wdmg    fcb     5,2,6,3,7,4         damage: range, least
 whit    fcb     0,1,1               to hit: what each weapon adds
 wshape  fdb     shdagger,shsword,shaxe
-m_open  fcc     "YOU OPEN THE DOOR."
+m_open  fcc     "You open the door."
         fcb     0
-m_locked fcc    "THE DOOR IS LOCKED. FIND A KEY."
+m_locked fcc    "The door is locked. Find a key."
         fcb     0
-m_unlock fcc    "YOU UNLOCK THE DOOR WITH A KEY."
+m_unlock fcc    "You unlock the door with a key."
         fcb     0
-m_key   fcc     "YOU PICK UP A KEY."
+m_key   fcc     "You pick up a key."
         fcb     0
-m_spot  fcc     "YOU SPOT A TRAP AHEAD!"
+m_spot  fcc     "You spot a trap ahead!"
         fcb     0
-m_found fcc     "YOUR SEARCH REVEALS A TRAP!"
+m_found fcc     "Your search reveals a trap!"
         fcb     0
-m_secret fcc    "YOU FIND A SECRET DOOR!"
+m_secret fcc    "You find a secret door!"
         fcb     0
-m_hollow fcc    "THIS WALL SOUNDS HOLLOW..."
+m_hollow fcc    "This wall sounds hollow..."
         fcb     0
-m_nothing fcc   "YOU SEARCH BUT FIND NOTHING."
+m_nothing fcc   "You search but find nothing."
         fcb     0
-m_dead  fcc     "YOU HAVE DIED."
+m_dead  fcc     "You have died."
         fcb     0
-m_fwd   fcc     "YOU WALK FORWARD."
+m_fwd   fcc     "You walk forward."  (not shown: picks the step sound)
         fcb     0
-m_back  fcc     "YOU STEP BACK."
+m_back  fcc     "You step back."
         fcb     0
-m_left  fcc     "YOU TURN LEFT."
+m_mapon fcc     "You unfold your map."
         fcb     0
-m_right fcc     "YOU TURN RIGHT."
+m_mapoff fcc    "You put the map away."
         fcb     0
-m_mapon fcc     "YOU UNFOLD YOUR MAP."
-        fcb     0
-m_mapoff fcc    "YOU PUT THE MAP AWAY."
-        fcb     0
-m_bump  fcc     "OUCH! A WALL BLOCKS THE WAY."
+m_bump  fcc     "Ouch! A wall blocks the way."
         fcb     0
 
 * Player state
@@ -6188,6 +6044,34 @@ ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs
+* the split screen and the sound's timer (see FqSlow, FirqS)
+sndvec  fdb     FirqN           the sound's FIRQ (the vector after a split)
+sndv    fdb     FirqNT          its timer part
+sndq    fdb     0               a sound to start at VBORD: its FIRQ,
+sndqt   fdb     0               its timer part, its period (0: none)
+sndqp   fcb     0
+sqrn    fcb     0               and its restart's first count and the
+sqrl    fcb     0               periods after (as rstn, rstl)
+per     fcb     0               lines between sound samples (0: none)
+frq     fcb     0               lines a frame: per's in it, and left over
+frr     fcb     0
+frl     fdb     263             lines a frame (SplitIni measures it)
+scnt    fcb     0               timer events before the split's
+sm      fcb     0               lines from that event to the split's line
+spon    fcb     0               the split is on
+splv    fdb     FirqZ           the split's FIRQ: FirqS, or FirqZ (off)
+vmode   fdb     GFXFUL          $FF98/$FF99 at each VBORD
+rstn    fcb     0               VBORD: restart the timer with this (0: no)
+rstl    fcb     0               and these lines (less 1+cald) after
+cald    fcb     0               1 on a 1986 GIME (its timer counts n+2)
+adj     fcb     0               the split moved by keys (lines)
+dadj    fcb     0               a move not yet applied (a sound playing)
+ptab    rmb     16              for periods 2-5 (PtabMk): a frame in
+*                               periods and lines over (frq, frr), the
+*                               split's event counted from the first
+*                               after a restart and the lines after it
+vbcnt   fcb     0               VBORDs
+fzt     fcb     0               FirqS: a tick taken at its end
 lsec    fcb     $FF             the second the panel last showed
 tsonly  fcb     0               DrawInfoD: the time only (TimeShow)
 posx    fcb     1
@@ -6222,8 +6106,10 @@ wcnt    fcb     0                   and the columns left
 mwall   fcb     0                   this square a wall,
 mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
+spot    fcb     $FF                 potions the panel shows
+stor    fcb     $FF                 spare torches the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
-fuel    fcb     100                 torch: steps left
+fuel    fcb     FRESH               torch: steps left
 wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe
 wcptr   fdb     wl3                 shading tables in use
 bgmid   fdb     bgh3
@@ -6231,7 +6117,9 @@ osg2    fcb     $FF,$FF,$FF,$FF
 jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
-loglen  fcb     0,0,0,0,0,0,0       text length of each log line
+pots    fcb     0                   potions carried (0-MAXPOT)
+tors    fcb     0                   spare torches carried (0-MAXTOR)
+loglen  fcb     0,0,0,0,0,0,0       characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
@@ -6252,19 +6140,15 @@ tcol    rmb     1
 trow    rmb     1
 fg      rmb     1
 bg      rmb     1
-lseq    rmb     2               LogScroll: copy entry
-ladj    rmb     2               LogScroll: offset adjustment
 scok    rmb     1               ctab/ntab are built (for fg/bg)
 rowcnt  rmb     1
 wcount  rmb     1
 fpat    rmb     2
 li      rmb     1
-lsave   rmb     7
 hskip   rmb     1
 hdst    rmb     2
 ssave   rmb     2
 lpairs  rmb     1
-lrows   rmb     1
 lcnt    rmb     1
 ldst    rmb     2
 frem    rmb     1
@@ -6320,7 +6204,6 @@ gw      rmb     1
 gh      rmb     1
 sfirst  rmb     1
 dq      rmb     1
-sg1     rmb     4                   hp, facing, fuel, weapon
 sg2     rmb     0                   akind, adist, amon, ahp
 akind   rmb     1
 adist   rmb     1
@@ -6407,7 +6290,6 @@ tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
 nosmth  rmb     1               1: no in-between frames (T)
-lbytes  rmb     2               LogScroll (6309): bytes a row
 is6309  rmb     1               running on a 6309, in native mode
 htn     rmb     1               HtGen: faces left in a cell
 htst    rmb     2               HtGen: this face's table
@@ -6499,18 +6381,28 @@ ramend
 ********************************************************************
 * The sound player. Loads at $5300 (where the level's arrays go
 * later), runs from low RAM (LOWRUN), copied there at start. The GIME
-* timer's FIRQ, 3,000 times a second while a sound
+* timer's FIRQ, every PSYN lines (3,140 times a second) while a sound
 * plays, makes one sample: a square wave or noise at the part's pitch
 * and volume, out to the 6-bit DAC. Every STICK samples the pitch and
 * volume move on, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
+* Each sound FIRQ starts the same way: anything but the timer alone
+* (a VBORD) goes to FqSlow; then the timer part (FirqT here) counts
+* the events to the split's and puts its FIRQ in the vector for it.
 ********************************************************************
         org     IMGORG
 lowimg
         phase   LOWRUN
-Firq    std     fsv
+Firq    std     <fsv
         lda     $FF93           acknowledge the timer
-        ldd     fph
+        anda    #$3F            (bits 6-7 aren't flags)
+        cmpa    #$20            (anything else: FqSlow)
+        lbne    FqSlow
+FirqT   dec     scnt            the next event is the split's?
+        bne     fq_go
+        ldd     splv
+        std     $FEF5
+fq_go   ldd     fph
         addd    fstep
         std     fph
         bcc     fq_1
@@ -6546,7 +6438,7 @@ fq_w    anda    #$FC            (the DAC is bits 2-7)
         sta     $FF20
         dec     fcnt
         beq     fq_t
-        ldd     fsv
+        ldd     <fsv
         rti
 fq_t    pshs    x,y             a tick: pitch and volume move on
         lda     #STICK
@@ -6611,14 +6503,14 @@ fq_u2   ldb     ,x+
         sta     fvol2
 fq_s    stx     sfxp
 fq_x    puls    x,y
-        ldd     fsv
+        ldd     <fsv
         rti
 fq_e    clr     fvol            (nothing playing: Growl may)
-        clr     $FF93           all done: no more FIRQs, and the DAC
-        lda     #$80            back to its middle
-        sta     $FF20
+        lda     #$80            all done: the DAC back to its middle,
+        sta     $FF20           and no sound from here (SndEnd)
         clr     fvol2
-        bra     fq_x
+        puls    x,y
+        jmp     SndEnd
 
 * Sfx: play sound A (1 up; 0: none), in place of anything playing
 Sfx     tsta
@@ -6629,9 +6521,9 @@ Sfx     tsta
         beq     sx_syn
         jsr     PcmTry
         bcs     sx_x
-sx_syn  pshs    d,x,cc
-        orcc    #$50
-        clr     fmus
+sx_syn  pshs    d,x,y,cc
+        jsr     SndStop         (what's playing stops now: no FIRQ
+        clr     fmus            touches its state after this)
         clr     fvol2
         deca
         lsla
@@ -6642,8 +6534,8 @@ sx_syn  pshs    d,x,cc
 * stops it), B semitones lower than written
 Music   tst     fquiet
         bne     sx_x
-        pshs    d,x,cc
-        orcc    #$50
+        pshs    d,x,y,cc
+        jsr     SndStop
         lslb
         negb
         sex
@@ -6661,28 +6553,21 @@ Music   tst     fquiet
         sta     fdvol2
 sx_go   stx     sfxp
         clr     fpcm
-        ldd     #Firq           the synthesizer's FIRQ (PcmPlay points
-        std     $FEF5           it at FirqP)
         lda     #1              (its first part starts at the first
         sta     fseg            sample)
         sta     fcnt
         clr     fvol
-        ldd     #SNDPER
-        stb     $FF95
-        sta     $FF94           (this starts it)
-        lda     #$20            its FIRQs on
-        sta     $FF93
-        puls    cc,d,x
+        ldx     #Firq           the synthesizer's FIRQ, from the next
+        ldy     #FirqT          VBORD (PcmPlay's is FirqP)
+        lda     #PSYN
+        jsr     SndQ
+        puls    cc,d,x,y
 sx_x    rts
 * SndOff: silence
-SndOff  pshs    a,cc
-        orcc    #$50
-        clr     $FF93
+SndOff  jsr     SndStop
         clr     fpcm
         clr     fvol2
-        lda     #$80
-        sta     $FF20
-        puls    a,cc,pc
+        rts
 
 * SndMsg: X = a message: play its sound, if it has one (keeps all)
 SndMsg  pshs    d,y
@@ -6701,61 +6586,61 @@ sn_x    puls    d,y,pc
 * drop, noise; 0 ends it
 sfxtab  fdb     sx_creak,sx_creak,sx_hurt,sx_pickup,sx_step,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle,sx_step
 sx_creak
-        fcb     6,25,154,255,1,84,4,0
-        fcb     5,19,160,0,219,76,4,0
-        fcb     12,23,229,255,19,68,4,0
+        fcb     6,24,117,255,12,84,4,0
+        fcb     5,18,192,0,209,76,4,0
+        fcb     12,22,212,255,30,68,4,0
         fcb     0
 sx_rattle
-        fcb     3,204,205,0,0,108,24,1
-        fcb     3,0,22,0,0,0,0,0
-        fcb     3,204,205,0,0,108,24,1
-        fcb     3,0,22,0,0,0,0,0
-        fcb     5,170,171,0,0,96,20,1
+        fcb     3,195,172,0,0,108,24,1
+        fcb     3,0,21,0,0,0,0,0
+        fcb     3,195,172,0,0,108,24,1
+        fcb     3,0,21,0,0,0,0,0
+        fcb     5,163,15,0,0,96,20,1
         fcb     0
 sx_thud
-        fcb     12,7,174,255,174,120,8,0
+        fcb     12,7,86,255,178,120,8,0
         fcb     0
 sx_knock
-        fcb     4,13,167,255,38,108,28,0
-        fcb     6,0,22,0,0,0,0,0
-        fcb     4,13,167,255,38,108,28,0
+        fcb     4,13,11,255,48,108,28,0
+        fcb     6,0,21,0,0,0,0,0
+        fcb     4,13,11,255,48,108,28,0
         fcb     0
 sx_hit
-        fcb     5,136,137,238,239,120,20,1
-        fcb     8,11,24,255,65,96,12,0
+        fcb     5,130,115,239,178,120,20,1
+        fcb     8,10,153,255,73,96,12,0
         fcb     0
 sx_swish
-        fcb     15,76,205,250,225,48,4,1
+        fcb     15,73,96,11,106,48,4,1
         fcb     0
 sx_hurt
-        fcb     18,20,123,255,74,120,8,0
+        fcb     18,19,145,255,82,120,8,0
         fcb     0
 sx_dies
-        fcb     32,35,215,255,10,112,4,0
+        fcb     32,34,62,255,21,112,4,0
         fcb     0
 sx_pickup
-        fcb     7,75,24,0,0,88,4,0
-        fcb     12,112,164,0,0,88,8,0
+        fcb     7,71,191,0,0,88,4,0
+        fcb     12,107,159,0,0,88,8,0
         fcb     0
 sx_found
-        fcb     7,56,82,0,0,88,4,0
-        fcb     7,75,24,0,0,88,4,0
-        fcb     13,93,222,0,0,88,8,0
+        fcb     7,53,207,0,0,88,4,0
+        fcb     7,71,191,0,0,88,4,0
+        fcb     13,89,175,0,0,88,8,0
         fcb     0
 sx_fizzle
-        fcb     40,0,0,0,218,80,4,1
+        fcb     40,244,151,250,179,80,4,1
         fcb     0
 sx_step
-        fcb     3,76,205,241,199,24,8,1
+        fcb     3,73,96,242,106,24,8,1
         fcb     0
 * the notes' phase steps, C1 to C6 (0: a rest)
 notes   fdb     0
-        fdb     714,757,802,850,900,954,1010,1070,1134,1201,1273,1349
-        fdb     1429,1514,1604,1699,1800,1907,2021,2141,2268,2403,2546,2697
-        fdb     2858,3028,3208,3398,3600,3815,4041,4282,4536,4806,5092,5395
-        fdb     5715,6055,6415,6797,7201,7629,8083,8563,9072,9612,10184,10789
-        fdb     11431,12110,12830,13593,14402,15258,16165,17127,18145,19224,20367,21578
-        fdb     22861
+        fdb     683,723,766,812,860,911,965,1023,1084,1148,1216,1289
+        fdb     1365,1446,1532,1623,1720,1822,1931,2045,2167,2296,2432,2577
+        fdb     2730,2893,3065,3247,3440,3644,3861,4091,4334,4592,4865,5154
+        fdb     5461,5785,6129,6494,6880,7289,7722,8182,8668,9184,9730,10308
+        fdb     10921,11571,12259,12987,13760,14578,15445,16363,17336,18367,19459,20616
+        fdb     21842
 * tdown: parts of ticks, tune note, bass note; 0: the end
 tdown
         fcb     16,34,15
@@ -6928,7 +6813,7 @@ GimeIni
 * mode, so the picture changes in one go; the colours last
         lda     #$80            graphics mode, 1 scan line per row
         sta     $FF98
-        lda     #$7E            225 lines, 160 bytes/row, 16 colours
+        lda     #$3E            200 lines, 160 bytes/row, 16 colours
         sta     $FF99
         clr     $FF9A           black border
         clr     $FF9C           no vertical fine scroll
@@ -6936,9 +6821,9 @@ GimeIni
         std     $FF9D
         clr     $FF9F           no HVEN, no horizontal offset
         lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
-        sta     $FF90           GIME FIRQs on (only the timer's: sound)
-        lda     #$20            MMU task 0; the timer at 3.58 MHz
-        sta     $FF91
+        sta     $FF90           GIME FIRQs on (timer and VBORD: the
+*                               split and the sound)
+        clr     $FF91           MMU task 0; the timer on the line clock
         clr     $FF92           no GIME IRQs
         clr     $FF93           no GIME FIRQs
         lda     #$39            $2000-$5FFF: the normal RAM pages
@@ -6995,7 +6880,7 @@ LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
         clr     scok
         clr     rx              all black
         clr     ry
-        ldd     #160*256+225
+        ldd     #160*256+200    (200 lines: the 5th page stays free)
         std     rw
         clr     rc
         jsr     FillRect
@@ -7364,572 +7249,365 @@ shtitle
         fcb     $FF
 
 tuneend
-* The sprites (monsters and things on the floor): loaded here, copied
-* at start to the view work page ($3C, at $C000 while the view is
-* drawn), after the grids and heights, at SPRPG
-sprimg
-        phase   SPRPG
-* --- sprites begin (generated by tools/sprites.py) ---
-* Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
-* a colour; $01 = the monster's colour; $BB parts show in the dark
-shrat   fcb     73,128,219,210,$01
-        fcb     37,155,73,210,$01
-        fcb     101,119,219,210,$01
-        fcb     55,137,238,183,$01
-        fcb     46,146,247,174,$01
-        fcb     27,174,37,201,$01
-        fcb     219,128,229,192,$01
-        fcb     46,201,201,210,$55
-        fcb     46,210,73,219,$55
-        fcb     155,210,183,219,$55
-        fcb     46,192,55,229,$55
-        fcb     192,101,210,119,$77
-        fcb     183,110,201,128,$77
-        fcb     37,219,64,229,$77
-        fcb     146,219,174,229,$77
-        fcb     9,192,27,201,$77
-        fcb     0,201,9,219,$77
-        fcb     192,219,210,229,$77
-        fcb     18,229,37,238,$77
-        fcb     210,110,219,119,$77
-        fcb     247,155,255,165,$77
-        fcb     9,219,18,229,$77
-        fcb     219,137,229,155,$00
-        fcb     210,146,219,155,$00
-        fcb     229,174,238,183,$AA
-        fcb     247,174,255,183,$AA
-        fcb     219,183,229,192,$AA
-        fcb     210,137,219,146,$BB
-        fcb     $FF
-shsnk   fcb     27,192,247,255,$01
-        fcb     110,37,165,101,$01
-        fcb     64,165,201,255,$01
-        fcb     91,55,183,82,$01
-        fcb     18,201,255,247,$01
-        fcb     128,110,146,255,$01
-        fcb     101,46,174,91,$01
-        fcb     119,146,155,255,$01
-        fcb     46,174,219,255,$01
-        fcb     110,155,165,255,$01
-        fcb     37,183,238,255,$01
-        fcb     9,229,18,247,$01
-        fcb     18,247,27,255,$01
-        fcb     18,238,255,247,$00
-        fcb     27,210,247,219,$00
-        fcb     46,183,229,192,$00
-        fcb     128,82,146,91,$00
-        fcb     101,64,110,73,$00
-        fcb     165,64,174,73,$00
-        fcb     137,110,146,128,$33
-        fcb     137,137,146,155,$33
-        fcb     155,192,165,210,$33
-        fcb     219,219,229,238,$33
-        fcb     128,128,137,137,$33
-        fcb     128,155,137,165,$33
-        fcb     119,165,128,174,$33
-        fcb     64,174,73,183,$33
-        fcb     91,174,101,183,$33
-        fcb     137,174,146,183,$33
-        fcb     165,174,174,183,$33
-        fcb     64,192,73,201,$33
-        fcb     110,192,119,201,$33
-        fcb     201,192,210,201,$33
-        fcb     46,201,55,210,$33
-        fcb     82,201,91,210,$33
-        fcb     119,201,128,210,$33
-        fcb     192,201,201,210,$33
-        fcb     229,201,238,210,$33
-        fcb     37,219,46,229,$33
-        fcb     82,219,91,229,$33
-        fcb     128,219,137,229,$33
-        fcb     174,219,183,229,$33
-        fcb     55,229,64,238,$33
-        fcb     110,229,119,238,$33
-        fcb     165,229,174,238,$33
-        fcb     101,55,119,64,$BB
-        fcb     155,55,165,73,$BB
-        fcb     165,55,174,64,$BB
-        fcb     110,64,119,73,$BB
-        fcb     128,101,146,110,$DD
-        fcb     119,110,128,119,$DD
-        fcb     146,110,155,119,$DD
-        fcb     $FF
-shslm   fcb     16,96,232,224,$01
-        fcb     48,48,184,224,$01
-        fcb     8,128,248,224,$01
-        fcb     72,32,144,240,$01
-        fcb     32,64,208,224,$01
-        fcb     0,160,255,224,$01
-        fcb     24,80,216,224,$01
-        fcb     8,112,240,224,$01
-        fcb     184,224,248,240,$22
-        fcb     8,224,56,240,$22
-        fcb     64,224,104,240,$22
-        fcb     136,224,176,240,$22
-        fcb     104,240,136,255,$22
-        fcb     0,192,8,224,$22
-        fcb     248,192,255,224,$22
-        fcb     8,208,16,240,$22
-        fcb     56,208,64,224,$22
-        fcb     176,208,184,224,$22
-        fcb     240,208,248,240,$22
-        fcb     40,240,48,255,$22
-        fcb     192,240,200,255,$22
-        fcb     64,80,88,128,$BB
-        fcb     144,80,168,128,$BB
-        fcb     104,144,144,176,$00
-        fcb     96,144,152,160,$00
-        fcb     72,96,80,112,$00
-        fcb     152,96,160,112,$00
-        fcb     88,16,96,48,$AA
-        fcb     96,16,104,32,$AA
-        fcb     56,80,64,96,$AA
-        fcb     $FF
-shgob   fcb     55,21,201,78,$01
-        fcb     55,185,110,249,$01
-        fcb     165,185,219,249,$01
-        fcb     18,107,238,156,$01
-        fcb     91,7,165,185,$01
-        fcb     37,36,219,57,$01
-        fcb     73,14,183,85,$01
-        fcb     0,28,37,36,$01
-        fcb     219,28,238,43,$01
-        fcb     201,156,238,164,$01
-        fcb     110,185,128,199,$01
-        fcb     146,185,165,199,$01
-        fcb     238,28,255,36,$01
-        fcb     18,36,37,43,$01
-        fcb     55,92,201,185,$EE
-        fcb     37,100,219,142,$EE
-        fcb     238,149,255,164,$EE
-        fcb     37,235,110,249,$00
-        fcb     165,235,238,249,$00
-        fcb     110,71,165,85,$00
-        fcb     73,71,183,78,$00
-        fcb     0,21,18,28,$00
-        fcb     238,21,255,28,$00
-        fcb     73,50,91,57,$00
-        fcb     165,50,183,57,$00
-        fcb     128,64,146,85,$00
-        fcb     91,78,110,85,$00
-        fcb     73,114,91,121,$00
-        fcb     165,114,183,121,$00
-        fcb     110,242,128,249,$00
-        fcb     238,242,255,249,$00
-        fcb     37,156,201,164,$55
-        fcb     238,114,255,149,$AA
-        fcb     91,71,110,78,$AA
-        fcb     146,71,165,78,$AA
-        fcb     55,43,73,57,$BB
-        fcb     165,43,201,50,$BB
-        fcb     73,43,91,50,$BB
-        fcb     183,50,201,57,$BB
-        fcb     110,156,128,164,$BB
-        fcb     $FF
-shskl   fcb     73,0,183,66,$01
-        fcb     37,15,219,44,$01
-        fcb     55,168,73,249,$01
-        fcb     183,168,201,249,$01
-        fcb     219,88,255,146,$01
-        fcb     110,66,146,95,$01
-        fcb     128,117,146,176,$01
-        fcb     18,88,37,139,$01
-        fcb     55,7,201,59,$01
-        fcb     55,73,201,80,$01
-        fcb     73,102,183,110,$01
-        fcb     73,117,183,124,$01
-        fcb     73,161,183,168,$01
-        fcb     73,88,183,95,$01
-        fcb     91,132,183,139,$01
-        fcb     37,234,91,249,$01
-        fcb     165,234,219,249,$01
-        fcb     201,80,219,102,$01
-        fcb     37,80,55,95,$01
-        fcb     37,132,55,146,$01
-        fcb     55,80,73,88,$01
-        fcb     183,80,201,88,$01
-        fcb     73,168,91,176,$01
-        fcb     110,168,128,176,$01
-        fcb     165,168,183,176,$01
-        fcb     73,197,91,205,$01
-        fcb     165,197,183,205,$01
-        fcb     91,241,110,249,$01
-        fcb     219,241,238,249,$01
-        fcb     55,22,91,37,$00
-        fcb     165,22,201,37,$00
-        fcb     110,37,146,44,$00
-        fcb     73,51,91,59,$00
-        fcb     110,51,128,59,$00
-        fcb     146,51,165,59,$00
-        fcb     238,51,255,139,$55
-        fcb     238,124,255,139,$EE
-        fcb     73,29,91,37,$BB
-        fcb     165,29,183,37,$BB
-        fcb     $FF
-shorc   fcb     48,88,192,168,$55
-        fcb     80,0,176,168,$55
-        fcb     32,101,255,141,$55
-        fcb     48,13,208,74,$55
-        fcb     240,88,255,162,$55
-        fcb     32,88,208,141,$55
-        fcb     192,148,208,249,$55
-        fcb     64,7,192,81,$55
-        fcb     16,94,224,141,$55
-        fcb     48,34,208,74,$01
-        fcb     48,168,112,249,$01
-        fcb     144,168,208,249,$01
-        fcb     0,101,32,148,$01
-        fcb     208,101,240,148,$01
-        fcb     80,74,176,88,$01
-        fcb     64,74,192,81,$01
-        fcb     48,27,208,34,$00
-        fcb     48,236,128,249,$00
-        fcb     144,236,224,249,$00
-        fcb     80,61,176,67,$00
-        fcb     112,54,144,67,$00
-        fcb     80,40,96,47,$00
-        fcb     160,40,176,47,$00
-        fcb     80,108,96,115,$00
-        fcb     160,108,176,115,$00
-        fcb     32,243,48,249,$00
-        fcb     224,243,240,249,$00
-        fcb     208,74,255,88,$AA
-        fcb     64,61,80,74,$AA
-        fcb     176,61,192,74,$AA
-        fcb     192,81,208,88,$AA
-        fcb     224,88,240,94,$AA
-        fcb     48,141,192,148,$EE
-        fcb     64,34,80,47,$BB
-        fcb     160,34,192,40,$BB
-        fcb     80,34,96,40,$BB
-        fcb     176,40,192,47,$BB
-        fcb     112,141,128,148,$BB
-        fcb     $FF
-shtrl   fcb     77,8,179,188,$01
-        fcb     64,68,128,248,$01
-        fcb     51,68,205,143,$01
-        fcb     0,98,38,166,$01
-        fcb     141,188,192,248,$01
-        fcb     218,98,255,196,$01
-        fcb     26,75,230,105,$01
-        fcb     64,15,192,60,$01
-        fcb     90,0,166,188,$01
-        fcb     13,83,38,173,$01
-        fcb     38,68,218,105,$01
-        fcb     230,83,243,203,$01
-        fcb     179,143,192,248,$01
-        fcb     64,151,192,181,$EE
-        fcb     218,151,255,196,$EE
-        fcb     243,136,255,203,$EE
-        fcb     230,143,243,203,$EE
-        fcb     51,233,128,248,$00
-        fcb     141,233,205,248,$00
-        fcb     90,53,166,60,$00
-        fcb     77,23,102,38,$00
-        fcb     154,23,179,38,$00
-        fcb     115,45,141,60,$00
-        fcb     77,90,90,98,$00
-        fcb     166,90,179,98,$00
-        fcb     128,166,141,173,$00
-        fcb     38,241,51,248,$00
-        fcb     205,241,218,248,$00
-        fcb     243,173,255,203,$33
-        fcb     230,188,243,203,$33
-        fcb     77,53,90,60,$AA
-        fcb     166,53,179,60,$AA
-        fcb     77,30,90,38,$BB
-        fcb     166,30,179,38,$BB
-        fcb     $FF
-shspd   fcb     73,37,183,110,$01
-        fcb     101,24,155,183,$01
-        fcb     64,49,192,98,$01
-        fcb     91,134,165,171,$01
-        fcb     91,24,165,122,$01
-        fcb     82,110,174,122,$01
-        fcb     0,85,9,110,$00
-        fcb     55,85,73,98,$00
-        fcb     183,85,201,98,$00
-        fcb     247,85,255,110,$00
-        fcb     55,122,73,134,$00
-        fcb     183,122,201,134,$00
-        fcb     82,146,91,171,$00
-        fcb     165,146,174,171,$00
-        fcb     101,183,119,195,$00
-        fcb     137,183,155,195,$00
-        fcb     27,49,37,61,$00
-        fcb     219,49,229,61,$00
-        fcb     18,61,27,73,$00
-        fcb     37,61,46,73,$00
-        fcb     210,61,219,73,$00
-        fcb     229,61,238,73,$00
-        fcb     9,73,18,85,$00
-        fcb     46,73,55,85,$00
-        fcb     201,73,210,85,$00
-        fcb     238,73,247,85,$00
-        fcb     46,98,55,110,$00
-        fcb     201,98,210,110,$00
-        fcb     37,110,46,122,$00
-        fcb     210,110,219,122,$00
-        fcb     27,122,37,134,$00
-        fcb     219,122,229,134,$00
-        fcb     18,134,27,146,$00
-        fcb     46,134,55,146,$00
-        fcb     73,134,82,146,$00
-        fcb     174,134,183,146,$00
-        fcb     201,134,210,146,$00
-        fcb     229,134,238,146,$00
-        fcb     9,146,18,158,$00
-        fcb     37,146,46,158,$00
-        fcb     210,146,219,158,$00
-        fcb     238,146,247,158,$00
-        fcb     0,158,9,171,$00
-        fcb     27,158,37,171,$00
-        fcb     219,158,229,171,$00
-        fcb     247,158,255,171,$00
-        fcb     18,171,27,183,$00
-        fcb     73,171,82,183,$00
-        fcb     174,171,183,183,$00
-        fcb     229,171,238,183,$00
-        fcb     9,183,18,195,$00
-        fcb     64,183,73,195,$00
-        fcb     183,183,192,195,$00
-        fcb     238,183,247,195,$00
-        fcb     0,195,9,207,$00
-        fcb     55,195,64,207,$00
-        fcb     192,195,201,207,$00
-        fcb     247,195,255,207,$00
-        fcb     46,207,55,219,$00
-        fcb     201,207,210,219,$00
-        fcb     37,219,46,232,$00
-        fcb     210,219,219,232,$00
-        fcb     27,232,37,244,$00
-        fcb     219,232,229,244,$00
-        fcb     101,146,119,171,$DD
-        fcb     137,146,155,171,$DD
-        fcb     $FF
-shimp   fcb     73,21,165,171,$01
-        fcb     37,32,201,75,$01
-        fcb     55,96,183,160,$01
-        fcb     73,171,110,224,$01
-        fcb     128,171,165,224,$01
-        fcb     0,117,238,128,$01
-        fcb     55,21,183,85,$01
-        fcb     0,96,18,139,$01
-        fcb     219,96,238,139,$01
-        fcb     37,0,55,21,$01
-        fcb     183,0,201,21,$01
-        fcb     37,128,201,139,$01
-        fcb     165,213,201,224,$01
-        fcb     55,11,73,85,$01
-        fcb     165,11,183,85,$01
-        fcb     18,107,37,128,$01
-        fcb     201,107,219,128,$01
-        fcb     238,181,255,192,$01
-        fcb     219,192,238,203,$01
-        fcb     201,203,219,213,$01
-        fcb     55,213,73,235,$01
-        fcb     91,64,146,75,$00
-        fcb     55,224,91,235,$00
-        fcb     146,224,183,235,$00
-        fcb     73,43,91,53,$00
-        fcb     146,43,165,53,$00
-        fcb     73,64,91,75,$AA
-        fcb     110,64,128,75,$AA
-        fcb     146,64,165,75,$AA
-        fcb     55,43,73,53,$BB
-        fcb     165,43,183,53,$BB
-        fcb     $FF
-shwrt   fcb     55,12,201,146,$01
-        fcb     37,18,219,67,$01
-        fcb     91,0,165,152,$01
-        fcb     37,110,219,146,$01
-        fcb     18,55,238,67,$01
-        fcb     0,61,18,98,$01
-        fcb     238,61,255,98,$01
-        fcb     37,146,55,165,$01
-        fcb     201,146,219,165,$01
-        fcb     110,152,128,171,$01
-        fcb     73,6,183,146,$01
-        fcb     146,152,165,165,$01
-        fcb     18,67,37,73,$01
-        fcb     219,67,238,73,$01
-        fcb     55,146,73,152,$01
-        fcb     183,146,201,152,$01
-        fcb     91,152,110,158,$01
-        fcb     91,18,165,49,$00
-        fcb     73,24,183,43,$00
-        fcb     0,85,18,98,$AA
-        fcb     238,85,255,98,$AA
-        fcb     91,30,110,37,$BB
-        fcb     146,30,165,37,$BB
-        fcb     $FF
-shvmp   fcb     0,61,255,158,$01
-        fcb     0,158,91,226,$01
-        fcb     183,158,255,226,$01
-        fcb     55,55,201,158,$01
-        fcb     18,226,55,232,$01
-        fcb     201,226,238,232,$01
-        fcb     91,79,165,158,$00
-        fcb     146,158,183,244,$00
-        fcb     73,165,110,244,$00
-        fcb     73,0,183,49,$00
-        fcb     55,213,73,244,$00
-        fcb     183,213,201,244,$00
-        fcb     55,6,201,43,$00
-        fcb     73,67,91,79,$00
-        fcb     165,67,183,79,$00
-        fcb     91,73,110,244,$00
-        fcb     37,232,55,244,$00
-        fcb     201,232,219,244,$00
-        fcb     146,73,165,244,$00
-        fcb     110,158,128,165,$00
-        fcb     73,12,183,37,$AA
-        fcb     91,43,165,55,$AA
-        fcb     55,18,201,37,$AA
-        fcb     55,37,91,43,$AA
-        fcb     110,37,146,55,$AA
-        fcb     165,37,183,49,$AA
-        fcb     0,116,18,128,$AA
-        fcb     238,116,255,128,$AA
-        fcb     183,37,201,43,$AA
-        fcb     73,43,91,49,$AA
-        fcb     18,49,55,61,$DD
-        fcb     201,49,238,61,$DD
-        fcb     73,24,91,30,$DD
-        fcb     165,24,183,30,$DD
-        fcb     $FF
-obtrap  fcb     0,128,255,255,$DD
-        fcb     11,160,245,224,$00
-        fcb     11,64,43,128,$AA
-        fcb     75,64,107,128,$AA
-        fcb     139,64,171,128,$AA
-        fcb     203,64,235,128,$AA
-        fcb     21,0,32,192,$AA
-        fcb     85,0,96,192,$AA
-        fcb     149,0,160,192,$AA
-        fcb     213,0,224,192,$AA
-        fcb     21,64,32,192,$44
-        fcb     85,64,96,192,$44
-        fcb     149,64,160,192,$44
-        fcb     213,64,224,192,$44
-        fcb     $FF
-obstair fcb     0,0,255,255,$00
-        fcb     11,43,245,85,$44
-        fcb     32,128,224,171,$44
-        fcb     64,213,192,255,$55
-        fcb     $FF
-obkey   fcb     85,64,255,128,$BB
-        fcb     21,0,85,64,$BB
-        fcb     21,192,85,255,$BB
-        fcb     0,64,21,192,$BB
-        fcb     85,128,107,192,$BB
-        fcb     192,128,213,192,$BB
-        fcb     235,128,255,192,$BB
-        fcb     43,64,64,192,$00
-        fcb     $FF
-obtorch fcb     0,171,183,255,$EE
-        fcb     183,43,238,213,$DD
-        fcb     201,0,219,255,$DD
-        fcb     238,85,255,128,$DD
-        fcb     201,43,219,213,$BB
-        fcb     219,85,238,128,$BB
-        fcb     $FF
-obdagr  fcb     80,128,176,192,$AA
-        fcb     64,64,80,255,$BB
-        fcb     48,128,64,192,$BB
-        fcb     0,128,48,192,$EE
-        fcb     $FF
-obswrd  fcb     64,128,255,192,$AA
-        fcb     0,128,48,192,$EE
-        fcb     48,64,64,255,$BB
-        fcb     $FF
-obaxe   fcb     0,64,176,128,$EE
-        fcb     176,0,208,255,$AA
-        fcb     208,64,224,192,$AA
-        fcb     224,128,240,192,$AA
-        fcb     $FF
-obpadlk fcb     0,96,255,255,$BB
-        fcb     55,0,201,32,$AA
-        fcb     37,16,73,96,$AA
-        fcb     183,32,219,96,$AA
-        fcb     201,16,219,96,$AA
-        fcb     110,144,146,224,$00
-        fcb     91,144,165,176,$00
-        fcb     $FF
-* --- sprites end ---
-sprtop
+********************************************************************
+* LOW3: the split screen, resident at $0800 (copied there at start
+* from here, the one-shot area; its start-up and test code is in the
+* view work page, see far6img).
+*
+* The screen: graphics lines 0 to SPLIT-1, then TROWS text rows of
+* 80 columns down to line 199. The GIME reads the screen start once a
+* frame, so each screen's text rows follow its graphics lines in
+* memory ($65000 for A, $7B000 for B). At VBORD the graphics mode goes
+* back in; on the line before the split a timer FIRQ (FirqS) waits for
+* that line's HBORD and writes the text mode in the border, as in
+* split-demo v0.1.1: 1 line a row, then mid-line 8 lines a row. (40
+* columns were tried: on a GIME87 any width change near the split
+* either moved the text or spoilt its first line; test/split40 on the
+* split40-test branch.)
+*
+* The timer runs on the line clock and times the sound as well: a
+* sound's FIRQ comes every per lines (PSYN for the synthesizer, 2 or 3
+* for samples), free-running, so the samples stay evenly spaced. The
+* split falls on the sound's event at or before its line (scnt events
+* on), and FirqS waits the sm lines left with SYNC on HBORD. With no
+* sound the timer is restarted at each VBORD with the split's line.
+* A sound starts or stops being timed only at a VBORD (SndQ, SndEnd).
+********************************************************************
+low3img
+        phase   LOW3
+* FqSlow: from a sound FIRQ, A = the FIRQ flags (not the timer
+* alone). D is saved in fsv.
+FqSlow  bita    #$08            VBORD?
+        lbeq    fs_t
+        ldb     sndq            restart the timer first (its count
+        orb     sndq+1          starts in this line): for a sound
+        beq     fs_r0           waiting, or the split with none
+        ldb     sqrn            (only D is saved here)
+        stb     $FF95
+        clr     $FF94
+        ldb     sqrl            (the periods after the first)
+        bra     fs_r1
+fs_r0   ldb     rstn
+        beq     fs_nr
+        stb     $FF95
+        clr     $FF94
+        ldb     rstl
+fs_r1   stb     $FF95
+        ldb     $FF93           a tick of the old count that came after
+*                               $FF93 was read (above, at the FIRQ's
+*                               start) but before this restart: dropped.
+*                               Kept, it was taken for the new count's
+*                               first (the split a tick early all
+*                               through a sound) or, after a sound,
+*                               went straight to FirqS: the split at
+*                               this VBORD, and the next frame all text.
+*                               On a real GIME87 the timer's ticks come
+*                               late enough in a line to land there.
+fs_nr   pshs    a,x
+        inc     vbcnt
+        ldd     vmode           the graphics mode for the next frame
+        std     $FF98
+        ldx     sndq            a sound waiting: it starts now
+        beq     fs_nq
+        stx     $FEF5
+        stx     sndvec
+        ldx     sndqt
+        stx     sndv
+        ldx     #0
+        stx     sndq
+        lda     sndqp           its period, and from ptab (worked
+        sta     per             out beforehand: no time for it here,
+        ldx     #ptab-8         where every event counts): a frame
+        lsla                    in periods, and lines over; the
+        lsla                    split's event and the lines after it
+        leax    a,x
+        ldd     ,x
+        std     frq
+        ldd     2,x
+        sta     scnt
+        stb     sm
+        clr     dadj
+        clr     rstn            (it runs free from now)
+        puls    a,x
+        bra     fs_rti          (a timer flag here was the old one's)
+fs_nq   tst     per
+        beq     fs_sil
+        ldx     sndv            a sound has ended: no sound from the
+        cmpx    #FirqNT         next VBORD (this frame's split is
+        bne     fs_vx           still on its events)
+        clr     per
+        bsr     SilRst
+        bra     fs_vx
+fs_sil  clr     sm              no sound: the restart above timed the
+        tst     spon            split
+        beq     fs_vx
+        ldx     #FirqS
+        stx     $FEF5
+fs_vx   puls    a,x
+fs_t    bita    #$20            the timer too?
+        beq     fs_rti
+        fcb     $6E,$9F         JMP [sndv]
+        fdb     sndv
+fs_rti  ldd     <fsv
+        rti
+
+* SilRst: with no sound, restart the timer at each VBORD so that it
+* comes on the line before the split (split-demo's reload)
+SilRst  lda     #SPLIT+TOFF
+        adda    adj
+        suba    cald
+        sta     rstn
+        lda     #$FF            (and not again before the next VBORD)
+        sta     rstl
+        rts
+
+* FirqS: the split's timer event, at the start of the line sm lines
+* before the one the text starts after. HBORD's FIRQ goes on (it
+* only wakes the SYNCs) and the timer's flag off, both before this
+* line's HBORD, about 102 CPU cycles from its start (817 dots of
+* 14.318 MHz after HS, XRoar's GIME87): up to 20 for the instruction
+* it came in, 10 to come in, 4 for the jump at $FEF4 and 17 here.
+FirqS   std     <fsv
+        lda     #$38            HBORD, timer, VBORD
+        sta     $FF93
+        lda     $FF93           (clears the timer's flag)
+        bita    #$08            a VBORD: no split came (see FqSlow)
+        bne     fz_vb
+        ldb     sm              lines to wait first
+        beq     fz_1
+fz_w    fcb     $13             SYNC: an HBORD
+        lda     $FF93
+        decb
+        bne     fz_w
+fz_1    ldd     #TXTM
+        fcb     $13             SYNC: this line's HBORD
+        std     $FF98           text from the next line on (in the border)
+        ldb     #4              about 30 cycles on, in the middle of
+fz_dl   decb                    the first text line: 8 lines a row
+        bne     fz_dl
+        lda     #TXTLPR
+        sta     $FF98
+        lda     #$28            HBORD off again (its flag too)
+        sta     $FF93
+        lda     $FF93           the next tick may be here already (it
+        anda    #$20            comes while the split waits, with 2
+        sta     fzt             lines a tick): counted now, it can't
+*                               fold into a second (its sample is lost)
+        bra     fz_bk
+fz_vb   ldb     #$28
+        stb     $FF93
+        pshs    a               (only D is saved: no X here)
+        ldd     sndvec
+        std     $FEF5
+        puls    a
+        jmp     FqSlow
+* FirqZ: the split's event with the split off
+FirqZ   std     <fsv
+        clr     fzt
+        lda     $FF93
+        bita    #$08
+        bne     fz_vb
+fz_bk   ldd     sndvec          the sound's FIRQ back
+        std     $FEF5
+        lda     per             a sound: its event for the next split
+        beq     fz_go           is the frame's lines on
+        lda     sm
+        adda    frr
+        adda    dadj
+        clr     dadj
+        ldb     frq
+fz_m1   tsta
+        bpl     fz_m2
+        adda    per
+        decb
+        bra     fz_m1
+fz_m2   cmpa    per
+        blo     fz_m3
+        suba    per
+        incb
+        bra     fz_m2
+fz_m3   sta     sm
+        tst     fzt             (a tick already taken: one less)
+        beq     fz_m4
+        decb
+fz_m4   tfr     b,a             (the timer part counts this one too)
+fz_go   sta     scnt
+        fcb     $6E,$9F         JMP [sndv]
+        fdb     sndv
+
+* FirqN: no sound (its timer part counts the events, as the others)
+FirqN   std     <fsv
+        lda     $FF93
+        anda    #$3F
+        cmpa    #$20
+        lbne    FqSlow
+FirqNT  dec     scnt
+        bne     fn_x
+        ldd     splv
+        std     $FEF5
+fn_x    ldd     <fsv
+        rti
+
+* SndEnd: a sound's FIRQ, its sound over (D saved in fsv). If this
+* event put the split's FIRQ in the vector, it stays (it puts sndvec
+* back after it)
+SndEnd  ldd     #FirqN
+        std     sndvec
+        ldd     $FEF5
+        cmpd    #FirqS
+        beq     se_1
+        cmpd    #FirqZ
+        beq     se_1
+        ldd     #FirqN
+        std     $FEF5
+se_1    ldd     #FirqNT
+        std     sndv
+        ldd     <fsv
+        rti
+
+* SndStop: what's playing stops now; at the next VBORD the timer
+* goes back to the split alone. Keeps all. Interrupts are off only
+* for the vector's change: a long while off could hold the split's
+* FIRQ up past its HBORD; each other store is one instruction, in
+* an order that any FIRQ between them can take.
+SndStop pshs    d,x,cc
+        ldx     #0              no sound waiting
+        stx     sndq
+        ldx     #FirqN          what a split puts back after it
+        stx     sndvec
+        orcc    #$50
+        ldx     $FEF5
+        cmpx    #FirqS          (the split's FIRQ stays: it puts
+        beq     so_1            sndvec back)
+        cmpx    #FirqZ
+        beq     so_1
+        ldx     #FirqN
+        stx     $FEF5
+so_1    puls    cc
+        pshs    cc
+        ldx     #FirqNT
+        stx     sndv
+        tst     per
+        bne     so_2
+        jsr     SilRst
+        bra     so_3
+so_2    clr     rstn            (its events run on to the VBORD)
+so_3    lda     #$80
+        sta     $FF20
+        puls    d,x,cc,pc
+
+* SndQ: start the sound whose FIRQ is X (its timer part Y) at the
+* next VBORD, a sample every A lines (3 at least on a 1986 GIME).
+* The timer restarts there: its first event 4 lines on. sndq goes
+* in last (one store): VBORD takes the rest only when it's set
+SndQ    sty     sndqt
+        ldb     cald
+        addb    #2
+        pshs    b
+        cmpa    ,s+
+        bhs     sq_1
+        tfr     b,a
+sq_1    sta     sndqp
+        deca
+        suba    cald
+        sta     sqrl
+        lda     #3
+        suba    cald
+        sta     sqrn
+        stx     sndq
+        rts
+
+* Far6: run the routine at X in the view work page (there at $C000
+* for it, see far6img); A and B in and out. Slot 6 goes back as
+* MapBack has it (the MMU isn't read back: see TxPgs)
+Far34   pshs    d               the same for the level generator, in
+        lda     #FARPG          page $34 (see far34img)
+        bra     f6_go
+Far6    pshs    d
+        lda     #DATAPG2
+f6_go   sta     $FFA6
+        ldd     ,s
+        jsr     ,x
+        std     ,s
+        ldx     #scrpg
+        lda     back
+        lda     a,x
+        adda    #3
+        sta     $FFA6
+        puls    d,pc
+low3top
         dephase
-sprend
+low3end
 
 * The font (ASCII $20-$5F), in the one-shot area too: it is split
 * into FONT2 at start-up.
 * --- font begin (generated by tools/genfont.py) ---
-* 5x7 in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7
+* the GIME's text shapes in 6-pixel cells: 8 rows a character, leftmost pixel in bit 7
 font
         fcb     $00,$00,$00,$00,$00,$00,$00,$00   ' '
         fcb     $20,$20,$20,$20,$20,$00,$20,$00   '!'
-        fcb     $50,$50,$00,$00,$00,$00,$00,$00   '"'
+        fcb     $50,$50,$50,$00,$00,$00,$00,$00   '"'
         fcb     $50,$50,$F8,$50,$F8,$50,$50,$00   '#'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '$'
+        fcb     $20,$78,$A0,$70,$28,$F0,$20,$00   '$'
         fcb     $C0,$C8,$10,$20,$40,$98,$18,$00   '%'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '&'
-        fcb     $60,$20,$40,$00,$00,$00,$00,$00   "'"
+        fcb     $40,$A0,$A0,$40,$A8,$90,$68,$00   '&'
+        fcb     $20,$20,$40,$00,$00,$00,$00,$00   "'"
         fcb     $10,$20,$40,$40,$40,$20,$10,$00   '('
         fcb     $40,$20,$10,$10,$10,$20,$40,$00   ')'
-        fcb     $00,$A8,$70,$F8,$70,$A8,$00,$00   '*'
+        fcb     $00,$20,$A8,$70,$70,$A8,$20,$00   '*'
         fcb     $00,$20,$20,$F8,$20,$20,$00,$00   '+'
-        fcb     $00,$00,$00,$00,$60,$20,$40,$00   ','
+        fcb     $00,$00,$00,$00,$00,$20,$20,$40   ','
         fcb     $00,$00,$00,$F8,$00,$00,$00,$00   '-'
-        fcb     $00,$00,$00,$00,$00,$60,$60,$00   '.'
-        fcb     $08,$08,$10,$20,$40,$80,$80,$00   '/'
+        fcb     $00,$00,$00,$00,$00,$00,$20,$00   '.'
+        fcb     $00,$08,$10,$20,$40,$80,$00,$00   '/'
         fcb     $70,$88,$98,$A8,$C8,$88,$70,$00   '0'
         fcb     $20,$60,$20,$20,$20,$20,$70,$00   '1'
-        fcb     $70,$88,$08,$30,$40,$80,$F8,$00   '2'
-        fcb     $F0,$08,$08,$70,$08,$08,$F0,$00   '3'
+        fcb     $70,$88,$08,$70,$80,$80,$F8,$00   '2'
+        fcb     $70,$88,$08,$10,$08,$88,$70,$00   '3'
         fcb     $10,$30,$50,$90,$F8,$10,$10,$00   '4'
         fcb     $F8,$80,$F0,$08,$08,$88,$70,$00   '5'
         fcb     $70,$80,$80,$F0,$88,$88,$70,$00   '6'
-        fcb     $F8,$08,$10,$20,$40,$40,$40,$00   '7'
+        fcb     $F8,$08,$10,$20,$40,$80,$80,$00   '7'
         fcb     $70,$88,$88,$70,$88,$88,$70,$00   '8'
-        fcb     $70,$88,$88,$78,$08,$08,$70,$00   '9'
-        fcb     $00,$60,$60,$00,$60,$60,$00,$00   ':'
-        fcb     $00,$60,$60,$00,$60,$20,$40,$00   ';'
+        fcb     $70,$88,$88,$70,$08,$08,$70,$00   '9'
+        fcb     $00,$00,$20,$00,$00,$20,$00,$00   ':'
+        fcb     $00,$00,$20,$00,$00,$20,$20,$40   ';'
         fcb     $10,$20,$40,$80,$40,$20,$10,$00   '<'
         fcb     $00,$00,$F8,$00,$F8,$00,$00,$00   '='
         fcb     $40,$20,$10,$08,$10,$20,$40,$00   '>'
         fcb     $70,$88,$08,$10,$20,$00,$20,$00   '?'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '@'
-        fcb     $70,$88,$88,$F8,$88,$88,$88,$00   'A'
-        fcb     $F0,$88,$88,$F0,$88,$88,$F0,$00   'B'
+        fcb     $70,$88,$08,$68,$98,$98,$70,$00   '@'
+        fcb     $20,$50,$88,$88,$F8,$88,$88,$00   'A'
+        fcb     $F0,$48,$48,$70,$48,$48,$F0,$00   'B'
         fcb     $70,$88,$80,$80,$80,$88,$70,$00   'C'
-        fcb     $F0,$88,$88,$88,$88,$88,$F0,$00   'D'
-        fcb     $F8,$80,$80,$F0,$80,$80,$F8,$00   'E'
-        fcb     $F8,$80,$80,$F0,$80,$80,$80,$00   'F'
-        fcb     $70,$88,$80,$B8,$88,$88,$70,$00   'G'
+        fcb     $F0,$48,$48,$48,$48,$48,$F0,$00   'D'
+        fcb     $F8,$80,$80,$E0,$80,$80,$F8,$00   'E'
+        fcb     $F8,$80,$80,$E0,$80,$80,$80,$00   'F'
+        fcb     $70,$88,$80,$80,$98,$88,$70,$00   'G'
         fcb     $88,$88,$88,$F8,$88,$88,$88,$00   'H'
         fcb     $70,$20,$20,$20,$20,$20,$70,$00   'I'
-        fcb     $38,$10,$10,$10,$10,$90,$60,$00   'J'
+        fcb     $08,$08,$08,$08,$08,$88,$70,$00   'J'
         fcb     $88,$90,$A0,$C0,$A0,$90,$88,$00   'K'
         fcb     $80,$80,$80,$80,$80,$80,$F8,$00   'L'
         fcb     $88,$D8,$A8,$A8,$88,$88,$88,$00   'M'
-        fcb     $88,$C8,$A8,$98,$88,$88,$88,$00   'N'
+        fcb     $88,$88,$C8,$A8,$98,$88,$88,$00   'N'
         fcb     $70,$88,$88,$88,$88,$88,$70,$00   'O'
         fcb     $F0,$88,$88,$F0,$80,$80,$80,$00   'P'
         fcb     $70,$88,$88,$88,$A8,$90,$68,$00   'Q'
         fcb     $F0,$88,$88,$F0,$A0,$90,$88,$00   'R'
-        fcb     $78,$80,$80,$70,$08,$08,$F0,$00   'S'
+        fcb     $70,$88,$80,$70,$08,$88,$70,$00   'S'
         fcb     $F8,$20,$20,$20,$20,$20,$20,$00   'T'
         fcb     $88,$88,$88,$88,$88,$88,$70,$00   'U'
-        fcb     $88,$88,$88,$88,$88,$50,$20,$00   'V'
-        fcb     $88,$88,$88,$A8,$A8,$D8,$88,$00   'W'
+        fcb     $88,$88,$88,$50,$50,$20,$20,$00   'V'
+        fcb     $88,$88,$88,$88,$A8,$D8,$88,$00   'W'
         fcb     $88,$88,$50,$20,$50,$88,$88,$00   'X'
         fcb     $88,$88,$50,$20,$20,$20,$20,$00   'Y'
         fcb     $F8,$08,$10,$20,$40,$80,$F8,$00   'Z'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '['
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '\\'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   ']'
-        fcb     $00,$00,$00,$00,$00,$00,$00,$00   '^'
-        fcb     $00,$00,$00,$00,$00,$00,$F8,$00   '_'
+        fcb     $70,$40,$40,$40,$40,$40,$70,$00   '['
+        fcb     $00,$80,$40,$20,$10,$08,$00,$00   '\\'
+        fcb     $70,$10,$10,$10,$10,$10,$70,$00   ']'
+        fcb     $20,$70,$A8,$20,$20,$20,$20,$00   '^'
+        fcb     $00,$20,$40,$F8,$40,$20,$00,$00   '_'
 * --- font end ---
 imgend
 
@@ -8262,19 +7940,22 @@ hlp1
         fcc     "SAVE, LOAD (ON THE MAP, L: LEGEND)"
         fcb     0
         fcb     4,90,7
-        fcc     "T  N"
+        fcc     "ENTER BREAK"
         fcb     0
         fcb     40,90,12
-        fcc     "SMOOTH STEPS, SOUND: ON OR OFF"
+        fcc     "MENU (SOUND, SMOOTH STEPS); PAUSE"
         fcb     0
         fcb     4,99,7
-        fcc     "ENTER  P"
+        fcc     "P  T"
         fcb     0
         fcb     40,99,12
-        fcc     "THE MENU; PAUSE"
+        fcc     "DRINK A POTION; LIGHT A TORCH"
         fcb     0
-        fcb     4,109,10
-        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
+        fcb     4,108,7
+        fcc     "U"
+        fcb     0
+        fcb     40,108,12
+        fcc     "UNLOCK THE DOOR AHEAD (USES A KEY)"
         fcb     0
         fcb     4,118,11
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
@@ -8285,10 +7966,10 @@ hlp2
         fcc     "HELP: STAYING ALIVE"
         fcb     0
         fcb     4,20,10
-        fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. PICK UP"
+        fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. CARRY UP"
         fcb     0
         fcb     4,30,10
-        fcc     "SPARE TORCHES: TORCHES ON THE MAP."
+        fcc     "TO 3 SPARES, AND 3 POTIONS: T AND P USE THEM."
         fcb     0
         fcb     4,44,10
         fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
@@ -8308,12 +7989,15 @@ hlp2
         fcb     4,98,10
         fcc     "FIND THE STAIRS DOWN. THE WAY OUT IS ON LEVEL 10."
         fcb     0
+        fcb     4,108,10
+        fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
+        fcb     0
         fcb     4,118,11
         fcc     "ANY KEY: BACK TO THE GAME"
         fcb     0
         fcb     $FF
 * LegendPg: the map's legend over the view. Runs here in the view
-* data page, mapped at $E000 by k_legend; goes back to kl_end.
+* data page, mapped at $E000 by k_legend; waits there for a key.
 LegendPg
         jsr     ToBuffer
         clr     rx
@@ -8353,7 +8037,22 @@ kl_t    lda     rc
 kl_sh   ldu     #mapedge        the map's frame stays
         jsr     DrawRects
         clr     jrep
-        jmp     kl_end
+        jsr     MapBack         show it; the torch flickers on while
+        jsr     Present         it waits (AnyKey's hook)
+        ldx     #LgFlk
+        stx     akhook
+        jsr     AnyKey
+        ldx     #0
+        stx     akhook
+        jmp     k_fin2
+* LgFlk: the torch's flicker every 4/60 s, as while the game waits
+LgFlk   inc     itick
+        lda     itick
+        anda    #3
+        bne     lf_x
+        jsr     Flicker
+        jmp     HBeat
+lf_x    rts
 
 * the icon for each object (0: none, just floor)
 mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp,0
@@ -9083,90 +8782,9 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
-DrawInfoD
-        jsr     KeyPeek
-        ldu     #infotab
-di_lp   ldx     ,u
-        beq     di_x
-        lda     ,x
-        ldx     2,u
-        cmpa    ,x
-        beq     di_nx
-        sta     ,x
-        pshs    a,u
-        ldd     4,u
-        sta     tcol
-        stb     trow
-        lda     6,u
-        ldb     #8
-        jsr     SetColors
-        puls    a,u
-        pshs    u
-        ldb     7,u
-        bne     di_1
-        jsr     PutNum2
-        bra     di_d
-di_1    jsr     PutNum
-di_d    puls    u
-di_nx   leau    8,u
-        bra     di_lp
-di_x    tst     tsonly          (only the time: done)
-        bne     di_r
-        lda     wpn             the weapon in hand: icon and name
-        cmpa    swpn
-        beq     di_r
-        sta     swpn
-        inc     jfill           (journalled: both screens)
-        ldu     #pwclr
-        jsr     DrawRects
-        ldd     #100*256+92
-        std     gx
-        ldd     #5*256+12
-        std     gw
-        ldx     #wshape
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     DrawShape
-        ldd     #108*256+95
-        std     tcol
-        lda     #10
-        ldb     #8
-        jsr     SetColors
-        ldx     #wnames
-        lda     wpn
-        lsla
-        ldu     a,x
-        jsr     PutStr
-        clr     jfill
-di_r    rts
-pwclr   fcb     100,92,56,12,$88
-        fcb     $FF
-
-infotab fdb     level,slev
-        fcb     146,24,10,0
-        fdb     keys,skey
-        fcb     149,34,11,1
-        fdb     kills,skil
-        fcb     146,44,10,0
-        fdb     posx,spx
-        fcb     118,60,15,0
-        fdb     posy,spy
-        fcb     130,60,15,0
-        fdb     steps,sstp
-        fcb     146,70,15,0
-tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     128,80,14,0     are labels)
-        fdb     clock+2,stm+1
-        fcb     137,80,14,0
-        fdb     clock+1,stm+2
-        fcb     146,80,14,0
-        fdb     0
-
-
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
-* straight after, it's done), 14 the menu, 15 pause, 16 save and 17
+* straight after, it's done), 14 the menu, 15 pause, $40 save and $41
 * load now (chosen from the menu)
 DataKey cmpa    #14
         bhs     dk_now
@@ -9187,20 +8805,24 @@ dk_now  clr     ldask
         cmpa    #15
         blo     MenuD
         beq     PauseD
-        cmpa    #16
+        cmpa    #$40
         beq     dk_sv
 dk_ld   clr     ldask
+        ldx     #s_dlod         (said below the view meanwhile)
+        stx     dkmsg
         ldx     #LoadD
         jmp     Go36
 dk_sv   clr     ldask
+        ldx     #s_dsav
+        stx     dkmsg
         ldx     #SaveD
         jmp     Go36
 
-* PauseD: P: nothing moves until a key is pressed
+* PauseD: BREAK: nothing moves until a key is pressed
 PauseD  ldx     #m_pause
         lda     #11
         jsr     LogLine
-        jsr     ShowKey
+        jsr     WaitKey
         jmp     ks_end
 
 * MenuD: ENTER or F1: the game menu, over the view and the panel, like
@@ -9228,8 +8850,9 @@ mn_a    bsr     MnList
 mn_b    bsr     MnList
         clr     jrep
         jsr     ShowKey
-        ldx     #mnkeys         which of 1-5 is down
-        ldb     #$FD
+        ldu     #400            which of 1-5 is down: looked for over
+mk_try  ldx     #mnkeys         ~15 ms (a key's contact can bounce
+        ldb     #$FD            just after AnyKey saw it)
 mk_lp   stb     $FF02
         lda     $FF00
         bita    #$10
@@ -9239,9 +8862,24 @@ mk_lp   stb     $FF02
         orb     #1
         cmpb    #$BF            (past 5)
         bne     mk_lp
+        leau    -1,u
+        bne     mk_try
         jmp     kh_end0
 mk_got  lda     ,x
-        sta     pendk
+        cmpa    #12             4, sound, and 5, smooth steps: switched
+        bne     mk_g2           here, and the menu shows them again
+        jsr     SndOff
+        lda     fquiet
+        eora    #1
+        sta     fquiet
+        bra     mk_g3
+mk_g2   cmpa    #8
+        bne     mk_g4
+        lda     nosmth
+        eora    #1
+        sta     nosmth
+mk_g3   jmp     MenuD
+mk_g4   sta     pendk           the others: back to the game for them
         jmp     kh_end0
 MnList  lda     ,u+             lines: x, row, colour, text, 0;
         cmpa    #$FF            $FF ends them
@@ -9257,7 +8895,7 @@ MnList  lda     ,u+             lines: x, row, colour, text, 0;
         jsr     PutStr
         bra     MnList
 ml_x    rts
-mnkeys  fcb     16,17,9,12,8    what 1-5 do: the keys they stand for
+mnkeys  fcb     $40,$41,9,12,8  what 1-5 do: the keys they stand for
 mnpg    fcb     4,4,14
         fcc     "GAME MENU"
         fcb     0
@@ -9296,11 +8934,11 @@ mn_toff fcb     MNSTX,60,7
         fcc     "OFF"
         fcb     0,$FF
 MNSTX   equ     60
-m_ldask fcc     "PRESS L AGAIN TO LOAD YOUR GAME."
+m_ldask fcc     "Press L again to load your game."
         fcb     0
-m_svask fcc     "PRESS K AGAIN TO SAVE YOUR GAME."
+m_svask fcc     "Press K again to save your game."
         fcb     0
-m_pause fcc     "PAUSED. PRESS ANY KEY."
+m_pause fcc     "Paused. Press any key."
         fcb     0
 * GrowlD: the nearest monster within 7 steps (DIST, as the monsters
 * last measured it) makes its noise, from the samples (10 + type),
@@ -9380,15 +9018,21 @@ pt_no   puls    cc,d,x
         rts
 
 * PcmPlay: play sample B (from 1) at volume pvol (0 loudest-3)
-PcmPlay pshs    d,x,cc
+pp_off  rts
+PcmPlay tst     <fquiet         (sound off, N: no samples either; the
+        bne     pp_off          growls and wake noises came here)
+        pshs    d,x,y,cc
         lda     pvol            its volume table, at the page's end
         ldb     #64             ($3F00 + 64 x volume)
         mul
         stb     <fvlo
         ldb     2,s             (B, as it came)
-        orcc    #$50
-        lda     #PCMPG          its page, start, end and timer period,
-        sta     $FFA1           from the table in the first page
+        jsr     SndStop         (what's playing stops now: FirqP
+*                               doesn't run, nor map its page, after;
+*                               interrupts stay on while the page is
+*                               at $2000: nothing they use is there)
+        lda     #PCMPG          its page, start, end and period in
+        sta     $FFA1           lines, from the table in the first page
         lda     #7
         mul
         addd    #$2000-3
@@ -9397,21 +9041,17 @@ PcmPlay pshs    d,x,cc
         sta     fpg
         ldd     ,x              its start, patched into FirqP
         std     fp_ld+1
-        ldx     4,x
-        lda     #$39
-        sta     $FFA1
-        lda     #1
-        sta     fpcm
+        lda     5,x
+        ldb     #$39
+        stb     $FFA1
+        ldb     #1
+        stb     fpcm
         clr     fvol            (a sound cut short is over)
         clr     fvol2
-        ldd     #FirqP          the FIRQ for samples
-        std     $FEF5
-        tfr     x,d
-        stb     $FF95
-        sta     $FF94
-        lda     #$20
-        sta     $FF93
-        puls    cc,d,x,pc
+        ldx     #FirqP          the FIRQ for samples, from the next
+        ldy     #FirqPT         VBORD
+        jsr     SndQ
+        puls    cc,d,x,y,pc
 
 * Growl: once a VBL (Idle): now and then the nearest monster within
 * 7 steps makes its noise, quieter the farther it is (GrowlD, in the
@@ -9442,7 +9082,14 @@ ws_x    rts
 * is used. A level is 0-63; $80 ends the sample.
 FirqP   std     <fsv
         lda     $FF93           acknowledge the timer
-        lda     <fpg
+        anda    #$3F            (bits 6-7 aren't flags)
+        cmpa    #$20            (anything else: FqSlow)
+        lbne    FqSlow
+FirqPT  dec     scnt            the next event is the split's?
+        bne     fp_go
+        ldd     splv
+        std     $FEF5
+fp_go   lda     <fpg
         sta     $FFA1
 fp_ld   ldb     $2000           the next level (address patched)
         bmi     fp_end
@@ -9457,14 +9104,12 @@ fp_tb   lda     $3F00           (low byte patched)
         inc     fp_ld+1
 fp_x    ldd     <fsv
         rti
-fp_end  lda     #$39            the end: the program's page back, no
-        sta     $FFA1           more FIRQs, the DAC to its middle
-        clr     $FF93
-        lda     #$80
+fp_end  lda     #$39            the end: the program's page back,
+        sta     $FFA1           the DAC to its middle, and no sound
+        lda     #$80            from here (SndEnd)
         sta     $FF20
         clr     <fpcm
-        ldd     <fsv
-        rti
+        jmp     SndEnd
 * Sense: now and then (1 in 8 after a move) a hidden trap or a secret
 * door next to you gives itself away as a feeling, without saying
 * where: search to find it.
@@ -9494,9 +9139,9 @@ sn_lp9   ldb     gdir
 sn_x9    rts
 sn_say9  lda     #10
         jmp     LogLine
-m_draft fcc     "YOU FEEL A FAINT DRAFT."
+m_draft fcc     "You feel a faint draft."
         fcb     0
-m_uneasy fcc    "SOMETHING FEELS WRONG HERE."
+m_uneasy fcc    "Something feels wrong here."
         fcb     0
 pvol    fcb     0               the next sample's volume (0-3)
 * for saving: what Disk BASIC's disk routine keeps in RAM ($097E-$0989:
@@ -9539,7 +9184,504 @@ data2end
 * at $2000, and another after it to put the program's page back (the
 * org here only keeps it apart from the rest)
 ********************************************************************
-        org     $0400
+        org     $A000           (only keeps it apart from the rest)
+* The sprites (monsters and things on the floor), in the view work
+* page ($36, at $C000 while the view is drawn) after the grids and
+* heights, at SPRPG. They load straight there, with the save page
+* after them (see below)
+sprimg
+        phase   SPRPG
+* --- sprites begin (generated by tools/sprites.py) ---
+* Monster and floor-thing shapes: rectangles x0,y0,x1,y1 (256ths of the box) and
+* a colour; $01 = the monster's colour; $BB parts show in the dark
+shrat   fcb     73,128,219,210,$01
+        fcb     37,155,73,210,$01
+        fcb     101,119,219,210,$01
+        fcb     55,137,238,183,$01
+        fcb     46,146,247,174,$01
+        fcb     27,174,37,201,$01
+        fcb     219,128,229,192,$01
+        fcb     46,201,201,210,$55
+        fcb     46,210,73,219,$55
+        fcb     155,210,183,219,$55
+        fcb     46,192,55,229,$55
+        fcb     192,101,210,119,$77
+        fcb     183,110,201,128,$77
+        fcb     37,219,64,229,$77
+        fcb     146,219,174,229,$77
+        fcb     9,192,27,201,$77
+        fcb     0,201,9,219,$77
+        fcb     192,219,210,229,$77
+        fcb     18,229,37,238,$77
+        fcb     210,110,219,119,$77
+        fcb     247,155,255,165,$77
+        fcb     9,219,18,229,$77
+        fcb     219,137,229,155,$00
+        fcb     210,146,219,155,$00
+        fcb     229,174,238,183,$AA
+        fcb     247,174,255,183,$AA
+        fcb     219,183,229,192,$AA
+        fcb     210,137,219,146,$BB
+        fcb     $FF
+shsnk   fcb     27,192,247,255,$01
+        fcb     110,37,165,101,$01
+        fcb     64,165,201,255,$01
+        fcb     91,55,183,82,$01
+        fcb     18,201,255,247,$01
+        fcb     128,110,146,255,$01
+        fcb     101,46,174,91,$01
+        fcb     119,146,155,255,$01
+        fcb     46,174,219,255,$01
+        fcb     110,155,165,255,$01
+        fcb     37,183,238,255,$01
+        fcb     9,229,18,247,$01
+        fcb     18,247,27,255,$01
+        fcb     18,238,255,247,$00
+        fcb     27,210,247,219,$00
+        fcb     46,183,229,192,$00
+        fcb     128,82,146,91,$00
+        fcb     101,64,110,73,$00
+        fcb     165,64,174,73,$00
+        fcb     137,110,146,128,$33
+        fcb     137,137,146,155,$33
+        fcb     155,192,165,210,$33
+        fcb     219,219,229,238,$33
+        fcb     128,128,137,137,$33
+        fcb     128,155,137,165,$33
+        fcb     119,165,128,174,$33
+        fcb     64,174,73,183,$33
+        fcb     91,174,101,183,$33
+        fcb     137,174,146,183,$33
+        fcb     165,174,174,183,$33
+        fcb     64,192,73,201,$33
+        fcb     110,192,119,201,$33
+        fcb     201,192,210,201,$33
+        fcb     46,201,55,210,$33
+        fcb     82,201,91,210,$33
+        fcb     119,201,128,210,$33
+        fcb     192,201,201,210,$33
+        fcb     229,201,238,210,$33
+        fcb     37,219,46,229,$33
+        fcb     82,219,91,229,$33
+        fcb     128,219,137,229,$33
+        fcb     174,219,183,229,$33
+        fcb     55,229,64,238,$33
+        fcb     110,229,119,238,$33
+        fcb     165,229,174,238,$33
+        fcb     101,55,119,64,$BB
+        fcb     155,55,165,73,$BB
+        fcb     165,55,174,64,$BB
+        fcb     110,64,119,73,$BB
+        fcb     128,101,146,110,$DD
+        fcb     119,110,128,119,$DD
+        fcb     146,110,155,119,$DD
+        fcb     $FF
+shslm   fcb     16,96,232,224,$01
+        fcb     48,48,184,224,$01
+        fcb     8,128,248,224,$01
+        fcb     72,32,144,240,$01
+        fcb     32,64,208,224,$01
+        fcb     0,160,255,224,$01
+        fcb     24,80,216,224,$01
+        fcb     8,112,240,224,$01
+        fcb     184,224,248,240,$22
+        fcb     8,224,56,240,$22
+        fcb     64,224,104,240,$22
+        fcb     136,224,176,240,$22
+        fcb     104,240,136,255,$22
+        fcb     0,192,8,224,$22
+        fcb     248,192,255,224,$22
+        fcb     8,208,16,240,$22
+        fcb     56,208,64,224,$22
+        fcb     176,208,184,224,$22
+        fcb     240,208,248,240,$22
+        fcb     40,240,48,255,$22
+        fcb     192,240,200,255,$22
+        fcb     64,80,88,128,$BB
+        fcb     144,80,168,128,$BB
+        fcb     104,144,144,176,$00
+        fcb     96,144,152,160,$00
+        fcb     72,96,80,112,$00
+        fcb     152,96,160,112,$00
+        fcb     88,16,96,48,$AA
+        fcb     96,16,104,32,$AA
+        fcb     56,80,64,96,$AA
+        fcb     $FF
+shgob   fcb     55,21,201,78,$01
+        fcb     55,185,110,249,$01
+        fcb     165,185,219,249,$01
+        fcb     18,107,238,156,$01
+        fcb     91,7,165,185,$01
+        fcb     37,36,219,57,$01
+        fcb     73,14,183,85,$01
+        fcb     0,28,37,36,$01
+        fcb     219,28,238,43,$01
+        fcb     201,156,238,164,$01
+        fcb     110,185,128,199,$01
+        fcb     146,185,165,199,$01
+        fcb     238,28,255,36,$01
+        fcb     18,36,37,43,$01
+        fcb     55,92,201,185,$EE
+        fcb     37,100,219,142,$EE
+        fcb     238,149,255,164,$EE
+        fcb     37,235,110,249,$00
+        fcb     165,235,238,249,$00
+        fcb     110,71,165,85,$00
+        fcb     73,71,183,78,$00
+        fcb     0,21,18,28,$00
+        fcb     238,21,255,28,$00
+        fcb     73,50,91,57,$00
+        fcb     165,50,183,57,$00
+        fcb     128,64,146,85,$00
+        fcb     91,78,110,85,$00
+        fcb     73,114,91,121,$00
+        fcb     165,114,183,121,$00
+        fcb     110,242,128,249,$00
+        fcb     238,242,255,249,$00
+        fcb     37,156,201,164,$55
+        fcb     238,114,255,149,$AA
+        fcb     91,71,110,78,$AA
+        fcb     146,71,165,78,$AA
+        fcb     55,43,73,57,$BB
+        fcb     165,43,201,50,$BB
+        fcb     73,43,91,50,$BB
+        fcb     183,50,201,57,$BB
+        fcb     110,156,128,164,$BB
+        fcb     $FF
+shskl   fcb     73,0,183,66,$01
+        fcb     37,15,219,44,$01
+        fcb     55,168,73,249,$01
+        fcb     183,168,201,249,$01
+        fcb     219,88,255,146,$01
+        fcb     110,66,146,95,$01
+        fcb     128,117,146,176,$01
+        fcb     18,88,37,139,$01
+        fcb     55,7,201,59,$01
+        fcb     55,73,201,80,$01
+        fcb     73,102,183,110,$01
+        fcb     73,117,183,124,$01
+        fcb     73,161,183,168,$01
+        fcb     73,88,183,95,$01
+        fcb     91,132,183,139,$01
+        fcb     37,234,91,249,$01
+        fcb     165,234,219,249,$01
+        fcb     201,80,219,102,$01
+        fcb     37,80,55,95,$01
+        fcb     37,132,55,146,$01
+        fcb     55,80,73,88,$01
+        fcb     183,80,201,88,$01
+        fcb     73,168,91,176,$01
+        fcb     110,168,128,176,$01
+        fcb     165,168,183,176,$01
+        fcb     73,197,91,205,$01
+        fcb     165,197,183,205,$01
+        fcb     91,241,110,249,$01
+        fcb     219,241,238,249,$01
+        fcb     55,22,91,37,$00
+        fcb     165,22,201,37,$00
+        fcb     110,37,146,44,$00
+        fcb     73,51,91,59,$00
+        fcb     110,51,128,59,$00
+        fcb     146,51,165,59,$00
+        fcb     238,51,255,139,$55
+        fcb     238,124,255,139,$EE
+        fcb     73,29,91,37,$BB
+        fcb     165,29,183,37,$BB
+        fcb     $FF
+shorc   fcb     48,88,192,168,$55
+        fcb     80,0,176,168,$55
+        fcb     32,101,255,141,$55
+        fcb     48,13,208,74,$55
+        fcb     240,88,255,162,$55
+        fcb     32,88,208,141,$55
+        fcb     192,148,208,249,$55
+        fcb     64,7,192,81,$55
+        fcb     16,94,224,141,$55
+        fcb     48,34,208,74,$01
+        fcb     48,168,112,249,$01
+        fcb     144,168,208,249,$01
+        fcb     0,101,32,148,$01
+        fcb     208,101,240,148,$01
+        fcb     80,74,176,88,$01
+        fcb     64,74,192,81,$01
+        fcb     48,27,208,34,$00
+        fcb     48,236,128,249,$00
+        fcb     144,236,224,249,$00
+        fcb     80,61,176,67,$00
+        fcb     112,54,144,67,$00
+        fcb     80,40,96,47,$00
+        fcb     160,40,176,47,$00
+        fcb     80,108,96,115,$00
+        fcb     160,108,176,115,$00
+        fcb     32,243,48,249,$00
+        fcb     224,243,240,249,$00
+        fcb     208,74,255,88,$AA
+        fcb     64,61,80,74,$AA
+        fcb     176,61,192,74,$AA
+        fcb     192,81,208,88,$AA
+        fcb     224,88,240,94,$AA
+        fcb     48,141,192,148,$EE
+        fcb     64,34,80,47,$BB
+        fcb     160,34,192,40,$BB
+        fcb     80,34,96,40,$BB
+        fcb     176,40,192,47,$BB
+        fcb     112,141,128,148,$BB
+        fcb     $FF
+shtrl   fcb     77,8,179,188,$01
+        fcb     64,68,128,248,$01
+        fcb     51,68,205,143,$01
+        fcb     0,98,38,166,$01
+        fcb     141,188,192,248,$01
+        fcb     218,98,255,196,$01
+        fcb     26,75,230,105,$01
+        fcb     64,15,192,60,$01
+        fcb     90,0,166,188,$01
+        fcb     13,83,38,173,$01
+        fcb     38,68,218,105,$01
+        fcb     230,83,243,203,$01
+        fcb     179,143,192,248,$01
+        fcb     64,151,192,181,$EE
+        fcb     218,151,255,196,$EE
+        fcb     243,136,255,203,$EE
+        fcb     230,143,243,203,$EE
+        fcb     51,233,128,248,$00
+        fcb     141,233,205,248,$00
+        fcb     90,53,166,60,$00
+        fcb     77,23,102,38,$00
+        fcb     154,23,179,38,$00
+        fcb     115,45,141,60,$00
+        fcb     77,90,90,98,$00
+        fcb     166,90,179,98,$00
+        fcb     128,166,141,173,$00
+        fcb     38,241,51,248,$00
+        fcb     205,241,218,248,$00
+        fcb     243,173,255,203,$33
+        fcb     230,188,243,203,$33
+        fcb     77,53,90,60,$AA
+        fcb     166,53,179,60,$AA
+        fcb     77,30,90,38,$BB
+        fcb     166,30,179,38,$BB
+        fcb     $FF
+shspd   fcb     73,37,183,110,$01
+        fcb     101,24,155,183,$01
+        fcb     64,49,192,98,$01
+        fcb     91,134,165,171,$01
+        fcb     91,24,165,122,$01
+        fcb     82,110,174,122,$01
+        fcb     0,85,9,110,$00
+        fcb     55,85,73,98,$00
+        fcb     183,85,201,98,$00
+        fcb     247,85,255,110,$00
+        fcb     55,122,73,134,$00
+        fcb     183,122,201,134,$00
+        fcb     82,146,91,171,$00
+        fcb     165,146,174,171,$00
+        fcb     101,183,119,195,$00
+        fcb     137,183,155,195,$00
+        fcb     27,49,37,61,$00
+        fcb     219,49,229,61,$00
+        fcb     18,61,27,73,$00
+        fcb     37,61,46,73,$00
+        fcb     210,61,219,73,$00
+        fcb     229,61,238,73,$00
+        fcb     9,73,18,85,$00
+        fcb     46,73,55,85,$00
+        fcb     201,73,210,85,$00
+        fcb     238,73,247,85,$00
+        fcb     46,98,55,110,$00
+        fcb     201,98,210,110,$00
+        fcb     37,110,46,122,$00
+        fcb     210,110,219,122,$00
+        fcb     27,122,37,134,$00
+        fcb     219,122,229,134,$00
+        fcb     18,134,27,146,$00
+        fcb     46,134,55,146,$00
+        fcb     73,134,82,146,$00
+        fcb     174,134,183,146,$00
+        fcb     201,134,210,146,$00
+        fcb     229,134,238,146,$00
+        fcb     9,146,18,158,$00
+        fcb     37,146,46,158,$00
+        fcb     210,146,219,158,$00
+        fcb     238,146,247,158,$00
+        fcb     0,158,9,171,$00
+        fcb     27,158,37,171,$00
+        fcb     219,158,229,171,$00
+        fcb     247,158,255,171,$00
+        fcb     18,171,27,183,$00
+        fcb     73,171,82,183,$00
+        fcb     174,171,183,183,$00
+        fcb     229,171,238,183,$00
+        fcb     9,183,18,195,$00
+        fcb     64,183,73,195,$00
+        fcb     183,183,192,195,$00
+        fcb     238,183,247,195,$00
+        fcb     0,195,9,207,$00
+        fcb     55,195,64,207,$00
+        fcb     192,195,201,207,$00
+        fcb     247,195,255,207,$00
+        fcb     46,207,55,219,$00
+        fcb     201,207,210,219,$00
+        fcb     37,219,46,232,$00
+        fcb     210,219,219,232,$00
+        fcb     27,232,37,244,$00
+        fcb     219,232,229,244,$00
+        fcb     101,146,119,171,$DD
+        fcb     137,146,155,171,$DD
+        fcb     $FF
+shimp   fcb     73,21,165,171,$01
+        fcb     37,32,201,75,$01
+        fcb     55,96,183,160,$01
+        fcb     73,171,110,224,$01
+        fcb     128,171,165,224,$01
+        fcb     0,117,238,128,$01
+        fcb     55,21,183,85,$01
+        fcb     0,96,18,139,$01
+        fcb     219,96,238,139,$01
+        fcb     37,0,55,21,$01
+        fcb     183,0,201,21,$01
+        fcb     37,128,201,139,$01
+        fcb     165,213,201,224,$01
+        fcb     55,11,73,85,$01
+        fcb     165,11,183,85,$01
+        fcb     18,107,37,128,$01
+        fcb     201,107,219,128,$01
+        fcb     238,181,255,192,$01
+        fcb     219,192,238,203,$01
+        fcb     201,203,219,213,$01
+        fcb     55,213,73,235,$01
+        fcb     91,64,146,75,$00
+        fcb     55,224,91,235,$00
+        fcb     146,224,183,235,$00
+        fcb     73,43,91,53,$00
+        fcb     146,43,165,53,$00
+        fcb     73,64,91,75,$AA
+        fcb     110,64,128,75,$AA
+        fcb     146,64,165,75,$AA
+        fcb     55,43,73,53,$BB
+        fcb     165,43,183,53,$BB
+        fcb     $FF
+shwrt   fcb     55,12,201,146,$01
+        fcb     37,18,219,67,$01
+        fcb     91,0,165,152,$01
+        fcb     37,110,219,146,$01
+        fcb     18,55,238,67,$01
+        fcb     0,61,18,98,$01
+        fcb     238,61,255,98,$01
+        fcb     37,146,55,165,$01
+        fcb     201,146,219,165,$01
+        fcb     110,152,128,171,$01
+        fcb     73,6,183,146,$01
+        fcb     146,152,165,165,$01
+        fcb     18,67,37,73,$01
+        fcb     219,67,238,73,$01
+        fcb     55,146,73,152,$01
+        fcb     183,146,201,152,$01
+        fcb     91,152,110,158,$01
+        fcb     91,18,165,49,$00
+        fcb     73,24,183,43,$00
+        fcb     0,85,18,98,$AA
+        fcb     238,85,255,98,$AA
+        fcb     91,30,110,37,$BB
+        fcb     146,30,165,37,$BB
+        fcb     $FF
+shvmp   fcb     0,61,255,158,$01
+        fcb     0,158,91,226,$01
+        fcb     183,158,255,226,$01
+        fcb     55,55,201,158,$01
+        fcb     18,226,55,232,$01
+        fcb     201,226,238,232,$01
+        fcb     91,79,165,158,$00
+        fcb     146,158,183,244,$00
+        fcb     73,165,110,244,$00
+        fcb     73,0,183,49,$00
+        fcb     55,213,73,244,$00
+        fcb     183,213,201,244,$00
+        fcb     55,6,201,43,$00
+        fcb     73,67,91,79,$00
+        fcb     165,67,183,79,$00
+        fcb     91,73,110,244,$00
+        fcb     37,232,55,244,$00
+        fcb     201,232,219,244,$00
+        fcb     146,73,165,244,$00
+        fcb     110,158,128,165,$00
+        fcb     73,12,183,37,$AA
+        fcb     91,43,165,55,$AA
+        fcb     55,18,201,37,$AA
+        fcb     55,37,91,43,$AA
+        fcb     110,37,146,55,$AA
+        fcb     165,37,183,49,$AA
+        fcb     0,116,18,128,$AA
+        fcb     238,116,255,128,$AA
+        fcb     183,37,201,43,$AA
+        fcb     73,43,91,49,$AA
+        fcb     18,49,55,61,$DD
+        fcb     201,49,238,61,$DD
+        fcb     73,24,91,30,$DD
+        fcb     165,24,183,30,$DD
+        fcb     $FF
+obtrap  fcb     0,128,255,255,$DD
+        fcb     11,160,245,224,$00
+        fcb     11,64,43,128,$AA
+        fcb     75,64,107,128,$AA
+        fcb     139,64,171,128,$AA
+        fcb     203,64,235,128,$AA
+        fcb     21,0,32,192,$AA
+        fcb     85,0,96,192,$AA
+        fcb     149,0,160,192,$AA
+        fcb     213,0,224,192,$AA
+        fcb     21,64,32,192,$44
+        fcb     85,64,96,192,$44
+        fcb     149,64,160,192,$44
+        fcb     213,64,224,192,$44
+        fcb     $FF
+obstair fcb     0,0,255,255,$00
+        fcb     11,43,245,85,$44
+        fcb     32,128,224,171,$44
+        fcb     64,213,192,255,$55
+        fcb     $FF
+obkey   fcb     85,64,255,128,$BB
+        fcb     21,0,85,64,$BB
+        fcb     21,192,85,255,$BB
+        fcb     0,64,21,192,$BB
+        fcb     85,128,107,192,$BB
+        fcb     192,128,213,192,$BB
+        fcb     235,128,255,192,$BB
+        fcb     43,64,64,192,$00
+        fcb     $FF
+obtorch fcb     0,171,183,255,$EE
+        fcb     183,43,238,213,$DD
+        fcb     201,0,219,255,$DD
+        fcb     238,85,255,128,$DD
+        fcb     201,43,219,213,$BB
+        fcb     219,85,238,128,$BB
+        fcb     $FF
+obdagr  fcb     80,128,176,192,$AA
+        fcb     64,64,80,255,$BB
+        fcb     48,128,64,192,$BB
+        fcb     0,128,48,192,$EE
+        fcb     $FF
+obswrd  fcb     64,128,255,192,$AA
+        fcb     0,128,48,192,$EE
+        fcb     48,64,64,255,$BB
+        fcb     $FF
+obaxe   fcb     0,64,176,128,$EE
+        fcb     176,0,208,255,$AA
+        fcb     208,64,224,192,$AA
+        fcb     224,128,240,192,$AA
+        fcb     $FF
+obpadlk fcb     0,96,255,255,$BB
+        fcb     55,0,201,32,$AA
+        fcb     37,16,73,96,$AA
+        fcb     183,32,219,96,$AA
+        fcb     201,16,219,96,$AA
+        fcb     110,144,146,224,$00
+        fcb     91,144,165,176,$00
+        fcb     $FF
+* --- sprites end ---
+sprtop
+        dephase
+sprend
         phase   SVPG
 * --- saving and loading, in the view work page ---------------------
 * The saved game is DUNGEON.SAV on the game's disk (made by the build,
@@ -9633,6 +9775,8 @@ ld_lp   lda     #2
         jsr     ld_ff
         lda     #$FF
         sta     swpn
+        sta     spot
+        sta     stor
         sta     ocomp
         ldx     #m_loaded
         lda     #11
@@ -9718,8 +9862,22 @@ dg_err  ldx     #m_dkerr
 
 * DskOn / DskOff: the machine as DSKCON wants it, and back. What it
 * keeps in RAM changes places with ours (and back again, the same way)
-DskOn   orcc    #$50
-        jsr     SndOff
+DskOn   jsr     SndOff
+        jsr     TxPgs           the shown screen's text rows blank
+        sta     $FFA5           first (all graphics meanwhile: they
+        pshs    b               would show as coloured dots), the
+        ldx     #TXTA           hidden one's kept; slot 5 back as
+        ldd     #0              MapBack has it
+dn_bl   std     ,x++
+        cmpx    #TXTA+TROWS*160
+        blo     dn_bl
+        jsr     DkSay           and what is going on, drawn there
+        puls    b
+        stb     $FFA5
+        jsr     SplitOff        (the 225-line screen meanwhile)
+        orcc    #$50
+        clr     $FF93           no GIME FIRQs: DSKCON lets interrupts
+        lda     $FF93           in, and its FIRQ vector is an RTI
         sta     $FFD8           0.89 MHz, for real drives
 * a 6309 back to 6809 mode: Disk BASIC's NMI handler patches the
 * return address in its stack frame where a 6809 has it
@@ -9728,8 +9886,6 @@ DskOn   orcc    #$50
         fcb     $11,$3D,$00     LDMD #0
 dn_63
         bsr     DskSwap
-        lda     $FFA6
-        sta     QBUF+810
         lda     #$37            Disk BASIC at $C000
         sta     $FFA6
         rts
@@ -9740,11 +9896,32 @@ DskOff  orcc    #$50
         fcb     $11,$3D,$01     LDMD #1: native mode again
 df_63
         bsr     DskSwap
-        lda     QBUF+810
+        ldx     #scrpg          slot 6 back as MapBack has it (the
+        lda     back            MMU isn't read back: see TxPgs)
+        lda     a,x
+        adda    #3
         sta     $FFA6
         sta     $FFD9
-        andcc   #$AF            FIRQs and IRQs on again
-        rts
+        lda     #$28            the GIME's FIRQs (timer, VBORD) and
+        sta     $FF93           the CPU's on again
+        andcc   #$AF
+        jsr     TxPgs           the shown screen's text rows back,
+        sta     $FFA5           from the hidden one's (slot 4)
+        stb     $FFA4
+        ldx     #TXTA-$2000
+        ldu     #TXTA
+df_cp   ldd     ,x++
+        std     ,u++
+        cmpx    #TXTA-$2000+TROWS*160
+        blo     df_cp
+        ldx     #scrpg          slots 4 and 5 back as MapBack has them
+        lda     back            (not MapBack itself: this runs in the
+        lda     a,x             page it would map out of slot 7)
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
+        jmp     SplitOn
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
         ldb     #12
@@ -9836,7 +10013,7 @@ keep    fdb     back
         fdb     jptr
         fcb     2
         fdb     loglen
-        fcb     7
+        fcb     LOGN
         fdb     jrep
         fcb     2
         fdb     akhook
@@ -9848,17 +10025,17 @@ keep    fdb     back
         fdb     0
 svg     fcb     0               DUNGEON.SAV's first granule
 s_savf  fcc     "DUNGEON SAV"
-m_saved fcc     "GAME SAVED."
+m_saved fcc     "Game saved."
         fcb     0
-m_loaded fcc    "GAME LOADED."
+m_loaded fcc    "Game loaded."
         fcb     0
-m_dkerr fcc     "DISK ERROR."
+m_dkerr fcc     "Disk error."
         fcb     0
-m_nosav fcc     "THERE'S NO SAVED GAME YET."
+m_nosav fcc     "There's no saved game yet."
         fcb     0
-m_nofil fcc     "NO DUNGEON.SAV ON THE DISK."
+m_nofil fcc     "No DUNGEON.SAV on the disk."
         fcb     0
-m_nodsk fcc     "NEEDS DISK BASIC."
+m_nodsk fcc     "Needs Disk BASIC."
         fcb     0
 * What else DSKCON needs while it runs (changing places with what's
 * there): BASIC's ZERO ($8A, its time-outs count from it), Color
@@ -9981,6 +10158,692 @@ shchest fcb     16,64,240,255,$EE   a treasure chest, gold spilling out
         fcb     $FF
 
 svaend
+
         dephase
+* The split's start-up and test code, after the save page in the
+* view work page, run there at $C000 (Far6)
+far6img
+        phase   svaend-$2000
+* SplitIni: (start, interrupts off) measure the GIME by polling its
+* flags: the lines in a frame (HBORDs from one VBORD to the next) and
+* how its timer counts (a reload of 10: 11 lines on a GIME87, 12 on a
+* 1986 GIME, as split-demo's calib); then the FIRQs: timer and VBORD
+SplitIni
+        lda     #$10            HBORD in $FF92, VBORD in $FF93
+        sta     $FF92
+        lda     #$08
+        sta     $FF93
+        lda     $FF92
+        lda     $FF93
+si_v    lda     $FF93           a VBORD (only bits 0-5 are flags:
+        anda    #$08            the others are whatever was on the
+        beq     si_v            bus)
+        lda     $FF92
+        ldx     #0
+si_c    lda     $FF92           HBORDs to the next
+        anda    #$10
+        beq     si_n
+        leax    1,x
+si_n    lda     $FF93
+        anda    #$08
+        beq     si_c
+        stx     frl
+        lda     #$20            the timer in $FF93
+        sta     $FF93
+        ldd     #10
+        stb     $FF95
+        sta     $FF94
+        lda     $FF93
+si_t1   lda     $FF93           one event
+        anda    #$20
+        beq     si_t1
+        lda     $FF92
+        clrb
+si_t2   lda     $FF92           HBORDs to the next
+        anda    #$10
+        beq     si_t3
+        incb
+si_t3   lda     $FF93
+        anda    #$20
+        beq     si_t2
+        subb    #11
+        cmpb    #1
+        bls     si_t4
+        clrb                    (anything else: the 1987 count)
+si_t4   stb     cald
+        clr     $FF95           the timer stopped
+        clr     $FF94
+        clr     $FF92
+        lda     $FF92
+        jsr     SilRst
+        bsr     PtabMk
+        lda     #$28            timer and VBORD on FIRQ
+        sta     $FF93
+        lda     $FF93
+        rts
+
+* PtabMk: ptab, for each period 2-5: lines a frame in periods and
+* left over; and the split's event (a restart's first comes 4 lines
+* on, SndQ) in periods, and the lines left to the split's line
+PtabMk  ldx     #ptab
+        lda     #2
+pm_p    pshs    a
+        clrb
+        pshs    b               (S: count, period)
+        ldd     frl
+pm_1    subb    1,s
+        bcc     pm_2
+        suba    #1
+        bcs     pm_3
+pm_2    inc     ,s
+        bra     pm_1
+pm_3    addb    1,s
+        lda     ,s
+        std     ,x++
+        clr     ,s
+        lda     #SPLIT+TOFF-3
+        adda    adj
+pm_4    cmpa    1,s
+        blo     pm_5
+        suba    1,s
+        inc     ,s
+        bra     pm_4
+pm_5    tfr     a,b
+        lda     ,s+
+        std     ,x++
+        puls    a
+        inca
+        cmpa    #6
+        blo     pm_p
+        rts
+far6top
+        dephase
+far6end
+
+********************************************************************
+* The level generator (Generate and its helpers), run from page $34,
+* screen A's free 5th page, mapped at $C000 by Far34: it runs once a
+* level, so it needn't take room in the program. Assembled here at
+* $8100 (nothing else is) and loaded into page $34 (see mkimages).
+* It uses only the program's RAM and routines (nothing at $C000-$FFFF).
+* It starts 256 bytes into the page: after LOADM, before the game
+* starts, BASIC maps page $34 at $0000 and writes its first two bytes
+* (seen in XRoar's GIME log; the page is BASIC's own buffer)
+********************************************************************
+FARPG   equ     $34
+        org     $8100
+far34img
+        phase   $C100
+********************************************************************
+* Generate: random maze on the odd cells (1,3,...,21) by depth-
+* first search, a few extra openings so there are loops, then
+* stairs, monsters and traps.
+********************************************************************
+Generate
+        ldx     #MAP            all walls, no objects
+gn_clr  lda     #1
+        sta     ,x
+        clr     OBJ-MAP,x
+        clr     UNDER-MAP,x
+        clr     SEEN-MAP,x      nothing seen yet
+        leax    1,x
+        cmpx    #MAP+NCELL
+        bne     gn_clr
+
+        clr     acd             ready to strike
+        clr     foeo            nothing in your square
+        clr     foeo+1
+        clr     foeo+2
+        clr     foeo+3
+        ldx     #mcd            monster pace counters
+        ldu     #mper
+        ldb     #NMON
+gn_mc   lda     ,u+
+        sta     ,x+
+        decb
+        bne     gn_mc
+        lda     #5              the hidden room: 3x3 on the maze
+        jsr     RandN           cells, carved first so the maze goes
+        lsla                    round it; x 1-9 (clear of the stairs),
+        inca                    y 5-19 (clear of the start)
+        sta     hidx
+        sta     rmx
+        lda     #8
+        jsr     RandN
+        lsla
+        adda    #5
+        sta     hidy
+        sta     rmy
+        ldd     #3*256+3
+        std     rmw
+        jsr     CarveRm
+        lda     #1              start at 1,1
+        ldb     #1
+        jsr     SetFloor
+        ldu     #DSTK
+        ldd     #$0101
+        std     ,u++
+gn_loop cmpu    #DSTK           stack empty: maze done
+        lbeq    gn_done
+        ldd     -2,u            current cell = top of stack
+        sta     cx
+        stb     cy
+        clr     ncount          list the unvisited cells 2 away
+        clra
+gn_dir  sta     gdir
+        ldx     #dirx
+        ldb     a,x
+        lslb
+        addb    cx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        lslb
+        addb    cy
+        stb     ty
+        lda     tx              inside 1..21?
+        deca
+        cmpa    #MAPW-3
+        bhs     gn_nx
+        lda     ty
+        deca
+        cmpa    #MAPW-3
+        bhs     gn_nx
+        lda     tx
+        ldb     ty
+        jsr     GetCell
+        tsta
+        beq     gn_nx           already carved
+        ldx     #nbrs
+        ldb     ncount
+        lda     gdir
+        sta     b,x
+        inc     ncount
+gn_nx   lda     gdir
+        inca
+        cmpa    #4
+        blo     gn_dir
+        lda     ncount
+        bne     gn_go
+        leau    -2,u            dead end: back up
+        bra     gn_loop
+gn_go   jsr     RandN           pick one at random
+        ldx     #nbrs
+        lda     a,x
+        sta     gdir
+        ldx     #dirx           carve the wall between...
+        ldb     a,x
+        addb    cx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    cy
+        stb     ty
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+        lda     gdir            ...and the cell beyond
+        ldx     #dirx
+        ldb     a,x
+        addb    tx
+        stb     tx
+        ldx     #diry
+        ldb     a,x
+        addb    ty
+        stb     ty
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+        lda     tx
+        ldb     ty
+        std     ,u++
+        jmp     gn_loop
+
+gn_done lda     #30             knock out some walls between cells
+        sta     gcnt
+gn_lp   lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx              x+y odd = a wall between two cells
+        bita    #1
+        beq     gn_lnx
+        lda     tx              (not into the hidden room)
+        sta     rmx
+        lda     ty
+        sta     rmy
+        ldd     #1*256+1
+        std     rmw
+        jsr     InHidR
+        bne     gn_lnx
+        lda     tx
+        ldb     ty
+        jsr     SetFloor
+gn_lnx  dec     gcnt
+        bne     gn_lp
+
+        lda     #3              rooms: 3-5 of them, 2x3 to 3x5
+        jsr     RandN
+        adda    #3
+        sta     gcnt
+gr_lp   lda     #2              one side 2 or 3, the other 3 to 5
+        jsr     RandN
+        adda    #2
+        sta     rmw
+        lda     #3
+        jsr     RandN
+        adda    #3
+        sta     rmh
+        jsr     Rand            either way round
+        andb    #1
+        beq     gr_1
+        lda     rmw
+        ldb     rmh
+        sta     rmh
+        stb     rmw
+gr_1    lda     #MAPW-1         top left: inside the outer wall
+        suba    rmw
+        jsr     RandN
+        inca
+        sta     rmx
+        lda     #MAPW-1
+        suba    rmh
+        jsr     RandN
+        inca
+        sta     rmy
+        jsr     InHidR          not into the hidden room
+        bne     gr_nx
+        bsr     CarveRm
+gr_nx   dec     gcnt
+        bne     gr_lp
+        bra     gr_end
+* InHidR: Z clear if the rectangle rmx,rmy (rmw x rmh) touches the
+* hidden room or the walls round it (hidx-1..hidx+3, likewise y)
+InHidR  lda     rmx             right of it?
+        ldb     hidx
+        addb    #3
+        pshs    b
+        cmpa    ,s+
+        bhi     ih_no
+        adda    rmw             left of it?
+        ldb     hidx
+        cmpa    hidx
+        blo     ih_no
+        lda     rmy             below it?
+        ldb     hidy
+        addb    #3
+        pshs    b
+        cmpa    ,s+
+        bhi     ih_no
+        adda    rmh             above it?
+        cmpa    hidy
+        blo     ih_no
+        lda     #1
+        rts
+ih_no   clra
+        rts
+* CarveRm: open the room rmx,rmy (rmw x rmh)
+CarveRm lda     rmy
+        sta     ty
+gr_row  lda     rmx
+        sta     tx
+        ldb     rmw
+        stb     tmp2
+gr_col  lda     tx
+        ldb     ty
+        jsr     SetFloor
+        inc     tx
+        dec     tmp2
+        bne     gr_col
+        inc     ty
+        lda     ty
+        suba    rmy
+        cmpa    rmh
+        blo     gr_row
+        rts
+gr_end
+
+        lda     #2              the hidden room's secret door: on
+        jsr     RandN           its right side, at its top or bottom
+        lsla                    row
+        adda    hidy
+        tfr     a,b
+        lda     hidx
+        adda    #3
+        jsr     CellAddr
+        lda     #O_SECRT
+        sta     OBJ-MAP,x
+        lda     hidx            a spare torch inside
+        inca
+        ldb     hidy
+        incb
+        jsr     CellAddr
+        lda     #O_TORCH
+        sta     OBJ-MAP,x
+
+        lda     level           secret doors: 3 + level/3 walls
+        ldb     #85             between two cells ((A*85)>>8 = A/3)
+        mul
+        adda    #3
+        sta     gcnt
+gs_lp   lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx              x+y odd: a wall between two cells
+        bita    #1
+        beq     gs_lp
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        tst     ,x              still rock, not already secret,
+        beq     gs_lp           with open squares on both sides
+        tst     -1,x            (rooms can leave walls with rock on
+        bne     gs_ns           one side)
+        tst     1,x
+        beq     gs_ok
+gs_ns   tst     -MAPW,x
+        bne     gs_lp
+        tst     MAPW,x
+        bne     gs_lp
+gs_ok
+        lda     OBJ-MAP,x
+        bne     gs_lp
+        lda     #O_SECRT
+        sta     OBJ-MAP,x
+        dec     gcnt
+        bne     gs_lp
+
+        lda     #5              stairs: a cell in the far quarter
+        jsr     RandN
+        lsla
+        adda    #13
+        sta     tx
+        lda     #5
+        jsr     RandN
+        lsla
+        adda    #13
+        tfr     a,b
+        lda     #O_STAIR
+        sta     oval
+        lda     tx
+        jsr     SetObj
+
+        lda     level           doors: 8 + level/2, up to 12; the
+        lsra                    first 1 (2 from level 3) are locked
+        adda    #8
+        cmpa    #12
+        bls     gd_0
+        lda     #12
+gd_0    sta     gcnt
+        lda     #1
+        ldb     level
+        cmpb    #3
+        blo     gd_1
+        inca
+gd_1    sta     nlock
+        sta     ltmp
+gd_lp   jsr     RandFree        a free square between two cells
+        lda     tx              (x+y odd), in a corridor: rock on
+        adda    ty              both sides of it
+        bita    #1
+        beq     gd_lp
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        tst     -1,x
+        beq     gd_ns
+        tst     1,x
+        bne     gd_ok
+gd_ns   tst     -MAPW,x
+        beq     gd_lp
+        tst     MAPW,x
+        beq     gd_lp
+gd_ok
+        lda     #O_DOOR
+        tst     ltmp
+        beq     gd_2
+        dec     ltmp
+        lda     #O_LOCK
+gd_2    sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        dec     gcnt
+        bne     gd_lp
+
+        jsr     Flood           where can you get without keys?
+        jsr     CountFree
+        cmpa    nlock
+        bhs     gk_lp0
+        ldx     #OBJ            not enough room: unlock them all
+gk_un   lda     ,x
+        cmpa    #O_LOCK
+        bne     gk_un1
+        lda     #O_DOOR
+        sta     ,x
+gk_un1  leax    1,x
+        cmpx    #OBJ+NCELL
+        bne     gk_un
+        bra     gk_done
+gk_lp0  lda     nlock           one key per locked door, all in
+        sta     gcnt            the part you can reach without keys
+gk_lp   lda     #MAPW-3         any reachable empty square but 1,1
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #MAPW-3
+        jsr     RandN
+        inca
+        ldb     tx
+        exg     a,b
+        jsr     CellAddr
+        cmpx    #MAP+MAPW+1
+        beq     gk_lp
+        tst     ,x
+        bne     gk_lp
+        tst     OBJ-MAP,x
+        bne     gk_lp
+        tst     MHP-MAP,x
+        beq     gk_lp
+        lda     #O_KEY
+        sta     OBJ-MAP,x
+        dec     gcnt
+        bne     gk_lp
+gk_done
+        jsr     RandFree        a spare torch on every level
+        lda     #O_TORCH
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        lda     level           healing potions: one on every level,
+        cmpa    #6              two from level 6
+        blo     gp_1
+        jsr     gp_pot
+gp_1    jsr     gp_pot
+        lda     level           a weapon from level 2: a sword,
+        cmpa    #2              an axe from level 4; it lies in the
+        blo     gw_done         hidden room
+        lda     hidx
+        adda    #2
+        sta     tx
+        lda     hidy
+        adda    #2
+        sta     ty
+        lda     #O_WPN
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        lda     #1
+        ldb     level
+        cmpb    #4
+        blo     gw_1
+        inca
+gw_1    sta     MHP-MAP,x
+gw_done
+
+        bsr     gn_cnt          monsters: 8 + level, up to 16
+        inc     gcnt
+        inc     gcnt
+gm_lp   jsr     RandFree
+        lda     level           the first min(level+2, 11) of the
+        adda    #2              types, weakest first (mpool): rats,
+*                               snakes and slimes on level 1, then
+        cmpa    #NMON           one more each level
+        bls     gm_1
+        lda     #NMON
+gm_1    jsr     RandN
+        ldx     #mpool
+        lda     a,x
+        sta     mtype
+        adda    #O_MON
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        ldx     #mhpini
+        ldb     mtype
+        lda     b,x
+        pshs    a
+        lda     tx
+        ldb     ty
+        jsr     CellAddr
+        puls    a
+        sta     MHP-MAP,x
+        lda     #$88            its home: here (it wanders near it)
+        sta     HOME-MAP,x
+        dec     gcnt
+        bne     gm_lp
+
+        bsr     gn_cnt          traps: 6 + level, up to 14
+gt_lp   jsr     RandFree
+        lda     #O_TRAP
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        dec     gcnt
+        bne     gt_lp
+        rts
+
+gp_pot  jsr     RandFree        a healing potion somewhere free
+        lda     #O_POT
+        sta     oval
+        lda     tx
+        ldb     ty
+        jmp     SetObj
+gn_cnt  lda     level
+        adda    #6
+        cmpa    #14
+        bls     gc_1
+        lda     #14
+gc_1    sta     gcnt
+        rts
+
+********************************************************************
+* Flood: mark (in the MHP array, used as scratch before monsters
+* are placed) every square reachable from 1,1 without going through
+* a locked door. Breadth-first, with a queue at DSTK.
+* CountFree: A = number of marked squares with nothing on them,
+* not counting the start square.
+********************************************************************
+Flood   ldx     #MHP
+fl_clr  clr     ,x+
+        cmpx    #MHP+NCELL
+        bne     fl_clr
+        ldu     #DSTK           read pointer
+        ldy     #DSTK           write pointer
+        ldd     #MAPW+1         1,1
+        std     ,y++
+        inc     MHP+MAPW+1
+fl_lp   pshs    y
+        cmpu    ,s++
+        beq     fl_x
+        ldd     ,u++
+        std     fcell
+        clr     fdir
+fl_d    ldx     #nboff
+        ldb     fdir
+        lslb
+        ldd     b,x
+        addd    fcell
+        std     fnb
+        addd    #MAP
+        tfr     d,x
+        tst     ,x
+        bne     fl_n            wall
+        tst     MHP-MAP,x
+        bne     fl_n            seen already
+        lda     OBJ-MAP,x
+        cmpa    #O_LOCK
+        beq     fl_n            locked door
+        inc     MHP-MAP,x
+        ldd     fnb
+        std     ,y++
+fl_n    inc     fdir
+        lda     fdir
+        cmpa    #4
+        blo     fl_d
+        bra     fl_lp
+fl_x    rts
+
+CountFree
+        clra
+        ldx     #MAP+1
+cf_lp   tst     MHP-MAP,x
+        beq     cf_n
+        tst     OBJ-MAP,x
+        bne     cf_n
+        cmpx    #MAP+MAPW+1
+        beq     cf_n
+        inca
+        bne     cf_n            (255 is plenty)
+        deca
+cf_n    leax    1,x
+        cmpx    #MAP+NCELL
+        bne     cf_lp
+        rts
+
+
+* RandFree: tx,ty = random empty floor cell away from the start
+RandFree
+rf_lp   lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     tx
+        lda     #MAPW-3
+        jsr     RandN
+        inca
+        sta     ty
+        adda    tx
+        cmpa    #5
+        blo     rf_lp
+        lda     tx
+        ldb     ty
+        jsr     GetCell
+        tsta
+        bne     rf_lp
+        lda     tx
+        ldb     ty
+        jsr     GetObj
+        tsta
+        bne     rf_lp
+        rts
+far34top
+        dephase
+far34end
 
         end     start
