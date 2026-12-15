@@ -29,4 +29,4 @@ def start(c, path, dsk=None):
 
 def game(out):
     """the game image to test"""
-    return os.path.join(out, 'DUNGEON.BIN')
+    return os.path.join(out, 'GAME.BIN')    # the game itself (DUNGEON.BIN is the boot)

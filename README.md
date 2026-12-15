@@ -29,8 +29,8 @@ The game needs a **CoCo 3 with 128K** or more.
 
 | File | Use |
 |---|---|
-| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. It also holds `DUNGEON.SAV`, where **K** saves your game, and `SOUNDS.DAT`, the sampled sounds, which the game reads itself on a 512K machine (it takes a few seconds from a floppy). |
-| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary (without the disk's SOUNDS.DAT it plays only the simpler sounds, and without its DUNGEON.SAV it can't save). |
+| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. `DUNGEON.BIN` is a small loader: it shows the title at once and reads the rest (`TITLE.DAT`, `GAME.BIN` and, on a 512K machine, `SOUNDS.DAT`, the sampled sounds) with a bar that fills as it goes. `DUNGEON.SAV` is where **K** saves your game. |
+| [release/GAME.BIN](release/GAME.BIN) | The game itself as a plain DECB binary, to `LOADM` without the loader (from a disk with SOUNDS.DAT it still reads the sounds itself; without the disk's DUNGEON.SAV it can't save). |
 
 In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `-ram 128` plays the game; `-ram 512`, with the disk, also gives the sampled sounds.
 

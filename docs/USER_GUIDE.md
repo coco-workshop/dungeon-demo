@@ -214,7 +214,7 @@ The drive runs for a moment each time, the sound stops while it does, and **SAVI
 | There's no saved game yet. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
 | Disk error. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
 | No DUNGEON.SAV on the disk. | The disk in the drive isn't the game's disk. |
-| Needs Disk BASIC. | The game was started without Disk BASIC (from the plain `DUNGEON.BIN`, say), so it can't use the disk. |
+| Needs Disk BASIC. | The game was started without Disk BASIC (from the plain `GAME.BIN`, say), so it can't use the disk. |
 
 ## Tips
 

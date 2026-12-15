@@ -6917,8 +6917,11 @@ BARX    equ     TSX+28          the loading bar: where PRESS ANY KEY
 BARY    equ     115             goes (bytes, lines); its lines all in
 BARW    equ     40              the screen's third page, at $A000
 BARH    equ     4               while drawn (slot 5)
-PcmLoad jsr     LoadScr         first the loading screen
-        ldd     $C000           Disk BASIC starts "DK"
+PcmLoad ldd     BTMAG           booted (DUNGEON.BIN): the screen is
+        cmpd    #$A55A          up and the sounds read; else (GAME.BIN
+        beq     pl_bt           LOADMed itself) the loading screen
+        jsr     LoadScr
+pl_bt   ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
         inc     plstage         (how far it got: 5 = all read)
@@ -6946,7 +6949,14 @@ pl_kp   lda     ,x+
         lda     DCDRV
         sta     dbdrv+L2IMG
         inc     dskok+L2IMG
-        lda     #$30            512K? (on 128K page $00 is $30 again)
+        ldd     BTMAG           booted: how far the boot got with the
+        cmpd    #$A55A          sounds, and nothing more to read
+        bne     pl_512
+        clr     BTMAG
+        lda     BTMAG+2
+        sta     plstage
+        lbra    pl_x
+pl_512  lda     #$30            512K? (on 128K page $00 is $30 again)
         sta     $FFA1
         clr     $2000
         lda     #PCMPG
@@ -7667,6 +7677,390 @@ font
         fcb     $00,$20,$40,$F8,$40,$20,$00,$00   '_'
 * --- font end ---
 imgend
+
+********************************************************************
+* Boot: what LOADM"DUNGEON" loads (DUNGEON.BIN, a few sectors). It
+* takes the screen at once (graphics, all black), shows the title's
+* picture with an empty bar (TITLE.DAT: LoadScr's screen, run-length
+* coded by tools/mkimages.py), then reads GAME.BIN (the game, DECB
+* blocks, stored as LOADM would) and, on 512K, SOUNDS.DAT into the
+* samples' pages, itself, through Disk BASIC's DSKCON, the bar filling
+* as the sectors come in. Then it starts the game, with a note at
+* BTMAG: the sounds are in (PcmLoad then only keeps what saving needs).
+* Everything it draws goes through slot 1 ($2000), so BASIC's own
+* pages, where its interrupt code is (DSKCON may let interrupts in),
+* never leave their places. It runs at BOOTORG, past the one-shot
+* area: no game block loads there (mkimages checks).
+********************************************************************
+BOOTORG equ     $5B00
+BTMAG   equ     $0400           the note: $A5,$5A, then plstage
+TITLEN  equ     128*160         TITLE.DAT: the graphics lines 0-127
+BTBAR   equ     $2000+BARY*160+BARX-$4000   the bar, page $32 in slot 1
+        org     BOOTORG
+boot    orcc    #$50            no interrupts (till DSKCON's)
+        lda     #$39            slot 1 as LOADM has it
+        sta     bt_s1
+        lda     #$30            512K? (on 128K, page $00 is $30)
+        sta     $FFA1
+        clr     $2000
+        lda     #PCMPG
+        sta     $FFA1
+        lda     #$A5
+        sta     $2000
+        lda     #$30
+        sta     $FFA1
+        lda     $2000
+        sta     bt_128          (not 0: 128K)
+        ldx     #$FFB0          the colours all black, then the
+bt_p0   clr     ,x+             graphics screen (A, $60000), cleared
+        cmpx    #$FFC0
+        bne     bt_p0
+        lda     #$80            (as GimeIni)
+        sta     $FF98
+        lda     #$3E
+        sta     $FF99
+        clr     $FF9A
+        clr     $FF9C
+        ldd     #$C000
+        std     $FF9D
+        clr     $FF9F
+        lda     #$5C
+        sta     $FF90
+        lda     #$30
+bt_cl   sta     $FFA1
+        ldx     #$2000
+        ldu     #0
+bt_c1   stu     ,x++
+        cmpx    #$4000
+        blo     bt_c1
+        inca
+        cmpa    #$34
+        blo     bt_cl
+        ldx     #$0600          the FAT
+        ldb     #2
+        jsr     bt_rd
+        lbne    bt_err
+        ldx     #bt_ntl         the title's picture
+        jsr     bt_open
+        bne     bt_t9
+        lda     #$30            (decoded into the screen's pages, in
+        sta     bt_wp           slot 1)
+        sta     $FFA1
+        ldy     #$2000
+        ldx     #TITLEN
+        stx     bt_n
+bt_t1   ldx     bt_n
+        beq     bt_t9
+        jsr     bt_get          a count: 0-127 a run of n+1, the
+        tsta                    byte next; 128-255 (n-127) bytes
+        bmi     bt_lit          as they are
+        inca
+        sta     bt_k
+        jsr     bt_get
+bt_run  jsr     bt_put
+        dec     bt_k
+        bne     bt_run
+        bra     bt_t1
+bt_lit  anda    #$7F
+        inca
+        sta     bt_k
+bt_l1   jsr     bt_get
+        jsr     bt_put
+        dec     bt_k
+        bne     bt_l1
+        bra     bt_t1
+bt_t9   ldx     #bt_pal         now the colours
+        ldu     #$FFB0
+bt_p1   lda     ,x+
+        sta     ,u+
+        cmpu    #$FFC0
+        bne     bt_p1
+        lda     #$39
+        sta     $FFA1
+        ldd     #0              how much for the bar: the game, and
+        std     bt_tot          the sounds on 512K
+        lda     #1
+        sta     bt_stg
+        tst     bt_128
+        bne     bt_t2
+        inc     bt_stg
+        ldx     #bt_nsd
+        jsr     bt_open
+        bne     bt_t2
+        ldd     bt_cnt
+        cmpd    #NPCMPG*32
+        bls     bt_t3
+        ldd     #NPCMPG*32
+bt_t3   std     bt_tot
+bt_t2   ldx     #bt_ngm         the game
+        jsr     bt_open
+        lbne    bt_err
+        ldd     bt_tot
+        addd    bt_cnt
+        std     bt_tot
+        inc     bt_barf
+bt_gm   jsr     bt_get          DECB blocks: 0, length, address,
+        tsta                    bytes; $FF, 0, 0, where it starts
+        bne     bt_gx
+        jsr     bt_g2
+        std     bt_len
+        jsr     bt_g2
+        tfr     d,u
+bt_gb   jsr     bt_get
+        sta     ,u+
+        cmpu    #$FFA2          (a byte into $FFA1: slot 1 is that
+        bne     bt_g1           page now, for the bar to put back)
+        sta     bt_s1
+bt_g1   ldx     bt_len
+        leax    -1,x
+        stx     bt_len
+        bne     bt_gb
+        bra     bt_gm
+bt_gx   jsr     bt_g2
+        jsr     bt_g2
+        std     bt_ex
+        lda     #$39
+        sta     bt_s1
+        sta     $FFA1
+        lda     bt_stg          the sounds (stage 2 on: 512K)
+        cmpa    #2
+        blo     bt_go
+        ldx     #bt_nsd
+        jsr     bt_open
+        bne     bt_go
+        inc     bt_stg
+        lda     #PCMPG          into the pages from PCMPG, at $2000
+        sta     bt_s1
+        sta     $FFA1
+        ldx     #$2000
+        stx     bt_buf
+        ldx     bt_cnt
+        cmpx    #NPCMPG*32
+        bls     bt_s2
+        ldx     #NPCMPG*32
+bt_s2   stx     bt_n
+bt_s3   jsr     bt_sec
+        bne     bt_go
+        ldd     bt_buf
+        adda    #1
+        cmpa    #$40
+        blo     bt_s4
+        inc     bt_s1           a page full: the next
+        ldb     bt_s1
+        stb     $FFA1
+        lda     #$20
+        clrb
+bt_s4   std     bt_buf
+        ldx     bt_n
+        leax    -1,x
+        stx     bt_n
+        bne     bt_s3
+        inc     bt_stg          all read: 4
+        inc     bt_stg          (5, as PcmLoad's)
+bt_go   orcc    #$50
+        lda     #$39
+        sta     $FFA1
+        ldd     #$A55A          the note for the game
+        std     BTMAG
+        lda     bt_stg
+        sta     BTMAG+2
+        ldx     bt_ex
+        jmp     ,x
+bt_err  lda     #$24            the game can't be read: a red border
+        sta     $FF9A
+bt_hang bra     bt_hang
+bt_g2   jsr     bt_get          two bytes, high first, in D
+        pshs    a
+        jsr     bt_get
+        tfr     a,b
+        puls    a,pc
+* bt_put: A into the screen at Y (slot 1, page bt_wp), one less to go
+bt_put  sta     ,y+
+        cmpy    #$4000
+        blo     bp_1
+        ldy     #$2000
+        inc     bt_wp
+        ldb     bt_wp
+        stb     $FFA1
+bp_1    ldx     bt_n
+        leax    -1,x
+        stx     bt_n
+        rts
+* bt_get: the file's next byte in A (a sector at a time into $0700)
+bt_get  ldx     bt_bp
+        cmpx    #$0800
+        blo     bg_1
+        ldx     #$0700
+        stx     bt_buf
+        jsr     bt_sec
+        bne     bt_err
+        ldx     #$0700
+bg_1    lda     ,x+
+        stx     bt_bp
+        rts
+* bt_open: find the file named at X (11 letters) in the directory; Z
+* set if found: then its sectors counted (bt_cnt) and it is ready to
+* read from its start
+bt_open stx     bt_nm
+        ldb     #3              (sectors 3-11 of track 17)
+bo_dir  ldx     #$0700
+        pshs    b
+        jsr     bt_rd
+        puls    b
+        bne     bo_no
+bo_ent  lda     ,x              (0: deleted; $FF: the end)
+        beq     bo_nx
+        inca
+        beq     bo_no
+        ldu     bt_nm
+        pshs    b,x
+        ldb     #11
+bo_cmp  lda     ,x+
+        cmpa    ,u+
+        bne     bo_ne
+        decb
+        bne     bo_cmp
+        puls    b,x
+        ldb     13,x            found: its first granule
+        stb     bt_gr
+        ldx     #$0600          its sectors: 9 a granule, the last's
+        ldu     #0              from the FAT
+bo_ct   lda     b,x
+        cmpa    #$C0
+        bhs     bo_c1
+        leau    9,u
+        tfr     a,b
+        bra     bo_ct
+bo_c1   anda    #$1F
+        leau    a,u
+        stu     bt_cnt
+        clr     bt_left         (bt_sec starts at bt_gr)
+        lda     #1
+        sta     bt_fst
+        ldx     #$0800          (bt_get: nothing in the buffer)
+        stx     bt_bp
+        clra                    (Z: found)
+        rts
+bo_ne   puls    b,x
+bo_nx   leax    32,x
+        cmpx    #$0800
+        blo     bo_ent
+        incb
+        cmpb    #12
+        blo     bo_dir
+bo_no   lda     #1              (Z clear: not there)
+        rts
+* bt_sec: the file's next sector into bt_buf, and the bar a step on
+* (if it's on); Z set if all went well
+bt_sec  tst     bt_left
+        bne     bs_1
+        ldb     bt_gr           a new granule: the first, or the
+        ldx     #$0600          one the FAT says comes next
+        tst     bt_fst
+        bne     bs_0
+        lda     b,x
+        cmpa    #$C0
+        lbhs    bs_no           (the file has no more)
+        tfr     a,b
+        stb     bt_gr
+bs_0    clr     bt_fst
+        lda     b,x             sectors in it: 9, or the last's
+        cmpa    #$C0
+        lda     #9
+        blo     bs_9
+        lda     b,x
+        anda    #$1F
+bs_9    sta     bt_left
+        tfr     b,a             its track (17 skipped) and first
+        lsra                    sector
+        cmpa    #17
+        blo     bs_t
+        inca
+bs_t    sta     bt_tk
+        andb    #1
+        lda     #9
+        mul
+        incb
+        stb     bt_sc
+bs_1    lda     bt_tk
+        sta     DCTRK
+        ldb     bt_sc
+        ldx     bt_buf
+        jsr     bt_rd1
+        bne     bs_x
+        inc     bt_sc
+        dec     bt_left
+        tst     bt_barf
+        beq     bs_ok
+        ldd     bt_acc          the bar: BARW bytes over bt_tot
+        addd    #BARW           sectors
+bb_lp   cmpd    bt_tot
+        blo     bb_x
+        subd    bt_tot
+        pshs    cc,d
+        orcc    #$50
+        lda     #$32
+        sta     $FFA1
+        ldx     #BTBAR
+        ldb     bt_col
+        abx
+        lda     #$BB
+        sta     ,x
+        sta     160,x
+        sta     320,x
+        sta     480,x
+        lda     bt_s1
+        sta     $FFA1
+        inc     bt_col
+        puls    cc,d
+        bra     bb_lp
+bb_x    std     bt_acc
+bs_ok   clra
+bs_x    rts
+bs_no   lda     #1
+        rts
+* read sector B of track 17 (bt_rd) or of DCTRK (bt_rd1) to X; Z set if
+* all went well; interrupts off again after (DSKCON may let them in)
+bt_rd   lda     #17
+        sta     DCTRK
+bt_rd1  stb     DCSEC
+        stx     DCBPT
+        lda     #2
+        sta     DCOPC
+        pshs    x,y,u
+        ldx     $C004
+        jsr     ,x
+        orcc    #$50
+        puls    x,y,u
+        tst     DCSTA
+        rts
+bt_pal  fcb     $00,$01,$10,$06,$38,$07,$15,$2D     (as palette)
+        fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
+bt_ntl  fcc     "TITLE   DAT"
+bt_ngm  fcc     "GAME    BIN"
+bt_nsd  fcc     "SOUNDS  DAT"
+bt_s1   fcb     $39             what slot 1 holds for the load
+bt_128  fcb     0
+bt_stg  fcb     0               how far (as plstage)
+bt_barf fcb     0               the bar on
+bt_acc  fdb     0
+bt_col  fcb     0
+bt_tot  fdb     1
+bt_cnt  fdb     0
+bt_n    fdb     0
+bt_k    fcb     0
+bt_wp   fcb     0
+bt_len  fdb     0
+bt_ex   fdb     0
+bt_bp   fdb     $0800
+bt_buf  fdb     $0700
+bt_nm   fdb     0
+bt_gr   fcb     0
+bt_fst  fcb     0
+bt_left fcb     0
+bt_tk   fcb     0
+bt_sc   fcb     0
+bootend
 
 ********************************************************************
 * View data page. These tables are only read while the 3D view is

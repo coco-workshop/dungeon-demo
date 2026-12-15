@@ -6,6 +6,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased]
 
 ### Changed
+- **A loader:** `DUNGEON.BIN` is now a small loader (under 1K), so BASIC's green screen goes in a moment: it sets up the game's graphics screen, shows the title's picture (`TITLE.DAT`), and reads the game (`GAME.BIN`) and, on 512K, the sounds itself, with one bar for both. The game alone is `GAME.BIN` on the disk and in `release/`.
 - **Loading screen:** while the sounds load, the title's picture shows with a bar under it that fills as the sectors come in (it counts the file's sectors from the disk's FAT first), in place of a blinking LOADING... on a black screen. The picture stays up through the start-up work until the title proper (with PRESS ANY KEY) replaces it.
 - The disk in the repo is `release/DUNGEON.DSK` (was `DUNGEON.dsk`), as release files are named in capitals; the leftover `DUNGEON.dsk.bak` is gone.
 

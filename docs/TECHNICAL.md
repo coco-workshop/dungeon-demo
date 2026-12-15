@@ -16,7 +16,7 @@ python3 tools/docshots.py       # the pictures in docs/images
 python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy, scipy)
 ```
 
-`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.DSK](../release/DUNGEON.DSK); the disk also holds `SOUNDS.DAT`, a copy of [src/sounds.snd](../src/sounds.snd), and `DUNGEON.SAV`, the saved game, made empty at its full size (the game only ever writes into it).
+`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) (the loader), [release/GAME.BIN](../release/GAME.BIN) (the game) and [release/DUNGEON.DSK](../release/DUNGEON.DSK); the disk holds those two, `TITLE.DAT` (the title's picture for the loader, drawn by running `LoadScr` in the test emulator and run-length coded), `SOUNDS.DAT`, a copy of [src/sounds.snd](../src/sounds.snd), and `DUNGEON.SAV`, the saved game, made empty at its full size (the game only ever writes into it).
 
 | Tool | What it does |
 |---|---|

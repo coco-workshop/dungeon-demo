@@ -55,7 +55,7 @@ def play(seed, wait=12, maxkeys=6000):
             return 0x7F & ~KEYCOL[k][1]
         return 0x7F
     c = CPU(bytearray(65536), keyfn, mmu=True)
-    loadgame.start(c, os.path.join(OUT, 'DUNGEON.BIN'))
+    loadgame.start(c, os.path.join(OUT, 'GAME.BIN'))
     rd = lambda n: c.rd(S[n])
     stats = {}; lv = 0; keys = 0; vbl = 0; seedwait = random.randint(5, 200)
     lasthp = 30; dead = False; won = False
