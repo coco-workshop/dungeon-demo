@@ -8809,8 +8809,9 @@ mn_a    bsr     MnList
 mn_b    bsr     MnList
         clr     jrep
         jsr     ShowKey
-        ldx     #mnkeys         which of 1-5 is down
-        ldb     #$FD
+        ldu     #400            which of 1-5 is down: looked for over
+mk_try  ldx     #mnkeys         ~15 ms (a key's contact can bounce
+        ldb     #$FD            just after AnyKey saw it)
 mk_lp   stb     $FF02
         lda     $FF00
         bita    #$10
@@ -8820,6 +8821,8 @@ mk_lp   stb     $FF02
         orb     #1
         cmpb    #$BF            (past 5)
         bne     mk_lp
+        leau    -1,u
+        bne     mk_try
         jmp     kh_end0
 mk_got  lda     ,x
         cmpa    #12             4, sound, and 5, smooth steps: switched
