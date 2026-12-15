@@ -5494,20 +5494,18 @@ di_x    tst     tsonly          (only the time: done)
         lda     #45             journalled)
         ldb     #STROW
         std     tcol
-        lda     #14
+        lda     #10
         ldb     #8
         jsr     SetColors
         ldx     #wnames
         lda     wpn
         lsla
         ldu     a,x
-di_wn   lda     ,u+             in capitals, padded to 6
-        beq     di_wp
-        cmpa    #'a
-        blo     di_w1
-        suba    #$20
+        lda     ,u+             its first letter a capital,
+        suba    #$20            padded to 6
 di_w1   jsr     PutChar
-        bra     di_wn
+        lda     ,u+
+        bne     di_w1
 di_wp   lda     tcol
         cmpa    #51
         bhs     di_r
@@ -5524,7 +5522,7 @@ infotab fdb     level,slev      (the status rows' columns)
         fdb     kills,skil
         fcb     16,STROW,10,0
         fdb     steps,sstp
-        fcb     26,STROW,15,0
+        fcb     26,STROW,10,0
         fdb     keys,skey       (the panel: beside the key and the
         fcb     114,52,10,1     potion icons, in pixels; white as
         fdb     pots,spot       the bars' figures; tools/panelicons.py
@@ -5532,33 +5530,35 @@ infotab fdb     level,slev      (the status rows' columns)
         fdb     tors,stor
         fcb     140,52,10,1
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     35,STROW,14,0   are labels)
+        fcb     35,STROW,10,0   are labels)
         fdb     clock+2,stm+1
-        fcb     38,STROW,14,0
+        fcb     38,STROW,10,0
         fdb     clock+1,stm+2
-        fcb     41,STROW,14,0
+        fcb     41,STROW,10,0
         fdb     0
 
-labels  fcb     0,STROW,10      the status row (text row 8): column,
-        fcc     "LEVEL"         row, colour, words ($FF ends)
+* The status row: words cyan (15), values white (10), as the
+* Ahead line's label
+labels  fcb     0,STROW,15      the status row (text row 8): column,
+        fcc     "Level"         row, colour, words ($FF ends)
         fcb     0
-        fcb     10,STROW,10
-        fcc     "KILLS"
+        fcb     10,STROW,15
+        fcc     "Kills"
         fcb     0
         fcb     20,STROW,15
-        fcc     "STEPS"
+        fcc     "Steps"
         fcb     0
-        fcb     30,STROW,14
-        fcc     "TIME"
+        fcb     30,STROW,15
+        fcc     "Time"
         fcb     0
-        fcb     37,STROW,14
+        fcb     37,STROW,10
         fcc     ":"
         fcb     0
-        fcb     40,STROW,14
+        fcb     40,STROW,10
         fcc     ":"
         fcb     0
-        fcb     73,STROW,12
-        fcc     "? HELP"
+        fcb     73,STROW,15
+        fcc     "? Help"
         fcb     0
         fcb     $FF
 
