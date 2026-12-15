@@ -4785,8 +4785,7 @@ LogPut  jsr     SndMsg          (a message may have a sound)
 LogStart
         pshs    a
         jsr     LogScroll
-        lda     #1
-        sta     tcol
+        clr     tcol            (column 0: in line with the view)
         lda     #LOGBOT
         sta     trow
         puls    a
@@ -5124,7 +5123,7 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   lda     #1              the words: text row 7
+st_i3   clra                    the words: text row 7
         ldb     #AHROW
         std     tcol
         lda     #15
@@ -5455,7 +5454,7 @@ di_x    tst     tsonly          (only the time: done)
         ldu     #pi_spt         and a spare torch
         jsr     Blit
         clr     jfill           (the name: the status row, not
-        lda     #46             journalled)
+        lda     #45             journalled)
         ldb     #STROW
         std     tcol
         lda     #14
@@ -5473,7 +5472,7 @@ di_wn   lda     ,u+             in capitals, padded to 6
 di_w1   jsr     PutChar
         bra     di_wn
 di_wp   lda     tcol
-        cmpa    #52
+        cmpa    #51
         bhs     di_r
         lda     #32
         jsr     PutChar
@@ -5484,11 +5483,11 @@ pwclr   fcb     98,50,6,12,$88      the weapon's icon
         fcb     $FF
 
 infotab fdb     level,slev      (the status rows' columns)
-        fcb     7,STROW,10,0
+        fcb     6,STROW,10,0
         fdb     kills,skil
-        fcb     17,STROW,10,0
+        fcb     16,STROW,10,0
         fdb     steps,sstp
-        fcb     27,STROW,15,0
+        fcb     26,STROW,15,0
         fdb     keys,skey       (the panel: beside the key and the
         fcb     114,52,10,1     potion icons, in pixels; white as
         fdb     pots,spot       the bars' figures; tools/panelicons.py
@@ -5496,32 +5495,32 @@ infotab fdb     level,slev      (the status rows' columns)
         fdb     tors,stor
         fcb     140,52,10,1
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     36,STROW,14,0   are labels)
+        fcb     35,STROW,14,0   are labels)
         fdb     clock+2,stm+1
-        fcb     39,STROW,14,0
+        fcb     38,STROW,14,0
         fdb     clock+1,stm+2
-        fcb     42,STROW,14,0
+        fcb     41,STROW,14,0
         fdb     0
 
-labels  fcb     1,STROW,10      the status row (text row 8): column,
+labels  fcb     0,STROW,10      the status row (text row 8): column,
         fcc     "LEVEL"         row, colour, words ($FF ends)
         fcb     0
-        fcb     11,STROW,10
+        fcb     10,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     21,STROW,15
+        fcb     20,STROW,15
         fcc     "STEPS"
         fcb     0
-        fcb     31,STROW,14
+        fcb     30,STROW,14
         fcc     "TIME"
         fcb     0
-        fcb     38,STROW,14
+        fcb     37,STROW,14
         fcc     ":"
         fcb     0
-        fcb     41,STROW,14
+        fcb     40,STROW,14
         fcc     ":"
         fcb     0
-        fcb     74,STROW,12
+        fcb     73,STROW,12
         fcc     "? HELP"
         fcb     0
         fcb     $FF
