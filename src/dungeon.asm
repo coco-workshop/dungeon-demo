@@ -1442,8 +1442,14 @@ ak_rel  clra                    drive every column low
         ora     #$80
         inca
         bne     ak_rel
-        ldx     #2000
-ak_dly  leax    -1,x
+        ldx     #1500           and stay let go ~23 ms (a key's contact
+ak_dly  clra                    bounces as it opens: a bounce read as a
+        sta     $FF02           new press left the menu when a 4 or 5
+        lda     $FF00           was let go)
+        ora     #$80
+        inca
+        bne     ak_rel
+        leax    -1,x
         bne     ak_dly
 ak_lp   ldd     tick
         addd    #1
