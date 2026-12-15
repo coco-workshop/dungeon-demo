@@ -1,10 +1,13 @@
 ********************************************************************
 * DUNGEON.ASM  -  Dungeon Escape, a CoCo 3 dungeon crawl
 *
-* 320x192, 16 colours (GIME), laid out as:
-*   3D view     192x128  top left   (bytes 0-95,   rows 0-127)
-*   info panel  128x128  top right  (bytes 96-159, rows 0-127)
-*   message log 320x64   bottom     (7 lines of 8x8 text)
+* A split screen (GIME): 320x128 graphics in 16 colours on top,
+* then 9 rows of the GIME's 80-column text below, laid out as:
+*   3D view     192x128  top left   (bytes 0-95,   lines 0-127)
+*   panel       128x128  top right  (bytes 96-159, lines 0-127):
+*               health, torch, what you carry, ahead, compass
+*   text        80x9     bottom: 7 lines of message log, the AHEAD
+*               line and the status line
 *
 * Each level is a new random maze with monsters, hidden traps,
 * doors (some locked; their keys are on the same level) and stairs
@@ -12,22 +15,24 @@
 * Traps in sight may be spotted; S searches the squares around you.
 *
 * Controls:  UP = walk forward   DOWN = step back
-*            LEFT / RIGHT = turn 90 degrees
-*            M = show / hide the top-down map (arrows still work)
-*            S = search the squares around you for traps
+*            LEFT / RIGHT = turn 90 degrees   SPACE = attack
+*            S = search   U = unlock the door ahead
+*            P = drink a potion   T = light a spare torch
+*            M = map   ? or H = help   ENTER or F1 = menu
+*            K / L = save / load   BREAK = pause
 *
 * Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
 * Exit:   press RESET
 *
-* Takes over the machine: interrupts off, BASIC ROM pages unmapped.
-* 6809 code; on a 6309 it switches to native mode and uses a few of
-* its instructions (TFM to scroll the log).
+* Takes over the machine: its own interrupts, BASIC ROM unmapped.
+* 6809 code; on a 6309 it switches to native mode (faster), but uses
+* none of its instructions.
 * Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
 * also go in pages $00-$0A): two 200-line screens (128 graphics lines,
 * then the text rows), A at physical $60000 (pages $30-$33) and B at
-* $76000 ($3B-$3E), flipped at vertical blank; each screen's old 5th
-* page ($34, and $3F up to the constant page at $7FE00) is free; the
+* $76000 ($3B-$3E), flipped at vertical blank; page $34 holds the
+* level generator, and $3F (up to the constant page) is free; the
 * view data page $35 and work page $36; $37 a
 * copy of Disk BASIC's page $3E, for saving (K) and loading (L) with
 * its DSKCON; $38-$3A hold the program, its variables and the level
@@ -41,8 +46,8 @@ LOW3    equ     $0800           the split screen's code (and the sound
 *                               starters), copied at start from the
 *                               view work page (see low3img)
 JBUF    equ     $0A58           text journal (see Present)
-JEND    equ     $0C00           journal limit (424 bytes); the stack
-*                               is $0C00-$0DFF, below the program
+JEND    equ     $0C00           journal limit (424 bytes); then LOW2,
+*                               and the stack $0D80-$0DFF
 DASHC   equ     $55             dark-grey dashes outlining the dark
 STRIDE  equ     160             bytes per screen row
 VIEWW   equ     96              3D view width in bytes (192 pixels)
@@ -142,7 +147,7 @@ fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
 floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
-fquiet  equ     LOWVAR+28       sound off (N)
+fquiet  equ     LOWVAR+28       sound off (the menu)
 fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
 fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
 pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)

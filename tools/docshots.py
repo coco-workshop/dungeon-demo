@@ -14,13 +14,28 @@ T.KEYCOL.update({5: (5, 2), 6: (3, 4)})
 
 
 def full(c, scale=2):
-    """the whole screen being shown"""
+    """the whole screen being shown: graphics lines 0 to SPLIT-1, then the
+    text rows (80 columns, character + attribute) below, as the GIME
+    shows them; 640 x 200, each line drawn scale/2 x scale tall"""
+    import gimefont
     P = C.pal(c); a = ((c.m[0xFF9D] << 8) | c.m[0xFF9E]) * 8
-    im = Image.new('RGB', (320, 225)); px = im.load()
-    for y in range(225):
+    SP, TR = S['SPLIT'], S['TROWS']
+    im = Image.new('RGB', (640, 200)); px = im.load()
+    for y in range(SP):
         for x in range(160):
-            b = c.phys[a + y * 160 + x]; px[2 * x, y] = P[b >> 4]; px[2 * x + 1, y] = P[b & 15]
-    return im.resize((320 * scale, 225 * scale), Image.NEAREST)
+            b = c.phys[a + y * 160 + x]
+            for k in range(2): px[4 * x + k, y] = P[b >> 4]; px[4 * x + 2 + k, y] = P[b & 15]
+    t = a + SP * 160
+    for r in range(TR):
+        for col in range(80):
+            ch, at = c.phys[t + r * 160 + 2 * col] & 0x7F, c.phys[t + r * 160 + 2 * col + 1]
+            fg, bg = P[8 | (at >> 3) & 7], P[at & 7]
+            for ln in range(8):
+                y = SP + r * 8 + ln
+                if y >= 200: break
+                bits = gimefont.FONT[ch * 12 + ln + 1]
+                for bx in range(8): px[col * 8 + bx, y] = fg if bits & (0x80 >> bx) else bg
+    return im.resize((320 * scale, int(200 * scale * 1.2)), Image.NEAREST)
 
 
 def row(ims, gap=10):
@@ -49,7 +64,7 @@ def corridor():
     return M
 
 
-def setup(c, M, objs, pos=(8, 10), f=0, fuel=100):
+def setup(c, M, objs, pos=(8, 10), f=0, fuel=99):
     C.setmap(c, M, objs)
     for i in range(W * W): c.wr(S['SEEN'] + i, 0)
     for k, v in (('posx', pos[0]), ('posy', pos[1]), ('facing', f), ('fuel', fuel)): c.wr(S[k], v)
@@ -91,15 +106,17 @@ def game_screen():
     M = corridor(); M[9][7] = '.'
     setup(c, M, {(8, 8): 0x13, (7, 9): 4})
     c.wr(S['MHP'] + 8 * W + 8, 7)
-    for m, col in (('YOU WALK FORWARD.', 10), ('YOU WALK FORWARD.', 10), ('YOU TURN LEFT.', 10),
-                   ('YOU TURN RIGHT.', 10), ('YOU LIGHT A FRESH TORCH.', 11)):
+    c.wr(S['keys'], 1)                      # the key just picked up
+    for m, col in (('You pick up a key.', 11), ('You pick up a spare torch.', 11),
+                   ('You open the door.', 10), ('You drink a healing potion.', 12),
+                   ('You light a fresh torch.', 11)):
         log(c, m, col)
     frame(c)
     full(c, 3).save(IMG + 'game_screen.png')        # plain, for the README
     im = full(c, 3); d = ImageDraw.Draw(im)
     try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 28)
     except Exception: fnt = ImageFont.load_default()
-    for n, (x, y) in enumerate([(36, 36), (924, 36), (924, 420), (130, 570), (470, 570), (590, 650), (770, 620)], 1):
+    for n, (x, y) in enumerate([(36, 36), (612, 50), (930, 145), (900, 200), (680, 290), (830, 370), (600, 540), (560, 668), (760, 704)], 1):
         d.ellipse((x - 22, y - 22, x + 22, y + 22), fill=(255, 220, 0), outline=(0, 0, 0), width=3)
         d.text((x, y), str(n), fill=(0, 0, 0), font=fnt, anchor='mm')
     im.save(IMG + 'guide_screen.png')
@@ -231,7 +248,7 @@ def secret():
     M[1][8] = '.'
     def st(c):
         C.setmap(c, M, {(8, 2): 10})
-        for k, v in (('posx', 8), ('posy', 4), ('facing', 0), ('fuel', 100)): c.wr(S[k], v)
+        for k, v in (('posx', 8), ('posy', 4), ('facing', 0), ('fuel', 99)): c.wr(S[k], v)
     fr = T.run([1, 6, 6, 1], st)
     pick = [(2, '1. a dead end that sounds hollow'), (4, '2. search (S): a secret door!'), (5, '3. walk into it: it opens')]
     C.sheet([(lab, fr[i][1]) for i, lab in pick], IMG + 'guide_secret.png', cols=3)

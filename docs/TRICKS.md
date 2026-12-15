@@ -5,13 +5,13 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | | |
 |---|---|
 | Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 128K (or 512K), no sprites, no blitter |
-| Screen | 320×225, 16 colours; the 3D view is 192×128 |
+| Screen | split: 320×128 graphics in 16 colours (the 3D view is 192×128), then 9 rows of the GIME's own 80-column text |
 | A view | about 180,000 cycles (0.1 s) for a corridor; a monster close up adds 20,000-57,000 |
-| A step or turn | two views (the in-between frame and the new one), the text and the status bar: about 0.22 s; with smooth steps off (**T**), one view |
+| A step or turn | two views (the in-between frame and the new one), the panel and the text: about 0.22 s; with smooth steps off (in the menu), one view |
 | 6309 | found at start-up and switched to native mode |
 | Sound | a FIRQ for the 6-bit DAC: synthesized at 3,000 samples a second, or sampled at 5,000-8,000 on 512K |
-| Disk | `DUNGEON.BIN`, 28K in seven blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
-| Source | one 10,000-line assembly file and twenty-three Python tools |
+| Disk | `DUNGEON.BIN`, 31K in ten blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
+| Source | one 11,000-line assembly file and twenty-five Python tools |
 
 **Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 
@@ -66,11 +66,19 @@ shgob   fcb     55,21,201,78,$01
 
 **Double buffering by MMU.** There are two screens of five 8K pages each. The one being drawn is mapped at `$6000-$FDFF`, and they are swapped by changing the GIME's start address at vertical blank.
 
-**Write text once, replay it.** The message log and the status bar change on both screens. Rather than draw everything twice, each change is written to a small journal, 1K, and replayed onto the other screen after the swap.
+**Two modes on one screen.** The top 128 lines are 16-colour graphics, 320 dots wide; the 72 lines below are the GIME's own text, 80 columns, with a colour for each character. The GIME has no split of its own, so the game makes one: its timer counts lines, and a FIRQ comes on the line before the split. It waits for that line's horizontal border (`SYNC`), writes the text mode into `$FF98-$FF99` while the border is out of sight, and about 30 cycles later, partway into the first text line, sets eight lines a row. At the next vertical border the graphics mode goes back. The same timer drives the sound, so the split's FIRQ hands each tick on to the sound's.
 
-**A small font that's quick to colour.** The letters are 5×7 dots in 6×8 cells, as in The Long Dusk ([tools/genfont.py](../tools/genfont.py)), so a line of the log holds 52 characters and the panel 20. The font is stored as 1 bit per dot. At start-up each row is split into its left 4 dots and its next 2, as offsets into two little tables made from the current colours: 4 dots become two bytes of colour, 2 dots one. A character row is then two loads and two stores (a word and a byte), with all eight rows unrolled. `tcol` is a byte column, and PutChar moves it on by 3.
+**Why 80 columns and not 40.** A text row of 80 columns takes 160 bytes, as a graphics line does here, so the GIME's address moves on by the same amount whichever mode is in force. 40 columns would have been bigger letters, but on a real GIME (and in XRoar) the switch could never be made clean: the GIME moves its address on at the start of a line by the width in force then, so a 40-column row entered after a 160-byte line either started in the wrong place or had its top dots shifted by one. A small test program, [test/split40](https://github.com/coco-workshop/dungeon-demo/tree/split40-test/test/split40) on the `split40-test` branch, tries seven ways of switching; none was clean, and 80 columns was.
 
-**Scrolling the log** copies up to 160 bytes per text row with an unrolled run of `PULU D,Y` and stores, entered at the right point for the line's length.
+**Text the GIME draws.** The log, the Ahead line and the status line are GIME text: a character and its colour are two bytes, so writing a message costs next to nothing, and the text rows of both screens are written at once. Scrolling the log moves 160 bytes a row with `PULU`.
+
+**Write the panel once, replay it.** The panel above (the bars, the figures, the icons and the counts) is graphics, and it changes on both screens. Rather than draw everything twice, each change is written to a small journal and replayed onto the other screen after the swap: a character is 5 bytes, a filled rectangle 6, an icon 3 (a pointer to its picture).
+
+**Icons drawn from pixel art.** The panel's pictures (the heart, the flames, the weapons, the key, the potion and the spare torch) are drawn as pixel art in [tools/panelicons.py](../tools/panelicons.py) and copied to the screen a row at a time. The heart's beat is two pictures, its pace set by your health; the flame is three, taking turns.
+
+**Letters on the graphics screen.** The help pages, the menu, the map and the panel's figures still need letters drawn in graphics. They use the GIME's own letter shapes, so the two kinds of text match, 5 dots wide in 6×8 cells ([tools/genfont.py](../tools/genfont.py)). The font is stored as 1 bit per dot. At start-up each row is split into its left 4 dots and its next 2, as offsets into two little tables made from the current colours: 4 dots become two bytes of colour, 2 dots one. A character row is then two loads and two stores (a word and a byte), with all eight rows unrolled.
+
+**While the disk runs.** Saving and loading need the interrupts off, so the split stops and the text rows would show as graphics noise. The game clears them first, writes SAVING or LOADING there in graphics, and copies the text back from the other screen's rows afterwards.
 
 ## Memory
 
@@ -82,10 +90,11 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 |---|---|
 | `$0000-$03FF` | BASIC's low RAM, free once the game has taken over: the sound player and its variables, copied there at start |
 | `$0400-$07FF` | the font, split into nibbles at start-up (1K) |
-| `$0800-$0BFF` | the text journal (1K) |
+| `$0800-$0A57` | the split screen's FIRQ and the sound starters (copied there at start, from the view work page) |
+| `$0A58-$0BFF` | the panel's journal (424 bytes) |
 | `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
 | `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
-| `$0E00-$4B63` | the program and its variables |
+| `$0E00-$4B3B` | the program and its variables |
 | `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the code that reads the sounds and sets up the GIME, the title screen and its tune, the sprites and the font, all used or copied at start |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
@@ -96,14 +105,15 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 
 | Pages | What |
 |---|---|
-| `$30-$34` and `$3B-$3F` | the two screens, 36,000 bytes each (the second stops short of the constant page in `$3F`) |
-| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the game menu, the map's icons, code and legend, the info panel's drawing, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
+| `$30-$33` and `$3B-$3E` | the two screens: 128 graphics lines, then the text rows (in `$32` and `$3D`) |
+| `$34` | the level generator, which runs from here while a level is made |
+| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the game menu, the map's icons, code and legend, the panel's drawing, saving and loading's messages, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
 | `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, and the end screen's drawing; 1.2K from `$1928`, loaded straight there) |
 | `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
 | `$00-$0A` | on a 512K CoCo 3 only: the sampled sounds, read from `SOUNDS.DAT` at start |
 
-**Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`: the log's and the status bar's rows) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
+**Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`, which hold only the screen's unused lines) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
 
 **Work it out once.** Each wall face's column heights used to be stepped in 8.8 fixed point every time it was drawn. HtGen works them all out at start-up into the work page (1.7K), and each face's record then points to its table and holds its shortest column.
 
@@ -111,11 +121,11 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 
 ## The 6309
 
-The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an interrupt, which doesn't matter here: the only interrupt is the sound's FIRQ, which pushes just PC and CC in either mode.
+The 6309 runs 6809 code, and more of it in native mode, where most instructions take a cycle or two less. At start-up the game tries `CLRD`: a 6309 clears D, but a 6809 ignores the prefix byte and clears only A. If B is clear too, it's a 6309, and `LDMD #1` switches on native mode. Native mode pushes more registers on an IRQ, which doesn't matter here: the vertical blank's IRQ returns with `RTI` like any other, and the split's and the sound's FIRQ pushes just PC and CC in either mode.
 
-Where a 6309 instruction does a job better, the game uses it when it can: the message log is scrolled with `TFM X+,Y+`, which copies a row at 3 cycles a byte (the 6809 code takes about 5.5). The big fills stay as they are: pushing 6 bytes with `PSHU` is still faster than `TFM`.
+The game uses no 6309 instructions of its own: native mode alone makes the same code quicker. Scrolling the log once used `TFM`, but GIME text needs a quarter of the bytes moved, and `PULU` does it as well. The big fills are left to `PSHU`, which is faster than `TFM` anyway.
 
-The test emulator can pretend to be a 6309 for those instructions, and the screens it shows come out the same byte for byte either way.
+The test emulator can pretend to be a 6309, and the screens it shows come out the same byte for byte either way.
 
 ## Sound
 
@@ -130,7 +140,7 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 - **Hearing monsters.** A monster that wakes to hunt you makes its noise at once, loud. After that, every few seconds the nearest monster within 7 steps makes its noise. The monsters already keep everyone's walking distance from you (to hunt you), so the volume follows it: a monster round a corner sounds farther off than one in plain sight.
 - **Room below the stack.** The program is all but full, so the sample player (and the sixth sense, which tells you a trap or secret door is near) lives at `$0C00-$0D7F`: the stack starts at `$0E00` and has never been seen to come down past `$0DE0`.
 
-**The messages pick the sounds.** Every event already writes a line to the log, so LogPut looks the message up in a table and plays its sound. No game code had to change.
+**The messages pick the sounds.** Nearly every event writes a line to the log, so LogPut looks the message up in a table and plays its sound. Steps and turns aren't written to the log, but their messages still go through the same table, just to pick the sound.
 
 **Tunes.** Tunes are written as in The Long Dusk (`D4:4 F4:2 ...`, in eighths) for two voices, two square waves added together: the title's tune over a bass heartbeat, a falling phrase for each new level (moved down a semitone a level by starting further along the table of notes), and music for death and for escape. The title's tune is used only once, so it lives in the one-shot area; the others live with the player.
 
@@ -140,7 +150,7 @@ The test emulator can pretend to be a 6309 for those instructions, and the scree
 
 **Three files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above); `DUNGEON.SAV` is where it saves a game. Together they fill most of the disk, so [tools/mkimages.py](../tools/mkimages.py) hands out granules as RS-DOS does, from the middle of the disk outwards both ways.
 
-**Saving with a Disk BASIC that isn't there.** Once the game is running, Disk BASIC is gone: the second screen is over its page, the sound player is over its variables in the direct page, and the text journal is over its RAM at `$0800`. So, at start, while it is still intact, the game copies its page into the one free page (`$37`) and keeps the twelve bytes of its RAM that `DSKCON` needs (the drives' head positions, its NMI's return), the jump to its NMI handler and the drive the game came from. `DSKCON` also leans on the rest of BASIC: it waits for the motor in Color BASIC's delay at `$A7D1`, counts its time-outs from BASIC's `ZERO` at `$8A`, lets interrupts in, and its NMI arrives through a jump at `$0109`. All of that is the game's memory now, so for each save those bytes change places too: a 7-byte copy of the delay, two zeros, interrupt vectors that just return, and the NMI handler's jump put straight in the vector. A 6309 drops back to 6809 mode meanwhile: Disk BASIC's NMI handler patches the return address where a 6809 keeps it in the interrupt's stack frame, and in native mode that frame is two bytes longer. To save or load, it switches all that back in for a moment: interrupts and the sound off, 0.89 MHz, the kept bytes changed places with the game's (and the font's half at `$0700`, where a write is checked by reading it back), and the copy of Disk BASIC mapped in at `$C000`. Then it calls `DSKCON` for each sector and changes everything back. The code that does it had no room left in the game's 64K, so it loads straight into the view work page, to run there mapped at `$E000`: `LOADM` writes to any address, the MMU's registers included, so the file has a one-byte block that maps the work page in at `$2000`, then the code, then a one-byte block that maps the program's page back. The file is made at full size by the build, so the game never has to allocate space on the disk: it finds the file in the directory, follows its granules in the FAT, and writes the game's state straight from memory, about 4.5K, from the player's position to the end of the level's tables. A stamp in its first sector says which build wrote it, so a save from another version isn't loaded.
+**Saving with a Disk BASIC that isn't there.** Once the game is running, Disk BASIC is gone: the second screen is over its page, the sound player is over its variables in the direct page, and the split's code is over its RAM at `$0800`. So, at start, while it is still intact, the game copies its page into the one free page (`$37`) and keeps the twelve bytes of its RAM that `DSKCON` needs (the drives' head positions, its NMI's return), the jump to its NMI handler and the drive the game came from. `DSKCON` also leans on the rest of BASIC: it waits for the motor in Color BASIC's delay at `$A7D1`, counts its time-outs from BASIC's `ZERO` at `$8A`, lets interrupts in, and its NMI arrives through a jump at `$0109`. All of that is the game's memory now, so for each save those bytes change places too: a 7-byte copy of the delay, two zeros, interrupt vectors that just return, and the NMI handler's jump put straight in the vector. A 6309 drops back to 6809 mode meanwhile: Disk BASIC's NMI handler patches the return address where a 6809 keeps it in the interrupt's stack frame, and in native mode that frame is two bytes longer. To save or load, it switches all that back in for a moment: interrupts and the sound off, 0.89 MHz, the kept bytes changed places with the game's (and the font's half at `$0700`, where a write is checked by reading it back), and the copy of Disk BASIC mapped in at `$C000`. Then it calls `DSKCON` for each sector and changes everything back. The code that does it had no room left in the game's 64K, so it loads straight into the view work page, to run there mapped at `$E000`: `LOADM` writes to any address, the MMU's registers included, so the file has a one-byte block that maps the work page in at `$2000`, then the code, then a one-byte block that maps the program's page back. The file is made at full size by the build, so the game never has to allocate space on the disk: it finds the file in the directory, follows its granules in the FAT, and writes the game's state straight from memory, about 4.5K, from the player's position to the end of the level's tables. A stamp in its first sector says which build wrote it, so a save from another version isn't loaded.
 
 **`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
 
@@ -180,7 +190,7 @@ A square goes on the map if one of its lines crosses only open squares. The eigh
 Everything is built by Python scripts in the repository; no other tools are needed.
 
 - **Its own 6809 assembler**, in about 130 lines ([tools/asm6809.py](../tools/asm6809.py)), with `phase` and `<` for the direct page. It refuses a label defined twice. (The few 6309 instructions are written as bytes.)
-- **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster and object sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), the map's icons ([tools/mapicons.py](../tools/mapicons.py)), the font ([tools/genfont.py](../tools/genfont.py)), the synthesized sounds and tunes ([tools/sfx.py](../tools/sfx.py)), and the sampled sounds ([tools/pcm.py](../tools/pcm.py)).
+- **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster and object sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), the map's and the panel's icons ([tools/mapicons.py](../tools/mapicons.py), [tools/panelicons.py](../tools/panelicons.py)), the font ([tools/genfont.py](../tools/genfont.py)), the synthesized sounds and tunes ([tools/sfx.py](../tools/sfx.py)), and the sampled sounds ([tools/pcm.py](../tools/pcm.py)).
 - **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank (and its IRQ), the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads and writes a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
 - **Robot players.** [tools/autopilot.py](../tools/autopilot.py) plays hundreds of key presses, checking every level it makes and stopping if the program goes astray. [tools/stress.py](../tools/stress.py) fills memory with random bytes first, as a real machine would have, and presses random keys at random moments. [tools/balance.py](../tools/balance.py) plays whole games like a steady player, which is how the game was balanced.
 - **A view comparer** ([tools/viewdiff.py](../tools/viewdiff.py)) draws the same views with two builds and compares them byte for byte. Every speed-up was checked with it.

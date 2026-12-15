@@ -27,14 +27,16 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | [tools/sfx.py](../tools/sfx.py) | the synthesized sounds and the music, and which message plays which sound |
 | [tools/pcm.py](../tools/pcm.py) | the sampled sounds, made from shaped noise and tones (and one recording, in [tools/samples](../tools/samples/README.md)), packed into 8K pages |
 | [tools/sfxwav.py](../tools/sfxwav.py) | the synthesized sounds and tunes as WAV files, sample for sample |
-| [tools/genfont.py](../tools/genfont.py) | the 5×7 font |
+| [tools/genfont.py](../tools/genfont.py) | the letters drawn on the graphics screen (the GIME's own text shapes, 5 dots wide in 6-dot cells) |
+| [tools/panelicons.py](../tools/panelicons.py) | the panel's icons, the heart's beat and the torch's flames, from pixel art |
+| [tools/gimefont.py](../tools/gimefont.py) | the GIME's text characters, for drawing the text rows in screenshots |
 | [tools/mkimages.py](../tools/mkimages.py) | assembles, and writes the `.BIN` and the `.dsk` |
 | [tools/emu.py](../tools/emu.py), [tools/loadgame.py](../tools/loadgame.py) | the test emulator (128K or 512K, 6809 or 6309, with a stand-in for Disk BASIC's DSKCON), and starting the game in it as `LOADM` would |
 | [tools/autopilot.py](../tools/autopilot.py), [tools/stress.py](../tools/stress.py) | robot players |
 | [tools/balance.py](../tools/balance.py) | a bot that plays whole games like a steady player, for balancing |
 | [tools/viewdiff.py](../tools/viewdiff.py) | draws the same views with two builds and compares them byte for byte |
 | [tools/prof.py](../tools/prof.py), [tools/cmpcycles.py](../tools/cmpcycles.py) | cycles per key press, by routine and in all |
-| [tools/cap3d.py](../tools/cap3d.py), [tools/capturn.py](../tools/capturn.py), [tools/docshots.py](../tools/docshots.py) | screenshots: the docs' pictures, and (into `build/`) sheets of every monster and of a walk |
+| [tools/cap3d.py](../tools/cap3d.py), [tools/capturn.py](../tools/capturn.py), [tools/docshots.py](../tools/docshots.py) | screenshots: the docs' pictures (graphics lines and text rows, as the GIME shows them), and (into `build/`) sheets of every monster and of a walk |
 
 ## Changing it
 
@@ -46,10 +48,16 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | your chance to hit, a blow's recovery | `mhit`, `whit` and `wrec` |
 | weapons | `wdmg` and `wnames` |
 | how many monsters, traps, doors, rooms and secret doors | `Generate` (`gn_cnt` and the counts above each placing loop) |
-| healing potions: how many, how much they heal | `gp_pot` and the level test before it in `Generate`; `POTHP` |
+| healing potions: how many, how much they heal, how many you carry | `gp_pot` and the level test before it in `Generate`; `POTHP`; `MAXPOT` (`k_pot`, `k_drink`) |
+| spare torches: how many you carry, a fresh torch's fuel | `MAXTOR` (`k_torch`, `k_light`); `FRESH` |
 | healing as you walk, and on the stairs | `regen` (every 16 steps) after a step; `k_s1` (+4) |
 | how often a monster hits | `MonAttack` (5 in 8) |
-| the play clock, and its place on the panel | `VIrq` (`clock`, `clkon`), `tinfo` and `labels` (TIME), `TimeShow` |
+| the play clock, and its place on the status line | `VIrq` (`clock`, `clkon`), `tinfo` and `labels` (TIME), `TimeShow` |
+| the keys | `keytab` (each key's place in the matrix: its code is its position) and `main` (what each code does) |
+| the text rows: the log, AHEAD and the status line | `LOGN`, `STROW`, `AHROW`, `trtab`, `labels` and `infotab` (column, row, colour); `TxtCh`, `TxtClr`, `LogScroll` |
+| the panel: bars, figures, icons, counts | `st_top`/`st_tch` in `DrawStatus` and the `pnl` rectangles; `DrawInfoD` and `infotab` (the counts); the pictures in [tools/panelicons.py](../tools/panelicons.py) |
+| the heart's beat, the torch's flicker | `HBeat` (its pace by health), `Flicker` and the flame frames ([tools/panelicons.py](../tools/panelicons.py)) |
+| the split: where it falls, the text mode | `SPLIT`, `TROWS`, `TXTM`, `TXTLPR`, `FirqS` (in LOW3); `RULEC`, the rule above the text, drawn by `Present` |
 | the hidden room | `Generate`: `hidx`/`hidy`, and the torch and weapon placed in it |
 | the number of levels | `LASTLV` |
 | how fast the torch burns | `Idle`: one unit every 128 ticks (`anda #127`) |
@@ -62,7 +70,7 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | a sampled sound | its function in [tools/pcm.py](../tools/pcm.py), then run it and build |
 | when monsters are heard | `GrowlD` (distance and volume) and `Growl` (how often) |
 
-**Saved games.** `DUNGEON.SAV` is `SVSEC`+1 sectors: sector 0 holds the stamp `svstamp` ("DESV" and the addresses `SVBEG`, `varend` and `dataend`, so any build that moves things refuses an older save), then memory from `SVBEG` (`posx`) to the flood queue, written and read as it is. Loading keeps a few things of the moment (`keep`: which screen is hidden, the CPU, the log, the smooth-steps switch) and marks the panels to be drawn again. A variable added after `posx` is saved with the game; one that only describes the screen or the machine belongs before `posx` or in `keep`. The code is `SaveD`, `LoadD`, `DskGo`, `DskOn`/`DskOff` and `DskRw`, in the save page (`SVPG`, `$F928-$FDFF` with the view work page mapped at `$E000`; reached through `Go36` in LOW2), which also holds the end screen's drawing (`EndD`, from `EndScreen`). It loads straight into the work page: the build puts a byte into the MMU (`$FFA1`) before its block, so `LOADM` sees the work page at `$2000`, and another after it. At start `PcmLoad` keeps what Disk BASIC's `DSKCON` needs. K, L, the menu (Enter or F1) and pause (P) go from `main` to `DataKey` in the view data page; `MenuD` draws the menu like a help page and hands its choice back to `main` as a key, through `pendk`. A load that fails part way starts a new game.
+**Saved games.** `DUNGEON.SAV` is `SVSEC`+1 sectors: sector 0 holds the stamp `svstamp` ("DESV" and the addresses `SVBEG`, `varend` and `dataend`, so any build that moves things refuses an older save), then memory from `SVBEG` (`posx`) to the flood queue, written and read as it is. Loading keeps a few things of the moment (`keep`: which screen is hidden, the CPU, the log, the smooth-steps switch) and marks the panels to be drawn again. A variable added after `posx` is saved with the game; one that only describes the screen or the machine belongs before `posx` or in `keep`. The code is `SaveD`, `LoadD`, `DskGo`, `DskOn`/`DskOff` and `DskRw`, in the save page (`SVPG`, `$F928-$FDFF` with the view work page mapped at `$E000`; reached through `Go36` in LOW2), which also holds the end screen's drawing (`EndD`, from `EndScreen`). It loads straight into the work page: the build puts a byte into the MMU (`$FFA1`) before its block, so `LOADM` sees the work page at `$2000`, and another after it. At start `PcmLoad` keeps what Disk BASIC's `DSKCON` needs. K, L, the menu (Enter or F1) and pause (Break) go from `main` to `DataKey` in the view data page; `MenuD` draws the menu like a help page, switches sound and smooth steps itself (and draws the menu again), and hands any other choice back to `main` as a key, through `pendk`. While the disk is used the split is off, so `DskOn` blanks the shown screen's text rows and `DkSay` draws SAVING or LOADING there in graphics text; `DskOff` copies the rows back from the hidden screen's. A load that fails part way starts a new game.
 
 **The vertical blank's IRQ.** `VIrq` runs 60 times a second (PIA0's CB1, `$FF03` = `$35`; the vector at `$FEF7`). It sets `vflag`, which `WaitVBL` and the waits for keys use in place of polling the PIA, counts `clock` (frames, seconds, minutes, hours; saved with the game) while `clkon` (`GetKey` sets it, `AnyKey` clears it), and calls `KeyPeek`, which latches a key in `klatch` for `GetKey`: one pressed while something is drawn, or a second one while the first is held. Code that drives the keyboard columns writes `$FF02` with `STA`, never `CLR`: a 6809 `CLR` reads the address first, and reading `$FF02` acknowledges the IRQ. While saving, the IRQ vector is swapped for `LDA $FF02 / RTI`.
 
@@ -70,7 +78,7 @@ The parts of `dungeon.asm` between `--- ... begin (generated by ...) ---` and `-
 
 ## The numbers
 
-- **You:** 30 hit points, healing 1 every 16 steps, 4 more on taking the stairs, and 10 from a healing potion (never past 30). A dagger does 2-6, a sword 3-8, an axe 4-10, and each blow is followed by 24, 28 or 32/60 s before the next. Your chance to hit is the monster's (in the table, in eighths) plus 1 with the sword or the axe, and 2 less with your torch out.
+- **You:** 30 hit points, healing 1 every 16 steps, 4 more on taking the stairs, and 10 from a healing potion (never past 30). You carry up to 3 potions and 3 spare torches, kept from level to level; keys (up to 9) only work on their own level. A dagger does 2-6, a sword 3-8, an axe 4-10, and each blow is followed by 24, 28 or 32/60 s before the next. Your chance to hit is the monster's (in the table, in eighths) plus 1 with the sword or the axe, and 2 less with your torch out.
 - **Who's about:** each monster is one of the first level+2 kinds in the table's order (all 11 from level 9), picked evenly.
 - **Monsters:**
 
@@ -92,7 +100,7 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
 
 - **How monsters behave:** a monster in your square hits 5 times in 8. Asleep, it wanders within 3 squares of home. It wakes within 4 walking steps of you, or when it's in your torchlight, and gives up beyond 8.
 - **Sight:** the lit squares and one more in outline; past that nothing is drawn, and the Ahead line says DARKNESS.
-- **The torch:** 100 units, one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 3 squares down to 51, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
+- **The torch:** 99 units (`FRESH`), one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 3 squares down to 51, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
 - **Traps:** a spike trap costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4. After any move, 1 time in 8, a hidden trap or a secret door next to you gives itself away as a feeling ("SOMETHING FEELS WRONG HERE.", "YOU FEEL A FAINT DRAFT."), without saying where.
 - **A level:**
   - a 24×24 maze of 11×11 cells, with 30 extra openings and 3 to 5 rooms of 2×3 to 3×5 squares;
