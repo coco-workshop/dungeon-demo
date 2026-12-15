@@ -139,7 +139,7 @@ class CPU:
         s.wr(0xF0,0)
         s.pc=s.rd(s.s)<<8|s.rd(s.s+1); s.s=(s.s+2)&0xFFFF   # RTS
     def step(s):
-        if s.dsk is not None and s.pc==0xC100: s.dskcon(); return
+        if s.dsk is not None and s.pc==0xC100 and (not s.mmu or s.m[0xFFA6]&0x3F in (0x37,0x3E)): s.dskcon(); return   # DSKCON (Disk BASIC's page at $C000)
         # GIME timer: counts at 3.58 MHz (about 9 counts per instruction
         # here); its FIRQ, when enabled and not masked, goes via $FEF4
         per=s.m[0xFF94]<<8|s.m[0xFF95]

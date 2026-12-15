@@ -9950,13 +9950,16 @@ far6end
 * The level generator (Generate and its helpers), run from page $34,
 * screen A's free 5th page, mapped at $C000 by Far34: it runs once a
 * level, so it needn't take room in the program. Assembled here at
-* $8000 (nothing else is) and loaded into page $34 (see mkimages).
+* $8100 (nothing else is) and loaded into page $34 (see mkimages).
 * It uses only the program's RAM and routines (nothing at $C000-$FFFF).
+* It starts 256 bytes into the page: after LOADM, before the game
+* starts, BASIC maps page $34 at $0000 and writes its first two bytes
+* (seen in XRoar's GIME log; the page is BASIC's own buffer)
 ********************************************************************
 FARPG   equ     $34
-        org     $8000
+        org     $8100
 far34img
-        phase   $C000
+        phase   $C100
 ********************************************************************
 * Generate: random maze on the odd cells (1,3,...,21) by depth-
 * first search, a few extra openings so there are loops, then
