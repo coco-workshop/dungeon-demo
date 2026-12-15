@@ -5501,13 +5501,11 @@ di_x    tst     tsonly          (only the time: done)
         lda     wpn
         lsla
         ldu     a,x
-di_wn   lda     ,u+             in capitals, padded to 6
-        beq     di_wp
-        cmpa    #'a
-        blo     di_w1
-        suba    #$20
+        lda     ,u+             its first letter a capital,
+        suba    #$20            padded to 6
 di_w1   jsr     PutChar
-        bra     di_wn
+        lda     ,u+
+        bne     di_w1
 di_wp   lda     tcol
         cmpa    #51
         bhs     di_r
@@ -5540,16 +5538,16 @@ tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
         fdb     0
 
 labels  fcb     0,STROW,10      the status row (text row 8): column,
-        fcc     "LEVEL"         row, colour, words ($FF ends)
+        fcc     "Level"         row, colour, words ($FF ends)
         fcb     0
         fcb     10,STROW,10
-        fcc     "KILLS"
+        fcc     "Kills"
         fcb     0
         fcb     20,STROW,15
-        fcc     "STEPS"
+        fcc     "Steps"
         fcb     0
         fcb     30,STROW,14
-        fcc     "TIME"
+        fcc     "Time"
         fcb     0
         fcb     37,STROW,14
         fcc     ":"
@@ -5558,7 +5556,7 @@ labels  fcb     0,STROW,10      the status row (text row 8): column,
         fcc     ":"
         fcb     0
         fcb     73,STROW,12
-        fcc     "? HELP"
+        fcc     "? Help"
         fcb     0
         fcb     $FF
 
