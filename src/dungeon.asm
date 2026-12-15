@@ -5573,8 +5573,8 @@ rects   fcb     0,0,160,200,$00     clear the screen (200 lines: the
 *                               5th page, $34/$3F, is free; see mp_0)
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     $FF
-mapedge fcb     0,0,1,128,$99       a frame round the map: left
-        fcb     95,0,1,128,$99      right (the log's rule is below)
+mapedge fcb     95,0,1,128,$99      the map's edge on its right, by the
+*                                   panel (the rule is below it)
         fcb     $FF
 
 * Ceiling and floor bands, band heights and the view tables are made
