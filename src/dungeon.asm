@@ -849,13 +849,19 @@ kh_end  inc     jfill           put the panel back (journalled, so
 
 * face (step into a monster's square to fight it) ------------------
 k_attack
+        tst     acd             still recovering from the last swing,
+        lbne    main            hit, miss or empty: the press is ignored
         ldb     facing
         ldx     #foeo
         tst     b,x
         beq     ka_ahd
         stb     fside
         jmp     k_fslot
-ka_ahd  ldx     #m_swing        nothing there: monsters are fought
+ka_ahd  ldx     #wrec           an empty swing takes as long as a blow
+        ldb     wpn
+        lda     b,x
+        sta     acd
+        ldx     #m_swing        nothing there: monsters are fought
         lda     #11             in your square, as they fight you
         jmp     k_log
 
