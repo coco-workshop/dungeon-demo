@@ -11,7 +11,7 @@ def boot(snd=False):
     import loadgame
     mem=bytearray(65536)
     c=CPU(mem,lambda col:0x7F,mmu=True)
-    loadgame.start(c,loadgame.game(OUT),open(OUT+'DUNGEON.dsk','rb').read() if snd else None)
+    loadgame.start(c,loadgame.game(OUT),open(OUT+'DUNGEON.DSK','rb').read() if snd else None)
     n=0; st={'k':0}          # press a key at the title and level screens
     c.keyfn=lambda col:0x77 if st['k'] else 0x7F
     while c.pc!=S['gk_scan']:

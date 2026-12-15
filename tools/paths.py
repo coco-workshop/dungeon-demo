@@ -2,4 +2,4 @@
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src') + os.sep        # dungeon.asm
-OUT = os.path.join(ROOT, 'release') + os.sep    # DUNGEON.BIN, .dsk
+OUT = os.path.join(ROOT, 'release') + os.sep    # DUNGEON.BIN, .DSK

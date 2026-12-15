@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Changed
+- The disk in the repo is `release/DUNGEON.DSK` (was `DUNGEON.dsk`), as release files are named in capitals; the leftover `DUNGEON.dsk.bak` is gone.
+
 ## [0.25.0] - 2026-12-15
 
 ### Added

@@ -29,7 +29,7 @@ Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emula
 
 | How | What to do |
 |---|---|
-| Disk | Mount [`release/DUNGEON.dsk`](../release/DUNGEON.dsk) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
+| Disk | Mount [`release/DUNGEON.DSK`](../release/DUNGEON.DSK) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
 | XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb`, mount the disk and `LOADM"DUNGEON"`. 128K plays the game; `-ram 512` also gives the sampled sounds. |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.

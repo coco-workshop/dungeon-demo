@@ -77,7 +77,7 @@ def start_screens():
     st = {'k': False}
     c = CPU(bytearray(65536), lambda col: (0x7F & ~8) if st['k'] and not col & 0x80 else 0x7F, mmu=True)
     for i in range(len(c.phys)): c.phys[i] = random.getrandbits(8)
-    loadgame.start(c, loadgame.game(C.OUT), open(C.OUT + 'DUNGEON.dsk', 'rb').read())   # with the samples, as on a 512K machine
+    loadgame.start(c, loadgame.game(C.OUT), open(C.OUT + 'DUNGEON.DSK', 'rb').read())   # with the samples, as on a 512K machine
     shots = []
     for n in range(3):
         while c.pc not in (S['ak_lp'], S['gk_scan']): c.step()
