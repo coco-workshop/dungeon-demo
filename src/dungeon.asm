@@ -7094,7 +7094,8 @@ pl_bar  ldd     placc
 pb_lp   cmpd    pltot
         blo     pb_x
         subd    pltot
-        pshs    d,x
+        pshs    cc,d,x          (no interrupt while BASIC's page is
+        orcc    #$50            out: DSKCON may have let them in)
         lda     #$32
         sta     $FFA5
         ldx     #$6000+BARY*160+BARX
@@ -7108,7 +7109,7 @@ pb_lp   cmpd    pltot
         lda     #$3D
         sta     $FFA5
         inc     plcol
-        puls    d,x
+        puls    cc,d,x
         bra     pb_lp
 pb_x    std     placc
         rts
