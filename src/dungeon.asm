@@ -264,9 +264,10 @@ st_dat  ldd     ,x++
         sta     back
 ini_lp  jsr     MapBack
         ldu     #rects          clear screen, panel, rules
-        tst     back            (A, shown: not the whole screen, which
-        bne     ini_dr          LoadScr cleared, so the title's picture
-        leau    5,u             stays up till the title is drawn on B)
+        tst     back            (A, shown: nothing, as LoadScr cleared
+        bne     ini_dr          it, so the title's picture stays up
+        leau    10,u            till the title is drawn on B; the
+*                               panel's place is set when it's done)
 ini_dr  jsr     DrawRects
         jsr     DrawStatic      fixed text in the info panel
         dec     back
@@ -6911,7 +6912,8 @@ ls_pg   sta     ,x+
         cmpa    #$40
         bne     ls_pg
         rts
-BARX    equ     28              the loading bar: where PRESS ANY KEY
+TSX     equ     32              the title's picture: centred (bytes)
+BARX    equ     TSX+28          the loading bar: where PRESS ANY KEY
 BARY    equ     115             goes (bytes, lines); its lines all in
 BARW    equ     40              the screen's third page, at $A000
 BARH    equ     4               while drawn (slot 5)
@@ -7121,7 +7123,7 @@ TitleScreen
         jsr     ToBuffer
         bsr     TitlePic
         jsr     PrintAt
-        fcb     28,113,10,0
+        fcb     TSX+28,113,10,0
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
@@ -7133,31 +7135,35 @@ TitleScreen
         jsr     AnyKey
         ldx     #0
         stx     akhook
+        inc     jfill           the panel's place black again on both
+        ldu     #rects+5        screens (journalled): the picture
+        jsr     DrawRects       covered part of it
+        clr     jfill
         jmp     SndOff
 * TitlePic: the title's picture in the view (also the loading screen's)
 TitlePic
-        clr     rx              a black view
-        clr     ry
-        lda     #VIEWW
+        clr     rx              all the graphics black (the panel's
+        clr     ry              too: the picture is centred)
+        lda     #160
         sta     rw
         lda     #VIEWH
         sta     rh
         clr     rc
         jsr     FillRect
-        ldd     #$0102          the shadow, one byte right, 2 rows down
+        ldd     #(TSX+1)*256+2  the shadow, one byte right, 2 rows down
         ldx     #$5500
         jsr     ts_let
-        ldd     #0              then the letters, tan
+        ldd     #TSX*256        then the letters, tan
         ldx     #$EE00
         jsr     ts_let
         jsr     PrintAt         under it, ESCAPE
-        fcb     31,40,11,0
+        fcb     TSX+31,40,11,0
         fcc     "E S C A P E"
         fcb     0
         ldu     #tsdoor         the doorway and torches
         jsr     DrawRects
         jsr     PrintAt
-        fcb     15,98,4,0
+        fcb     TSX+15,98,4,0
         fcc     "TANDY COLOR COMPUTER 3"
         fcb     0
         rts
@@ -7211,54 +7217,54 @@ ts_lp   lda     ,u
         bra     ts_lp
 ts_rts  rts
 
-tsf0   fcb     29,57,4,13,$44
-        fcb     29,62,4,8,$DD
-        fcb     30,64,2,5,$BB
-        fcb     30,59,2,3,$DD
-        fcb     63,57,4,13,$44
-        fcb     63,63,4,7,$DD
-        fcb     64,65,2,4,$BB
-        fcb     65,60,1,3,$DD
-        fcb     64,61,1,2,$BB
+tsf0   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+30,59,2,3,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,63,4,7,$DD
+        fcb     TSX+64,65,2,4,$BB
+        fcb     TSX+65,60,1,3,$DD
+        fcb     TSX+64,61,1,2,$BB
         fcb     $FF
-tsf1   fcb     29,57,4,13,$44
-        fcb     29,63,4,7,$DD
-        fcb     30,65,2,4,$BB
-        fcb     31,60,1,3,$DD
-        fcb     30,61,1,2,$BB
-        fcb     63,57,4,13,$44
-        fcb     63,61,4,9,$DD
-        fcb     64,63,2,6,$BB
-        fcb     64,58,1,3,$DD
-        fcb     65,59,1,2,$DD
+tsf1   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,63,4,7,$DD
+        fcb     TSX+30,65,2,4,$BB
+        fcb     TSX+31,60,1,3,$DD
+        fcb     TSX+30,61,1,2,$BB
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,61,4,9,$DD
+        fcb     TSX+64,63,2,6,$BB
+        fcb     TSX+64,58,1,3,$DD
+        fcb     TSX+65,59,1,2,$DD
         fcb     $FF
-tsf2   fcb     29,57,4,13,$44
-        fcb     29,61,4,9,$DD
-        fcb     30,63,2,6,$BB
-        fcb     30,58,1,3,$DD
-        fcb     31,59,1,2,$DD
-        fcb     63,57,4,13,$44
-        fcb     63,62,4,8,$DD
-        fcb     64,64,2,5,$BB
-        fcb     64,59,2,3,$DD
+tsf2   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,61,4,9,$DD
+        fcb     TSX+30,63,2,6,$BB
+        fcb     TSX+30,58,1,3,$DD
+        fcb     TSX+31,59,1,2,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+64,64,2,5,$BB
+        fcb     TSX+64,59,2,3,$DD
         fcb     $FF
-tsdoor  fcb     28,48,40,46,$44     a stone wall
-        fcb     28,48,40,1,$55      its top edge
-        fcb     40,56,16,38,$EE     the doors (two leaves, as in the
-        fcb     40,56,16,1,$00      game: barred windows, iron knobs)
-        fcb     48,56,1,38,$0E
-        fcb     42,61,4,8,$00
-        fcb     42,61,3,8,$0E
-        fcb     50,61,4,8,$00
-        fcb     50,61,3,8,$0E
-        fcb     46,75,1,4,$00
-        fcb     50,75,1,4,$00
-        fcb     30,70,2,10,$EE      torch handles
-        fcb     64,70,2,10,$EE
-        fcb     29,62,4,8,$DD       flames
-        fcb     63,62,4,8,$DD
-        fcb     30,64,2,5,$BB
-        fcb     64,64,2,5,$BB
+tsdoor  fcb     TSX+28,48,40,46,$44     a stone wall
+        fcb     TSX+28,48,40,1,$55      its top edge
+        fcb     TSX+40,56,16,38,$EE     the doors (two leaves, as in the
+        fcb     TSX+40,56,16,1,$00      game: barred windows, iron knobs)
+        fcb     TSX+48,56,1,38,$0E
+        fcb     TSX+42,61,4,8,$00
+        fcb     TSX+42,61,3,8,$0E
+        fcb     TSX+50,61,4,8,$00
+        fcb     TSX+50,61,3,8,$0E
+        fcb     TSX+46,75,1,4,$00
+        fcb     TSX+50,75,1,4,$00
+        fcb     TSX+30,70,2,10,$EE      torch handles
+        fcb     TSX+64,70,2,10,$EE
+        fcb     TSX+29,62,4,8,$DD       flames
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+64,64,2,5,$BB
         fcb     $FF
 shtitle
         fcb     7,10,8,4
