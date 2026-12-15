@@ -49,10 +49,11 @@ VIEWW   equ     96              3D view width in bytes (192 pixels)
 VIEWH   equ     128             3D view height in rows
 LOGBOT  equ     $FF             trow for the log (PutChar: the text
 *                               rows, not the screen; see TxtCh)
-LOGN    equ     7               log lines: text rows 0-6 (row 7 is
-*                               AHEAD, row 8 the status row)
-STROW   equ     $FE             trow for the status row (text row 8)
-AHROW   equ     $FD             trow for the AHEAD row (text row 7)
+LOGN    equ     6               log lines: text rows 0-5 (row 6 is
+*                               AHEAD, rows 7-8 the status rows)
+STROW   equ     $FE             trow for the status row (text row 7)
+AHROW   equ     $FD             trow for the AHEAD row (text row 6)
+ST2ROW  equ     $FC             trow for the second status row (8)
 MAPW    equ     24              map is 24x24 cells, 1 byte per cell
 NCELL   equ     MAPW*MAPW       576; a square's index is y*24+x
 MAP     equ     $6000-7*NCELL-1152 map: 1 = wall, 0 = floor
@@ -97,7 +98,7 @@ IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               title, font), up to $6000
 SPRPG   equ     $D000           sprites, in the view work page
 * The split screen (see SplitIni and FirqS): graphics lines 0-127,
-* then TROWS text rows (80 columns) to line 199. The GIME timer runs
+* then TROWS text rows (40 columns) to line 199. The GIME timer runs
 * on the line clock; it times both the split and the sound.
 SPLIT   equ     128             graphics lines above the text
 TROWS   equ     9               text rows below them (200 lines)
@@ -106,7 +107,7 @@ TOFF    equ     62              lines from VBORD to the split, less
 GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
 GFXFUL  equ     $803E           graphics, 200 lines (no split): the
 *                               screen's 5th page is never shown
-TXTM    equ     $0035           text, 80 columns, attributes, LPR 1
+TXTM    equ     $0025           text, 40 columns, attributes, LPR 1
 TXTLPR  equ     $03             text, LPR 8 (mid-line, after it)
 TXTA    equ     $B000           the text rows, with slot 5 holding
 TXTPGA  equ     $32             page $32 (screen A: $65000)
@@ -4424,8 +4425,8 @@ sc_hi   lsla
         lsla
         rts
 
-PutChar ldb     trow            the log, AHEAD and the status row:
-        cmpb    #AHROW          into the text rows
+PutChar ldb     trow            the log, AHEAD and the status rows:
+        cmpb    #ST2ROW         into the text rows
         lbhs    TxtCh
         tst     jrep            journal it (not while replaying,
         bne     pc_0            nor below the split, hidden for now)
@@ -4575,8 +4576,7 @@ LogPut  jsr     SndMsg          (a message may have a sound)
 LogStart
         pshs    a
         jsr     LogScroll
-        lda     #1
-        sta     tcol
+        clr     tcol            (the log uses all 40 columns)
         lda     #LOGBOT
         sta     trow
         puls    a
@@ -4595,7 +4595,7 @@ TxPgs   lda     #TXTPGB
 tp_x    rts
 
 * TxtStr: X -> text (0 ends), U -> where in the text rows (TXTA +
-* row x 160 + column x 2), in colour tattr: into both screens' rows.
+* row x 80 + column x 2), in colour tattr: into both screens' rows.
 * Keeps X, U
 TxtStr  pshs    x,u
         bsr     TxPgs
@@ -4622,13 +4622,13 @@ tattr   fcb     $10             the text's colour: palette 10 (white)
 * 5 holds each in turn); on a column. Keeps all
 TxtCh   pshs    d,x
         ldb     tcol
-        cmpb    #80
+        cmpb    #40
         bhs     lc_x
         ldb     trow            the row's address
         eorb    #$FF
         ldx     #trtab
         lda     b,x
-        ldb     #160
+        ldb     #80
         mul
         addd    #TXTA
         tfr     d,x
@@ -4641,8 +4641,8 @@ TxtCh   pshs    d,x
         lsla
         lsla
         anda    #$38
-        ldb     trow            AHEAD and the status row ($FD, $FE;
-        cmpb    #AHROW          not the log's $FF): on dark grey
+        ldb     trow            AHEAD and the status rows ($FC-$FE;
+        cmpb    #ST2ROW         not the log's $FF): on dark grey
         blo     lc_a
         cmpb    #LOGBOT
         beq     lc_a
@@ -4666,19 +4666,19 @@ lc_a    sta     tatt
         ldb     tcol
         stb     loglen+LOGN-1
 lc_x    puls    d,x,pc
-trtab   fcb     LOGN-1,8,7      text rows of LOGBOT, STROW, AHROW
+trtab   fcb     LOGN-1,7,6,8    text rows of LOGBOT, STROW, AHROW, ST2ROW
 tatt    fcb     0
 tcatt   fcb     0
 
-* TxtClr: text row A blank, in both screens (keeps none); rows 7 and
-* 8 (AHEAD, status) on dark grey
+* TxtClr: text row A blank, in both screens (keeps none); rows 6-8
+* (AHEAD, status) on dark grey
 TBGST   equ     5               their background: palette 5, dark grey
 TxtClr  clr     tcatt
-        cmpa    #7
+        cmpa    #LOGN
         blo     tc_0
         ldb     #TBGST
         stb     tcatt
-tc_0    ldb     #160
+tc_0    ldb     #80
         mul
         addd    #TXTA
         tfr     d,x
@@ -4687,7 +4687,7 @@ tc_0    ldb     #160
         tfr     b,a             one's (slot 5 left as MapBack has it)
 tc_one  sta     $FFA5
         pshs    x,b
-        leau    160,x
+        leau    80,x
         pshs    u
         lda     #$20            spaces, black (or dark grey) behind
         ldb     tcatt
@@ -4729,7 +4729,7 @@ lsc_1   tsta
         lsra
         sta     lpairs
         lda     li              the row's address
-        ldb     #160
+        ldb     #80
         mul
         addd    #TXTA
         std     ldst
@@ -4745,7 +4745,7 @@ lsc_1   tsta
         subd    ladj
         tfr     d,x
         ldd     ldst
-        addd    #160
+        addd    #80
         tfr     d,u
         ldb     lpairs
         lslb
@@ -4758,7 +4758,7 @@ lsc_n   inc     li
         blo     lsc_r
         ldb     loglen+LOGN-1   the bottom row: spaces
         beq     lsc_x
-        ldx     #TXTA+(LOGN-1)*160
+        ldx     #TXTA+(LOGN-1)*80
         lda     #$20
         pshs    b
         clrb
@@ -4825,8 +4825,8 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #59             "nn/30", on the status row
-        ldb     #STROW
+st_b2   lda     #18             "nn/30", on the second status row
+        ldb     #ST2ROW
         std     tcol
         lda     #10
         ldb     #8
@@ -4875,7 +4875,7 @@ st_bot  jsr     Look            --- bottom half: what is ahead
         lbeq    st_x
         ldu     #stclr2
         jsr     DrawRects
-        lda     #7              (and the words' row)
+        lda     #6              (and the words' row)
         jsr     TxtClr
         ldd     #100*256+76     the icon, left of the compass
         std     gx
@@ -4904,7 +4904,7 @@ st_i1b  ldx     #iconptr
         ldu     a,x
         beq     st_i3
 st_i2   jsr     DrawShape
-st_i3   lda     #1              the words: text row 7
+st_i3   clra                    the words: text row 6
         ldb     #AHROW
         std     tcol
         lda     #15
@@ -5124,10 +5124,13 @@ stclr2  fcb     99,75,8,14,$88      the AHEAD icon
 * Info panel
 ********************************************************************
 DrawStatic
-        lda     #8              the status row: blank, then its words
+        lda     #7              the status rows: blank, then their
+        jsr     TxtClr          words
+        lda     #8
         jsr     TxtClr
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
+        cmpa    #$FF
         beq     ds_x
         sta     tcol
         ldd     ,u++            row, colour
@@ -5180,34 +5183,34 @@ ts_pg   sta     ,x+
         sta     stm+2
         rts
 
-labels  fcb     1,STROW,10      the status row (text row 8): column,
-        fcc     "LEVEL"         row, colour, words
+labels  fcb     0,STROW,10      the status rows (text rows 7-8):
+        fcc     "LEVEL"         column, row, colour, words ($FF ends)
         fcb     0
-        fcb     11,STROW,11
+        fcb     10,STROW,11
         fcc     "KEYS"
         fcb     0
-        fcb     20,STROW,10
+        fcb     18,STROW,10
         fcc     "KILLS"
         fcb     0
-        fcb     30,STROW,15
+        fcb     28,STROW,15
         fcc     "STEPS"
         fcb     0
-        fcb     41,STROW,14
+        fcb     0,ST2ROW,14
         fcc     "TIME"
         fcb     0
-        fcb     48,STROW,14
+        fcb     7,ST2ROW,14
         fcc     ":"
         fcb     0
-        fcb     51,STROW,14
+        fcb     10,ST2ROW,14
         fcc     ":"
         fcb     0
-        fcb     56,STROW,13
+        fcb     15,ST2ROW,13
         fcc     "HP"
         fcb     0
-        fcb     74,STROW,12
+        fcb     33,ST2ROW,12
         fcc     "? HELP"
         fcb     0
-        fcb     0
+        fcb     $FF
 
 ********************************************************************
 * Data
@@ -5760,7 +5763,7 @@ osg2    fcb     $FF,$FF,$FF,$FF
 jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
-loglen  fcb     0,0,0,0,0,0,0       characters in each log line
+loglen  fcb     0,0,0,0,0,0         characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
@@ -8474,9 +8477,9 @@ di_x    tst     tsonly          (only the time: done)
         lsla
         ldu     a,x
         jsr     DrawShape
-        clr     jfill           (the name: the status row, not
-        lda     #66             journalled)
-        ldb     #STROW
+        clr     jfill           (the name: the second status row,
+        lda     #25             not journalled)
+        ldb     #ST2ROW
         std     tcol
         lda     #14
         ldb     #8
@@ -8493,7 +8496,7 @@ di_wn   lda     ,u+             in capitals, padded to 6
 di_w1   jsr     PutChar
         bra     di_wn
 di_wp   lda     tcol
-        cmpa    #72
+        cmpa    #31
         bhs     di_r
         lda     #32
         jsr     PutChar
@@ -8502,20 +8505,20 @@ di_r    rts
 pwclr   fcb     99,52,58,12,$88
         fcb     $FF
 
-infotab fdb     level,slev      (the status row's columns)
-        fcb     7,STROW,10,0
+infotab fdb     level,slev      (the status rows' columns)
+        fcb     6,STROW,10,0
         fdb     keys,skey
-        fcb     16,STROW,11,1
+        fcb     15,STROW,11,1
         fdb     kills,skil
-        fcb     26,STROW,10,0
+        fcb     24,STROW,10,0
         fdb     steps,sstp
-        fcb     36,STROW,15,0
+        fcb     34,STROW,15,0
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
-        fcb     46,STROW,14,0   are labels)
+        fcb     5,ST2ROW,14,0   are labels)
         fdb     clock+2,stm+1
-        fcb     49,STROW,14,0
+        fcb     8,ST2ROW,14,0
         fdb     clock+1,stm+2
-        fcb     52,STROW,14,0
+        fcb     11,ST2ROW,14,0
         fdb     0
 
 
