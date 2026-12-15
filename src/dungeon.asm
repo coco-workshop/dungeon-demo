@@ -4641,7 +4641,13 @@ TxtCh   pshs    d,x
         lsla
         lsla
         anda    #$38
-        sta     tatt
+        ldb     trow            AHEAD and the status row ($FD, $FE;
+        cmpb    #AHROW          not the log's $FF): on dark grey
+        blo     lc_a
+        cmpb    #LOGBOT
+        beq     lc_a
+        ora     #TBGST
+lc_a    sta     tatt
         bsr     TxPgs
         sta     $FFA5           the shown screen's
         pshs    b
@@ -4662,9 +4668,17 @@ TxtCh   pshs    d,x
 lc_x    puls    d,x,pc
 trtab   fcb     LOGN-1,8,7      text rows of LOGBOT, STROW, AHROW
 tatt    fcb     0
+tcatt   fcb     0
 
-* TxtClr: text row A blank, in both screens (keeps none)
-TxtClr  ldb     #160
+* TxtClr: text row A blank, in both screens (keeps none); rows 7 and
+* 8 (AHEAD, status) on dark grey
+TBGST   equ     5               their background: palette 5, dark grey
+TxtClr  clr     tcatt
+        cmpa    #7
+        blo     tc_0
+        ldb     #TBGST
+        stb     tcatt
+tc_0    ldb     #160
         mul
         addd    #TXTA
         tfr     d,x
@@ -4675,7 +4689,8 @@ tc_one  sta     $FFA5
         pshs    x,b
         leau    160,x
         pshs    u
-        ldd     #$2000          spaces, black on black
+        lda     #$20            spaces, black (or dark grey) behind
+        ldb     tcatt
 tc_lp   std     ,x++
         cmpx    ,s
         blo     tc_lp
@@ -4810,8 +4825,8 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #138            "nn/30"
-        ldb     #23
+st_b2   lda     #59             "nn/30", on the status row
+        ldb     #STROW
         std     tcol
         lda     #10
         ldb     #8
@@ -5045,93 +5060,63 @@ stclr1  fcb     97,21,62,26,$88     health and torch, in the panel
 * A compass rose in the panel, right: N, E, S, W round a
 * cross, with small marks between them; the arm you head along is
 * yellow, and its letter too.
-Compass sta     chead
-        ldu     #crose
-        jsr     DrawRects
-        ldx     #carm
+Compass sta     chead           (A: your way in eighths of a turn)
+        ldu     #crose          the rose: four long arms, the north
+        jsr     DrawRects       tipped red, and four diagonals
+        ldx     #carm           then your way's arm in yellow
         lda     chead
         lsla
         ldu     a,x
-        jsr     DrawRects
-        ldu     #cletr          the letters
-        clr     mt
-cp_lp   lda     ,u+
-        sta     tcol
-        lda     ,u+
-        sta     trow
-        lda     #4              light grey, or yellow for your way
-        ldb     mt
-        lslb
-        cmpb    chead
-        bne     cp_1
-        lda     #11
-cp_1    clrb
-        pshs    u
-        jsr     SetColors
-        puls    u
-        lda     ,u+
-        pshs    u
-        jsr     PutChar
-        puls    u
-        inc     mt
-        lda     mt
-        cmpa    #4
-        blo     cp_lp
-        rts
+        jmp     DrawRects
 crose   fcb     133,66,27,32,$00   clear
-        fcb     147,75,1,6,$55     N arm
+        fcb     147,69,1,12,$55    N arm
+        fcb     146,77,1,4,$05     (wider near the hub)
+        fcb     148,77,1,4,$50
+        fcb     147,83,1,12,$55    S arm
+        fcb     146,83,1,4,$05
+        fcb     148,83,1,4,$50
         fcb     148,81,7,2,$55     E arm
-        fcb     147,83,1,6,$55     S arm
-        fcb     139,81,8,2,$55     W arm
-        fcb     150,75,1,2,$55     marks: NE
-        fcb     151,73,1,2,$55
-        fcb     150,87,1,2,$55     SE
-        fcb     151,89,1,2,$55
-        fcb     144,87,1,2,$55     SW
-        fcb     143,89,1,2,$55
-        fcb     144,75,1,2,$55     NW
-        fcb     143,73,1,2,$55
+        fcb     140,81,7,2,$55     W arm
+        fcb     149,78,1,2,$55     NE
+        fcb     150,76,1,2,$55
+        fcb     151,74,1,2,$55
+        fcb     149,84,1,2,$55     SE
+        fcb     150,86,1,2,$55
+        fcb     151,88,1,2,$55
+        fcb     145,84,1,2,$55     SW
+        fcb     144,86,1,2,$55
+        fcb     143,88,1,2,$55
+        fcb     145,78,1,2,$55     NW
+        fcb     144,76,1,2,$55
+        fcb     143,74,1,2,$55
+        fcb     147,69,1,3,$DD     north's tip, red
         fcb     147,81,1,2,$AA     hub
         fcb     $FF
 carm    fdb     ca_n,ca_ne,ca_e,ca_se,ca_s,ca_sw,ca_w,ca_nw
-ca_n    fcb     147,75,1,6,$BB
-        fcb     146,76,1,2,$0B
-        fcb     148,76,1,2,$B0
+ca_n    fcb     147,72,1,9,$BB
         fcb     $FF
 ca_e    fcb     148,81,7,2,$BB
-        fcb     153,80,1,4,$BB
         fcb     $FF
-ca_s    fcb     147,83,1,6,$BB
-        fcb     146,86,1,2,$0B
-        fcb     148,86,1,2,$B0
+ca_s    fcb     147,83,1,12,$BB
         fcb     $FF
-ca_w    fcb     139,81,8,2,$BB
-        fcb     140,80,1,4,$BB
+ca_w    fcb     140,81,7,2,$BB
         fcb     $FF
-ca_ne   fcb     148,79,1,2,$BB
-        fcb     149,77,1,2,$BB
-        fcb     150,75,1,2,$BB
-        fcb     151,73,1,2,$BB
+ca_ne   fcb     149,78,1,2,$BB
+        fcb     150,76,1,2,$BB
+        fcb     151,74,1,2,$BB
         fcb     $FF
-ca_se   fcb     148,83,1,2,$BB
-        fcb     149,85,1,2,$BB
-        fcb     150,87,1,2,$BB
-        fcb     151,89,1,2,$BB
+ca_se   fcb     149,84,1,2,$BB
+        fcb     150,86,1,2,$BB
+        fcb     151,88,1,2,$BB
         fcb     $FF
-ca_sw   fcb     146,83,1,2,$BB
-        fcb     145,85,1,2,$BB
-        fcb     144,87,1,2,$BB
-        fcb     143,89,1,2,$BB
+ca_sw   fcb     145,84,1,2,$BB
+        fcb     144,86,1,2,$BB
+        fcb     143,88,1,2,$BB
         fcb     $FF
-ca_nw   fcb     146,79,1,2,$BB
-        fcb     145,77,1,2,$BB
-        fcb     144,75,1,2,$BB
-        fcb     143,73,1,2,$BB
+ca_nw   fcb     145,78,1,2,$BB
+        fcb     144,76,1,2,$BB
+        fcb     143,74,1,2,$BB
         fcb     $FF
-cletr   fcb     146,67,'N         column, row, letter: N E S W
-        fcb     156,78,'E
-        fcb     146,90,'S
-        fcb     136,78,'W
 stclr2  fcb     99,75,8,14,$88      the AHEAD icon
         fcb     $FF
 
@@ -5141,14 +5126,6 @@ stclr2  fcb     99,75,8,14,$88      the AHEAD icon
 DrawStatic
         lda     #8              the status row: blank, then its words
         jsr     TxtClr
-        jsr     PrintAt
-        fcb     113,6,11,8
-        fcc     "ADVENTURER"
-        fcb     0
-        jsr     PrintAt
-        fcb     119,112,12,8
-        fcc     "? HELP"
-        fcb     0
         ldu     #labels         labels for the values DrawInfo shows
 ds_lp   lda     ,u+
         beq     ds_x
@@ -5223,6 +5200,12 @@ labels  fcb     1,STROW,10      the status row (text row 8): column,
         fcb     0
         fcb     51,STROW,14
         fcc     ":"
+        fcb     0
+        fcb     56,STROW,13
+        fcc     "HP"
+        fcb     0
+        fcb     74,STROW,12
+        fcc     "? HELP"
         fcb     0
         fcb     0
 
@@ -8491,17 +8474,30 @@ di_x    tst     tsonly          (only the time: done)
         lsla
         ldu     a,x
         jsr     DrawShape
-        ldd     #106*256+55
+        clr     jfill           (the name: the status row, not
+        lda     #66             journalled)
+        ldb     #STROW
         std     tcol
-        lda     #10
+        lda     #14
         ldb     #8
         jsr     SetColors
         ldx     #wnames
         lda     wpn
         lsla
         ldu     a,x
-        jsr     PutStr
-        clr     jfill
+di_wn   lda     ,u+             in capitals, padded to 6
+        beq     di_wp
+        cmpa    #'a
+        blo     di_w1
+        suba    #$20
+di_w1   jsr     PutChar
+        bra     di_wn
+di_wp   lda     tcol
+        cmpa    #72
+        bhs     di_r
+        lda     #32
+        jsr     PutChar
+        bra     di_wp
 di_r    rts
 pwclr   fcb     99,52,58,12,$88
         fcb     $FF
