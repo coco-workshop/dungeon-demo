@@ -9828,6 +9828,16 @@ dg_err  ldx     #m_dkerr
 * DskOn / DskOff: the machine as DSKCON wants it, and back. What it
 * keeps in RAM changes places with ours (and back again, the same way)
 DskOn   jsr     SndOff
+        jsr     TxPgs           the shown screen's text rows blank
+        sta     $FFA5           first (all graphics meanwhile: they
+        pshs    b               would show as coloured dots), the
+        ldx     #TXTA           hidden one's kept; slot 5 back as
+        ldd     #0              MapBack has it
+dn_bl   std     ,x++
+        cmpx    #TXTA+TROWS*160
+        blo     dn_bl
+        puls    b
+        stb     $FFA5
         jsr     SplitOff        (the 225-line screen meanwhile)
         orcc    #$50
         clr     $FF93           no GIME FIRQs: DSKCON lets interrupts
@@ -9859,6 +9869,22 @@ df_63
         lda     #$28            the GIME's FIRQs (timer, VBORD) and
         sta     $FF93           the CPU's on again
         andcc   #$AF
+        jsr     TxPgs           the shown screen's text rows back,
+        sta     $FFA5           from the hidden one's (slot 4)
+        stb     $FFA4
+        ldx     #TXTA-$2000
+        ldu     #TXTA
+df_cp   ldd     ,x++
+        std     ,u++
+        cmpx    #TXTA-$2000+TROWS*160
+        blo     df_cp
+        ldx     #scrpg          slots 4 and 5 back as MapBack has them
+        lda     back            (not MapBack itself: this runs in the
+        lda     a,x             page it would map out of slot 7)
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
         jmp     SplitOn
 DskSwap ldx     #$097E          its RAM, as it was at start
         ldu     #dbstash
