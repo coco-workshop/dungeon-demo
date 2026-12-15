@@ -7503,6 +7503,16 @@ fs_r0   ldb     rstn
         clr     $FF94
         ldb     rstl
 fs_r1   stb     $FF95
+        ldb     $FF93           a tick of the old count that came after
+*                               $FF93 was read (above, at the FIRQ's
+*                               start) but before this restart: dropped.
+*                               Kept, it was taken for the new count's
+*                               first (the split a tick early all
+*                               through a sound) or, after a sound,
+*                               went straight to FirqS: the split at
+*                               this VBORD, and the next frame all text.
+*                               On a real GIME87 the timer's ticks come
+*                               late enough in a line to land there.
 fs_nr   pshs    a,x
         inc     vbcnt
         ldd     vmode           the graphics mode for the next frame
