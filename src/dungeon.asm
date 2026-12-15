@@ -830,10 +830,6 @@ ks_new  jsr     MapBack
         jmp     NewGame
 ks_end  jsr     MapBack         (saving, loading: back from the data
         jmp     k_fin2          page)
-kl_end  jsr     MapBack
-        jsr     Present
-        jsr     AnyKey
-        jmp     k_fin2
 
 * FontSp: split the font for PutChar, into FONT2
 FontSp
@@ -8015,7 +8011,7 @@ hlp2
         fcb     0
         fcb     $FF
 * LegendPg: the map's legend over the view. Runs here in the view
-* data page, mapped at $E000 by k_legend; goes back to kl_end.
+* data page, mapped at $E000 by k_legend; waits there for a key.
 LegendPg
         jsr     ToBuffer
         clr     rx
@@ -8055,7 +8051,21 @@ kl_t    lda     rc
 kl_sh   ldu     #mapedge        the map's frame stays
         jsr     DrawRects
         clr     jrep
-        jmp     kl_end
+        jsr     MapBack         show it; the torch flickers on while
+        jsr     Present         it waits (AnyKey's hook)
+        ldx     #LgFlk
+        stx     akhook
+        jsr     AnyKey
+        ldx     #0
+        stx     akhook
+        jmp     k_fin2
+* LgFlk: the torch's flicker every 4/60 s, as while the game waits
+LgFlk   inc     itick
+        lda     itick
+        anda    #3
+        bne     lf_x
+        jmp     Flicker
+lf_x    rts
 
 * the icon for each object (0: none, just floor)
 mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp,0
