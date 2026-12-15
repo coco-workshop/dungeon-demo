@@ -103,6 +103,8 @@ SPRPG   equ     $D000           sprites, in the view work page
 * then TROWS text rows (80 columns) to line 199. The GIME timer runs
 * on the line clock; it times both the split and the sound.
 SPLIT   equ     128             graphics lines above the text
+RULEC   equ     $99             the rule above the text (palette 9, blue,
+*                               as the map's frame)
 TROWS   equ     9               text rows below them (200 lines)
 TOFF    equ     62              lines from VBORD to the split, less
 *                               SPLIT (GIME87 count; split-demo)
@@ -4033,6 +4035,12 @@ DrawMap lda     #DATAPG         the map is drawn by MapPg, in the
 * x,y,w,h,colour) above it.
 ********************************************************************
 Present jsr     KeyPeek         (a key pressed while drawing)
+        jsr     MapBack         the rule between the pictures and the
+        ldx     #SCREEN+(SPLIT-1)*STRIDE    text: the last graphics
+        ldd     #RULEC*256+RULEC    line, the whole width, whatever
+pr_ru   std     ,x++            was drawn there (view, map, help)
+        cmpx    #SCREEN+SPLIT*STRIDE
+        blo     pr_ru
         jsr     WaitVBL
         lda     #$C0            show the back screen: A at $60000,
         tst     back            B at $76000
