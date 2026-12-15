@@ -81,6 +81,7 @@ O_POT   equ     11              healing potion (+POTHP hit points)
 POTHP   equ     10
 MAXPOT  equ     3               potions you can carry
 MAXTOR  equ     3               spare torches you can carry
+FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -293,7 +294,7 @@ st_n63
 
 NewGame lda     #MAXHP
         sta     hp
-        lda     #100            a fresh torch and a dagger
+        lda     #FRESH          a fresh torch and a dagger
         sta     fuel
         clr     wpn
         clr     pots
@@ -623,7 +624,7 @@ k_tc2   ldx     #m_tfull
 k_light tst     tors
         beq     k_lt0
         dec     tors
-        lda     #100
+        lda     #FRESH
         sta     fuel
         ldx     #m_torch
         lda     #11
@@ -5032,7 +5033,7 @@ st_ti   ldu     #pnltci
         ldu     #pi_tr0
 st_t1   jsr     Blit
 st_tb   ldu     #pnltcb         the bar's inside, then the bar: 30
-        jsr     DrawRects       bytes for a fresh torch (100)
+        jsr     DrawRects       bytes for a fresh torch (99)
         lda     #107
         sta     rx
         lda     #38
@@ -5052,29 +5053,12 @@ st_tb   ldu     #pnltcb         the bar's inside, then the bar: 30
         lda     #$DD
 st_t3   sta     rc
         jsr     FillRect
-st_t2   jsr     st_col          "nnn%" right of it
+st_t2   jsr     st_col          "nn%" right of it, as the HP
         ldd     #140*256+37
         std     tcol
         lda     fuel
-        cmpa    #100
-        blo     st_f1
-        lda     #'1             (fuel is 0-100)
-        jsr     PutChar
-        lda     fuel
-        suba    #100
         jsr     PutNum2
-        bra     st_f3
-st_f1   pshs    a
-        lda     #32
-        jsr     PutChar
-        lda     ,s
-        cmpa    #10
-        bhs     st_f2
-        lda     #32
-        jsr     PutChar
-st_f2   puls    a
-        jsr     PutNum
-st_f3   lda     #'%
+        lda     #'%
         jsr     PutChar
         bra     st_bot
 st_col  lda     #10             the figures: white on the panel
@@ -6069,7 +6053,7 @@ swpn    fcb     $FF                 weapon the panel shows
 spot    fcb     $FF                 potions the panel shows
 stor    fcb     $FF                 spare torches the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
-fuel    fcb     100                 torch: steps left
+fuel    fcb     FRESH               torch: steps left
 wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe
 wcptr   fdb     wl3                 shading tables in use
 bgmid   fdb     bgh3
