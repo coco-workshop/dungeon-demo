@@ -4853,17 +4853,7 @@ st_b1   stb     rc
         tst     hp
         beq     st_b2
         jsr     FillRect
-st_b2   lda     #18             "nn/30", on the second status row
-        ldb     #ST2ROW
-        std     tcol
-        lda     #10
-        ldb     #8
-        jsr     SetColors
-        lda     hp
-        jsr     PutNum2
-        ldu     #s_max
-        jsr     PutStr
-        ldd     #99*256+35      torch: lit or burnt out
+st_b2   ldd     #99*256+35      torch: lit or burnt out
         std     gx
         ldd     #4*256+12
         std     gw
@@ -5300,7 +5290,7 @@ di_x    tst     tsonly          (only the time: done)
         ldu     #obpot
         jsr     DrawShape
         clr     jfill           (the name: the second status row,
-        lda     #25             not journalled)
+        lda     #15             not journalled)
         ldb     #ST2ROW
         std     tcol
         lda     #14
@@ -5318,7 +5308,7 @@ di_wn   lda     ,u+             in capitals, padded to 6
 di_w1   jsr     PutChar
         bra     di_wn
 di_wp   lda     tcol
-        cmpa    #31
+        cmpa    #21
         bhs     di_r
         lda     #32
         jsr     PutChar
@@ -5363,10 +5353,7 @@ labels  fcb     0,STROW,10      the status rows (text rows 7-8):
         fcb     10,ST2ROW,14
         fcc     ":"
         fcb     0
-        fcb     15,ST2ROW,13
-        fcc     "HP"
-        fcb     0
-        fcb     33,ST2ROW,12
+        fcb     34,ST2ROW,12
         fcc     "? HELP"
         fcb     0
         fcb     $FF
