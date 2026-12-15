@@ -4034,6 +4034,24 @@ DrawMap lda     #DATAPG         the map is drawn by MapPg, in the
 * fg, bg) above the split and every status bar rectangle ($FE +
 * x,y,w,h,colour) above it.
 ********************************************************************
+* DkSay: while the disk is used (the split off, the shown screen's
+* text rows blanked and its third page in slot 5), what is going on,
+* as graphics text below the view (line 144 is in that page)
+DKROW   equ     144
+DKCOL   equ     (160-20*3)/2
+DkSay   ldd     #DKCOL*256+DKROW
+        std     tcol
+        lda     #11
+        clrb
+        jsr     SetColors
+        ldu     dkmsg
+        jmp     PutStr
+dkmsg   fdb     s_dsav          what DskOn says (SaveD, LoadD set it)
+s_dsav  fcc     " SAVING YOUR GAME..."
+        fcb     0
+s_dlod  fcc     "LOADING YOUR GAME..."
+        fcb     0
+
 Present jsr     KeyPeek         (a key pressed while drawing)
         jsr     MapBack         the rule between the pictures and the
         ldx     #SCREEN+(SPLIT-1)*STRIDE    text: the last graphics
@@ -8785,9 +8803,13 @@ dk_now  clr     ldask
         cmpa    #$40
         beq     dk_sv
 dk_ld   clr     ldask
+        ldx     #s_dlod         (said below the view meanwhile)
+        stx     dkmsg
         ldx     #LoadD
         jmp     Go36
 dk_sv   clr     ldask
+        ldx     #s_dsav
+        stx     dkmsg
         ldx     #SaveD
         jmp     Go36
 
@@ -9844,6 +9866,7 @@ DskOn   jsr     SndOff
 dn_bl   std     ,x++
         cmpx    #TXTA+TROWS*160
         blo     dn_bl
+        jsr     DkSay           and what is going on, drawn there
         puls    b
         stb     $FFA5
         jsr     SplitOff        (the 225-line screen meanwhile)
