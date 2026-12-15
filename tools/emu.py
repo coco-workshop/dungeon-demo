@@ -236,6 +236,7 @@ class CPU:
             v=s.f8(); s.cc=s.cc|v; return          # orcc
         if op==0x1C:
             v=s.f8(); s.cc=s.cc&v; return          # andcc
+        if op==0x12: return                         # nop
         if op==0x13:                               # sync: wait for an interrupt line
             for _ in range(s.IPL*s.LF*2):
                 if s.firqf and s.m[0xFF90]&0x10 or s.irqf and s.m[0xFF90]&0x20 or getattr(s,'vs',0) and s.m[0xFF03]&1: break
