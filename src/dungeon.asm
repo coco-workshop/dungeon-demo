@@ -7698,6 +7698,7 @@ TITLEN  equ     128*160         TITLE.DAT: the graphics lines 0-127
 BTBAR   equ     $2000+BARY*160+BARX-$4000   the bar, page $32 in slot 1
         org     BOOTORG
 boot    orcc    #$50            no interrupts (till DSKCON's)
+        sta     $FFD9           1.79 MHz (0.89 for DSKCON: bt_rd1)
         lda     #$39            slot 1 as LOADM has it
         sta     bt_s1
         lda     #$30            512K? (on 128K, page $00 is $30)
@@ -7744,14 +7745,15 @@ bt_c1   stu     ,x++
         jsr     bt_open
         bne     bt_t9
         lda     #$30            (decoded into the screen's pages, in
-        sta     bt_wp           slot 1)
+        sta     bt_wp           slot 1, to TITLEN bytes: $32, $3000)
         sta     $FFA1
         ldy     #$2000
-        ldx     #TITLEN
-        stx     bt_n
-bt_t1   ldx     bt_n
-        beq     bt_t9
-        jsr     bt_get          a count: 0-127 a run of n+1, the
+bt_t1   lda     bt_wp
+        cmpa    #$30+TITLEN/$2000
+        blo     bt_t0
+        cmpy    #$2000+TITLEN-TITLEN/$2000*$2000
+        lbhs    bt_t9
+bt_t0   jsr     bt_get          a count: 0-127 a run of n+1, the
         tsta                    byte next; 128-255 (n-127) bytes
         bmi     bt_lit          as they are
         inca
@@ -7858,6 +7860,7 @@ bt_s4   std     bt_buf
         inc     bt_stg          all read: 4
         inc     bt_stg          (5, as PcmLoad's)
 bt_go   orcc    #$50
+        sta     $FFD8           (as LOADM leaves it)
         lda     #$39
         sta     $FFA1
         ldd     #$A55A          the note for the game
@@ -7874,7 +7877,7 @@ bt_g2   jsr     bt_get          two bytes, high first, in D
         jsr     bt_get
         tfr     a,b
         puls    a,pc
-* bt_put: A into the screen at Y (slot 1, page bt_wp), one less to go
+* bt_put: A into the screen at Y (slot 1, page bt_wp)
 bt_put  sta     ,y+
         cmpy    #$4000
         blo     bp_1
@@ -7882,10 +7885,7 @@ bt_put  sta     ,y+
         inc     bt_wp
         ldb     bt_wp
         stb     $FFA1
-bp_1    ldx     bt_n
-        leax    -1,x
-        stx     bt_n
-        rts
+bp_1    rts
 * bt_get: the file's next byte in A (a sector at a time into $0700)
 bt_get  ldx     bt_bp
         cmpx    #$0800
@@ -8028,9 +8028,11 @@ bt_rd1  stb     DCSEC
         lda     #2
         sta     DCOPC
         pshs    x,y,u
+        sta     $FFD8           (0.89 MHz, as LOADM has it)
         ldx     $C004
         jsr     ,x
         orcc    #$50
+        sta     $FFD9
         puls    x,y,u
         tst     DCSTA
         rts
