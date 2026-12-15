@@ -2061,7 +2061,8 @@ fk_1    lslb
         ldu     b,x
         jsr     MapFront
         clr     cdark
-        ldd     #62*256+195     the flicker, on the torch icon
+        ldd     #99*256+35      the flicker, on the torch icon (in the
+*                               panel since the split layout)
         std     gx
         ldd     #4*256+12
         std     gw
