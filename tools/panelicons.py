@@ -202,7 +202,8 @@ def main():
     s = open(ASM).read()
     a = s.index('* --- panelicons begin'); b = s.index('* --- panelicons end ---\n') + len('* --- panelicons end ---\n')
     s = s[:a] + '\n'.join(lines) + '\n' + s[b:]
-    # the heart's beat: the small heart, raw bytes, in the view data page
+    # the heart's beat (the small heart) and the flicker's flame frames, raw
+    # bytes, by HBeat in the main program
     fl = []
     # the flame frames for the flicker: raw bytes, 3 a row (the columns
     # any frame uses), copied straight onto the screen shown
