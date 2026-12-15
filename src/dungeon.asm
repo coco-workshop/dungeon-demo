@@ -24,9 +24,11 @@
 * 6809 code; on a 6309 it switches to native mode and uses a few of
 * its instructions (TFM to scroll the log).
 * Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
-* also go in pages $00-$0A): two 320x225 screens, A at
-* physical $60000 (pages $30-$34) and B at $76000 ($3B-$3F), flipped
-* at vertical blank; the view data page $35 and work page $36; $37 a
+* also go in pages $00-$0A): two 200-line screens (128 graphics lines,
+* then the text rows), A at physical $60000 (pages $30-$33) and B at
+* $76000 ($3B-$3E), flipped at vertical blank; each screen's old 5th
+* page ($34, and $3F up to the constant page at $7FE00) is free; the
+* view data page $35 and work page $36; $37 a
 * copy of Disk BASIC's page $3E, for saving (K) and loading (L) with
 * its DSKCON; $38-$3A hold the program, its variables and the level
 * (see TRICKS.md).
@@ -102,7 +104,8 @@ TROWS   equ     9               text rows below them (200 lines)
 TOFF    equ     62              lines from VBORD to the split, less
 *                               SPLIT (GIME87 count; split-demo)
 GFXSPL  equ     $803E           $FF98/$FF99: graphics, 200 lines
-GFXFUL  equ     $807E           graphics, 225 lines (no split)
+GFXFUL  equ     $803E           graphics, 200 lines (no split): the
+*                               screen's 5th page is never shown
 TXTM    equ     $0035           text, 80 columns, attributes, LPR 1
 TXTLPR  equ     $03             text, LPR 8 (mid-line, after it)
 TXTA    equ     $B000           the text rows, with slot 5 holding
@@ -4375,16 +4378,16 @@ MapBack lda     back            map the hidden screen at $6000
 MapFront
         lda     back            map the shown one
         eora    #1
-mp_0    ldx     #scrpg          5 pages per screen (36000 bytes):
-        lda     a,x             $6000-$FDFF; $FE00 up stays the
-        sta     $FFA3           constant page and I/O
-        inca
-        sta     $FFA4
-        inca
-        sta     $FFA5
-        inca
+mp_0    ldx     #scrpg          the screen's first 4 pages at $6000-
+        lda     a,x             $DFFF (200 lines: the split's 128 and
+        sta     $FFA3           the text rows need only 3, but at
+        inca                    start a whole 200 are cleared); $E000:
+        sta     $FFA4           the view data page. The 5th page of
+        inca                    each screen ($34, $3F up to the
+        sta     $FFA5           constant page at $7FE00) is never
+        inca                    mapped, drawn or shown: free
         sta     $FFA6
-        inca
+        lda     #DATAPG
         sta     $FFA7
         rts
 scrpg   fcb     $30,$3B         first page of screen A, screen B
@@ -5793,7 +5796,8 @@ palette
         fcb     $00,$01,$10,$06,$38,$07,$15,$2D
         fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
 
-rects   fcb     0,0,160,225,$00     clear the screen
+rects   fcb     0,0,160,200,$00     clear the screen (200 lines: the
+*                               5th page, $34/$3F, is free; see mp_0)
         fcb     96,0,64,128,$88     info panel background (colour 8: black)
         fcb     $FF
 mapedge fcb     0,0,1,128,$99       a frame round the map: left
@@ -7027,7 +7031,7 @@ GimeIni
 * mode, so the picture changes in one go; the colours last
         lda     #$80            graphics mode, 1 scan line per row
         sta     $FF98
-        lda     #$7E            225 lines, 160 bytes/row, 16 colours
+        lda     #$3E            200 lines, 160 bytes/row, 16 colours
         sta     $FF99
         clr     $FF9A           black border
         clr     $FF9C           no vertical fine scroll
@@ -7094,7 +7098,7 @@ LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
         clr     scok
         clr     rx              all black
         clr     ry
-        ldd     #160*256+225
+        ldd     #160*256+200    (200 lines: the 5th page stays free)
         std     rw
         clr     rc
         jsr     FillRect
