@@ -81,6 +81,7 @@ O_SECRT equ     10              secret door: on a rock square, which
 O_POT   equ     11              healing potion (+POTHP hit points)
 POTHP   equ     10
 MAXPOT  equ     3               potions you can carry
+MAXTOR  equ     3               spare torches you can carry
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -301,6 +302,7 @@ NewGame lda     #MAXHP
         sta     fuel
         clr     wpn
         clr     pots
+        clr     tors
         lda     #1
         sta     level
         clr     kills
@@ -325,8 +327,10 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         beq     mn_l            is up), else load the saved game
         cmpa    #16             16 P: drink a potion
         lbeq    k_drink
+        cmpa    #17             17 T: light a spare torch
+        lbeq    k_light
         cmpa    #13             13 K save, 14 ENTER or F1 the menu,
-        bhs     k_data          15 BREAK pause (17, 18: save, load now)
+        bhs     k_data          15 BREAK pause (18, 19: save, load now)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
         clr     ldask           (any other key: K, L must ask again)
@@ -334,9 +338,9 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_search
         cmpa    #7              7 space: attack
         lbeq    k_attack
-        cmpa    #8              8 T: smooth steps on or off
+        cmpa    #8              8 smooth steps on or off (the menu)
         lbeq    k_smth
-        cmpa    #12             12 N: sound on or off
+        cmpa    #12             12 sound on or off (the menu)
         lbeq    k_snd
         bra     mn_1
 mn_l    tst     mapmode
@@ -576,14 +580,32 @@ k_k1    ldx     #m_key
         jmp     k_log
 
 * --- torches and weapons -----------------------------------------
-k_torch clr     oval            a fresh torch
+k_torch lda     tors            a spare torch: carried, up to
+        cmpa    #MAXTOR         MAXTOR (more stay on the floor)
+        bhs     k_tc2
+        inc     tors
+        clr     oval
         lda     posx
         ldb     posy
         jsr     SetObj
+        ldx     #m_ttake
+        lda     #11
+        jmp     k_log
+k_tc2   ldx     #m_tfull
+        lda     #10
+        jmp     k_log
+* k_light: T lights a spare torch (a fresh one, whatever is left of
+* the old)
+k_light tst     tors
+        beq     k_lt0
+        dec     tors
         lda     #100
         sta     fuel
         ldx     #m_torch
         lda     #11
+        jmp     k_log
+k_lt0   ldx     #m_notor
+        lda     #10
         jmp     k_log
 k_pot   lda     pots            a healing potion: carried, up to
         cmpa    #MAXPOT         MAXPOT (more stay on the floor)
@@ -862,6 +884,7 @@ kh_end  inc     jfill           put the panel back (journalled, so
         lda     #$FF
         sta     swpn
         sta     spot
+        sta     stor
         ldx     #shp            (every value shown afresh)
         ldd     #$FFFF
         std     ,x
@@ -1376,15 +1399,16 @@ keytab  fcb     $F7,$08         UP
         fcb     $DF,$02         M
         fcb     $F7,$04         S (row 2, column 3)
         fcb     $7F,$08         SPACE (row 3, column 7)
-        fcb     $EF,$04         T (row 2, column 4)
+        fcb     $FF,$40         (none: smooth steps is in the menu)
         fcb     $7F,$20         / (and ?) (row 5, column 7)
         fcb     $FE,$02         H (row 1, column 0)
         fcb     $EF,$02         L (row 1, column 4)
-        fcb     $BF,$02         N (row 1, column 6)
+        fcb     $FF,$40         (none: sound on/off is in the menu)
         fcb     $F7,$02         K (row 1, column 3)
         fcb     $DE,$40         ENTER or F1 (row 6, columns 0 and 5)
         fcb     $FB,$40         BREAK (row 6, column 2)
         fcb     $FE,$04         P (row 2, column 0)
+        fcb     $EF,$04         T (row 2, column 4): light a torch
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
@@ -1660,6 +1684,19 @@ pi_pot  fcb     122,50,12
         fcb     $88,$DD,$DD,$DD,$DD,$88
         fcb     $88,$8D,$DD,$DD,$D8,$88
         fcb     $88,$88,$DD,$DD,$88,$88
+pi_spt  fcb     134,50,12
+        fcb     $88,$88,$88,$88,$88,$88
+        fcb     $88,$88,$85,$58,$88,$88
+        fcb     $88,$88,$55,$55,$88,$88
+        fcb     $88,$88,$55,$55,$88,$88
+        fcb     $88,$85,$55,$55,$58,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$EE,$EE,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
+        fcb     $88,$88,$8E,$E8,$88,$88
 PFLX    equ     99               the flames: first byte, line
 PFLY    equ     34
 PFLH    equ     6
@@ -4188,69 +4225,11 @@ v0      rts
 vtab    fdb     v0,v1,v2,v3,v4,v5,v6,v7
         fdb     v8,v9,v10,v11,v12,v13,v14,v15
 
-* LogScroll's row copy: 20 groups of 8 bytes; enter at group 20-n
-* to copy n (U = source, X = row start - 8*(20-n))
+* LogScroll's row copy: groups of 8 bytes, numbered as in a row of
+* 20 (80 columns) though only the last 10 are kept for 40 columns;
+* enter at group 20-n to copy n, up to 10 (U = source, X = row start
+* - 8*(20-n))
 lsq
-lsq0    pulu    d,y
-        std     0,x
-        sty     2,x
-        pulu    d,y
-        std     4,x
-        sty     6,x
-lsq1    pulu    d,y
-        std     8,x
-        sty     10,x
-        pulu    d,y
-        std     12,x
-        sty     14,x
-lsq2    pulu    d,y
-        std     16,x
-        sty     18,x
-        pulu    d,y
-        std     20,x
-        sty     22,x
-lsq3    pulu    d,y
-        std     24,x
-        sty     26,x
-        pulu    d,y
-        std     28,x
-        sty     30,x
-lsq4    pulu    d,y
-        std     32,x
-        sty     34,x
-        pulu    d,y
-        std     36,x
-        sty     38,x
-lsq5    pulu    d,y
-        std     40,x
-        sty     42,x
-        pulu    d,y
-        std     44,x
-        sty     46,x
-lsq6    pulu    d,y
-        std     48,x
-        sty     50,x
-        pulu    d,y
-        std     52,x
-        sty     54,x
-lsq7    pulu    d,y
-        std     56,x
-        sty     58,x
-        pulu    d,y
-        std     60,x
-        sty     62,x
-lsq8    pulu    d,y
-        std     64,x
-        sty     66,x
-        pulu    d,y
-        std     68,x
-        sty     70,x
-lsq9    pulu    d,y
-        std     72,x
-        sty     74,x
-        pulu    d,y
-        std     76,x
-        sty     78,x
 lsq10   pulu    d,y
         std     80,x
         sty     82,x
@@ -4313,7 +4292,6 @@ lsq19   pulu    d,y
         sty     158,x
 lsq20   rts
 lsqt    fdb     lsq20,lsq19,lsq18,lsq17,lsq16,lsq15,lsq14,lsq13,lsq12,lsq11,lsq10
-        fdb     lsq9,lsq8,lsq7,lsq6,lsq5,lsq4,lsq3,lsq2,lsq1,lsq0
 
 * --- 2-11 bytes wide on the screen: per row, PSHU the width from
 * the row's end, then step U on to the next row's end ---------------
@@ -5481,6 +5459,8 @@ di_x    tst     tsonly          (only the time: done)
         jsr     Blit            beside them (infotab)
         ldu     #pi_pot
         jsr     Blit
+        ldu     #pi_spt         and a spare torch
+        jsr     Blit
         clr     jfill           (the name: the second status row,
         lda     #15             not journalled)
         ldb     #ST2ROW
@@ -5520,6 +5500,8 @@ infotab fdb     level,slev      (the status rows' columns)
         fcb     115,52,11,1     potion icons, in pixels)
         fdb     pots,spot
         fcb     129,52,13,1
+        fdb     tors,stor
+        fcb     141,52,11,1
 tinfo   fdb     clock+3,stm     the play time, h:mm:ss (the colons
         fcb     5,ST2ROW,14,0   are labels)
         fdb     clock+2,stm+1
@@ -5962,6 +5944,12 @@ m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
 m_torch fcc     "You light a fresh torch."
         fcb     0
+m_ttake fcc     "You pick up a spare torch."
+        fcb     0
+m_tfull fcc     "You can't carry another torch."
+        fcb     0
+m_notor fcc     "You have no spare torch."
+        fcb     0
 m_pot   fcc     "You drink a healing potion."
         fcb     0
 m_ptake fcc     "You pick up a healing potion."
@@ -6086,6 +6074,7 @@ mwall   fcb     0                   this square a wall,
 mawake  fcb     0                   monsters awake (hunting you)
 swpn    fcb     $FF                 weapon the panel shows
 spot    fcb     $FF                 potions the panel shows
+stor    fcb     $FF                 spare torches the panel shows
 osg1    fcb     $FF,$FF,$FF,$FF     status bar values last drawn
 fuel    fcb     100                 torch: steps left
 wpn     fcb     0                   weapon: 0 dagger, 1 sword, 2 axe
@@ -6096,6 +6085,7 @@ jptr    fdb     JBUF
 hp      fcb     MAXHP
 keys    fcb     0
 pots    fcb     0                   potions carried (0-MAXPOT)
+tors    fcb     0                   spare torches carried (0-MAXTOR)
 loglen  fcb     0,0,0,0,0,0         characters in each log line
 level   fcb     1
 kills   fcb     0
@@ -7934,22 +7924,16 @@ hlp1
         fcc     "SAVE, LOAD (ON THE MAP, L: LEGEND)"
         fcb     0
         fcb     4,90,7
-        fcc     "T  N"
+        fcc     "ENTER BREAK"
         fcb     0
         fcb     40,90,12
-        fcc     "SMOOTH STEPS, SOUND: ON OR OFF"
+        fcc     "MENU (SOUND, SMOOTH STEPS); PAUSE"
         fcb     0
         fcb     4,99,7
-        fcc     "ENTER  BREAK"
+        fcc     "P  T"
         fcb     0
         fcb     40,99,12
-        fcc     "THE MENU; PAUSE"
-        fcb     0
-        fcb     4,108,7
-        fcc     "P"
-        fcb     0
-        fcb     40,108,12
-        fcc     "DRINK A HEALING POTION (UP TO 3)"
+        fcc     "DRINK A POTION; LIGHT A TORCH"
         fcb     0
         fcb     4,118,11
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
@@ -7960,10 +7944,10 @@ hlp2
         fcc     "HELP: STAYING ALIVE"
         fcb     0
         fcb     4,20,10
-        fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. PICK UP"
+        fcc     "YOUR TORCH BURNS DOWN AS TIME PASSES. CARRY UP"
         fcb     0
         fcb     4,30,10
-        fcc     "SPARE TORCHES: TORCHES ON THE MAP."
+        fcc     "TO 3 SPARES, AND 3 POTIONS: T AND P USE THEM."
         fcb     0
         fcb     4,44,10
         fcc     "A LOCKED DOOR NEEDS A KEY FROM THE SAME LEVEL."
@@ -8763,7 +8747,7 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
 * --- K, L, the menu and pause (from main via k_data) ---------------
 * DataKey: A = 11 L load, 13 K save (each asks first: pressed again
-* straight after, it's done), 14 the menu, 15 pause, 17 save and 18
+* straight after, it's done), 14 the menu, 15 pause, 18 save and 19
 * load now (chosen from the menu)
 DataKey cmpa    #14
         bhs     dk_now
@@ -8784,7 +8768,7 @@ dk_now  clr     ldask
         cmpa    #15
         blo     MenuD
         beq     PauseD
-        cmpa    #17
+        cmpa    #18
         beq     dk_sv
 dk_ld   clr     ldask
         ldx     #LoadD
@@ -8854,7 +8838,7 @@ MnList  lda     ,u+             lines: x, row, colour, text, 0;
         jsr     PutStr
         bra     MnList
 ml_x    rts
-mnkeys  fcb     17,18,9,12,8    what 1-5 do: the keys they stand for
+mnkeys  fcb     18,19,9,12,8    what 1-5 do: the keys they stand for
 mnpg    fcb     4,4,14
         fcc     "GAME MENU"
         fcb     0
@@ -9735,6 +9719,7 @@ ld_lp   lda     #2
         lda     #$FF
         sta     swpn
         sta     spot
+        sta     stor
         sta     ocomp
         ldx     #m_loaded
         lda     #11

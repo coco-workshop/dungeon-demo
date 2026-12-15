@@ -1,6 +1,6 @@
 """The panel's icons (top right, beside the bars): heart, torch (lit,
 burnt out, and three flame frames for the flicker), the three weapons,
-a key and a potion. Each is pixel art, 12 pixels (6 bytes) wide,
+a key, a potion and a spare torch. Each is pixel art, 12 pixels (6 bytes) wide,
 stored as its place (x in bytes, y in lines), its height and its
 bytes, for Blit (one journal entry each, so both screens get it).
 Written into src/dungeon.asm between the panelicons markers;
@@ -109,6 +109,18 @@ KEY = ['...yyyy.....',
        '....yyy.....',
        '....yy......',
        '............']
+SPARE = ['............',
+         '.....DD.....',
+         '....DDDD....',
+         '....DDDD....',
+         '...DDDDDD...',
+         '....tttt....',
+         '....tttt....',
+         '.....tt.....',
+         '.....tt.....',
+         '.....tt.....',
+         '.....tt.....',
+         '.....tt.....']
 POTION = ['....tttt....',
           '....tttt....',
           '.....LL.....',
@@ -131,7 +143,8 @@ ICONS = [('pi_hrt', HEART, HX, 21, False),
          ('pi_swd', SWORD, WX, 50, False),
          ('pi_axe', AXE, WX, 50, False),
          ('pi_key', KEY, KX, 50, False),
-         ('pi_pot', POTION, PX, 50, False)]
+         ('pi_pot', POTION, PX, 50, False),
+         ('pi_spt', SPARE, 134, 50, False)]
 
 
 def rects(pic, x0, y0, clear=False):
