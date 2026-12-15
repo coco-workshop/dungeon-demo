@@ -115,11 +115,12 @@ TXTM    equ     $0035           text goes in as 80 columns, LPR 1: on
 *                               a graphics line); in 40 columns (80
 *                               bytes) the first row showed the last
 *                               graphics line's second half
-TXTLPR  equ     $03             then mid-line: LPR 8 (still 80
-*                               columns: a width change mid-line
-*                               spoils the rest of that line)
-TXT40   equ     $25             and at the next line's border, $FF99:
-*                               40 columns (the row's start is kept)
+TXT40   equ     $0325           then 40 columns, 8 lines a row: in
+*                               the first text line's left border,
+*                               after the address has moved on (XRoar:
+*                               21-26 cycles after the first write)
+FZN09   equ     2               its delay loop: 6809 2+2x5+2+3+6 = 23
+FZN63   equ     3               6309 native 2+3x4+1+3+5 = 23
 TXTA    equ     $B000           the text rows, with slot 5 holding
 TXTPGA  equ     $32             page $32 (screen A: $65000)
 TXTPGB  equ     $3D             or $3D (screen B: $7B000)
@@ -212,6 +213,11 @@ st_l3   lda     ,x+
         sta     ,u+
         cmpu    #low3top
         blo     st_l3
+        tst     is6309          (native mode: shorter instructions,
+        beq     st_l3b          one more pass of the split's delay)
+        lda     #FZN63
+        sta     fz_n+1
+st_l3b
 
         lda     #DATAPG         the view data, from where it loaded
         sta     $FFA4           (page $3B, at $6000: screen B goes
@@ -7380,28 +7386,21 @@ fz_w    fcb     $13             SYNC: an HBORD
         bne     fz_w
 fz_1    ldd     #TXTM
         fcb     $13             SYNC: this line's HBORD
-        std     $FF98           text from the next line on (in the border)
-        ldb     #4              about 30 cycles on, in the middle of
-fz_dl   decb                    the first text line: 8 lines a row
-        bne     fz_dl
-        lda     #TXTLPR
-        sta     $FF98
-        lda     $FF93           the HBORD flag off (a timer tick that
-        anda    #$20            came at this line's /HS is kept)
-        sta     fzt
-        ldb     #TXT40
-        fcb     $13             SYNC: this line's HBORD (no tick can
-        stb     $FF99           wake it first: they come at /HS falls,
-*                               after it); the write lands in the
-*                               border as the first one (a check
-*                               first put it ~10 cycles into the next
-*                               line's picture: that line spoilt)
+        std     $FF98           text, 80 col, 1 line a row, from the
+*                               next line (in the border): there the
+*                               address moves on by a graphics line
+fz_n    ldb     #FZN09          then 40 col and 8 lines a row, after
+fz_dl   decb                    that move but before the line's
+        bne     fz_dl           picture (its first line is the
+        fcb     $12            (NOP) letters' top, spoilt in 80 col):
+        ldd     #TXT40          ~23 cycles on
+        std     $FF98
         lda     #$28            HBORD off again (its flag too)
         sta     $FF93
         lda     $FF93           the next tick may be here already (it
         anda    #$20            comes while the split waits, with 2
-        ora     fzt             lines a tick): counted now, it can't
-        sta     fzt             fold into a second (its sample is lost)
+        sta     fzt             lines a tick): counted now, it can't
+*                               fold into a second (its sample is lost)
         bra     fz_bk
 fz_vb   ldb     #$28
         stb     $FF93
