@@ -348,8 +348,7 @@ k_right lda     facing          turn right
         sta     facing
         lda     #1
         jsr     TurnAnim
-        ldx     #m_right
-        jmp     k_ok
+        jmp     k_fin           (turns aren't logged: the view shows them)
 
 k_map   lda     mapmode         toggle the map
         eora    #1
@@ -367,8 +366,7 @@ k_left  lda     facing          turn left
         sta     facing
         clra
         jsr     TurnAnim
-        ldx     #m_left
-        jmp     k_ok
+        jmp     k_fin
 
 k_fwd   ldx     #m_fwd
         clr     isback
@@ -495,7 +493,9 @@ k_rg    lda     posx            what is on the new square?
         bne     k_plain
         ldx     #m_avoid
         bra     k_ok
-k_plain ldx     msg
+k_plain ldx     msg             a plain step: its sound, not logged
+        jsr     SndMsg          (the view shows it)
+        jmp     k_fin
 k_ok    lda     #10             white message
         bra     k_log
 
@@ -5672,13 +5672,9 @@ m_nothing fcc   "You search but find nothing."
         fcb     0
 m_dead  fcc     "You have died."
         fcb     0
-m_fwd   fcc     "You walk forward."
+m_fwd   fcc     "You walk forward."  (not shown: picks the step sound)
         fcb     0
 m_back  fcc     "You step back."
-        fcb     0
-m_left  fcc     "You turn left."
-        fcb     0
-m_right fcc     "You turn right."
         fcb     0
 m_mapon fcc     "You unfold your map."
         fcb     0
