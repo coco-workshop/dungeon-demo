@@ -264,7 +264,10 @@ st_dat  ldd     ,x++
         sta     back
 ini_lp  jsr     MapBack
         ldu     #rects          clear screen, panel, rules
-        jsr     DrawRects
+        tst     back            (A, shown: not the whole screen, which
+        bne     ini_dr          LoadScr cleared, so the title's picture
+        leau    5,u             stays up till the title is drawn on B)
+ini_dr  jsr     DrawRects
         jsr     DrawStatic      fixed text in the info panel
         dec     back
         bpl     ini_lp
@@ -5991,8 +5994,6 @@ m_pfull fcc     "You can't carry another potion."
         fcb     0
 m_nopot fcc     "You have no potion to drink."
         fcb     0
-s_ldng  fcc     "LOADING..."        (the loading screen's)
-        fcb     0
 m_take  fcc     "You take the "
         fcb     0
 m_leave fcc     "You leave the "
@@ -6870,8 +6871,9 @@ DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
 DCBPT   equ     $EE
 DCSTA   equ     $F0
-* LoadScr: the game's screen, cleared, with LOADING... on it, while the
-* samples load.
+* LoadScr: the game's screen, cleared, with the title's picture on it
+* and an empty bar, where PRESS ANY KEY will be, that fills as the
+* samples load (pl_bar).
 * Disk BASIC's pages go back afterwards: it still has the reading to do
 LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               it loaded)
@@ -6890,13 +6892,18 @@ LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
 *                               BASIC's text screen ($0400), which
 *                               was what showed till now
         jsr     FontSp
-        lda     #11
-        clrb
-        jsr     SetColors
-        ldd     #LDX*256+108        (in the middle)
-        std     tcol
-        ldu     #s_ldng
-        jsr     PutStr
+        jsr     TitlePic
+        lda     #BARX           the bar, empty
+        sta     rx
+        lda     #BARY
+        sta     ry
+        lda     #BARW
+        sta     rw
+        lda     #BARH
+        sta     rh
+        lda     #$55
+        sta     rc
+        jsr     FillRect
         ldx     #$FFA3          BASIC's pages back
         lda     #$3B
 ls_pg   sta     ,x+
@@ -6904,7 +6911,10 @@ ls_pg   sta     ,x+
         cmpa    #$40
         bne     ls_pg
         rts
-LDX     equ     65
+BARX    equ     28              the loading bar: where PRESS ANY KEY
+BARY    equ     115             goes (bytes, lines); its lines all in
+BARW    equ     40              the screen's third page, at $A000
+BARH    equ     4               while drawn (slot 5)
 PcmLoad jsr     LoadScr         first the loading screen
         ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
@@ -6975,6 +6985,23 @@ pl_cmp  lda     ,x+
         bne     pl_cmp
         puls    x
         inc     plstage
+        pshs    x               found: count its sectors, for the bar
+        ldb     13,x            (9 a granule; the last, from the FAT)
+        ldx     #$0600
+        ldu     #0
+pl_ct   lda     b,x
+        cmpa    #$C0
+        bhs     pl_ct1
+        leau    9,u
+        tfr     a,b
+        bra     pl_ct
+pl_ct1  anda    #$1F
+        leau    a,u
+        cmpu    #NPCMPG*32      (no more than the pages hold)
+        bls     pl_ct2
+        ldu     #NPCMPG*32
+pl_ct2  stu     pltot
+        puls    x
         ldb     13,x            found: its first granule
         lda     #PCMPG          into the pages from PCMPG, each at
         sta     pl_pg           $2000 in turn
@@ -7010,15 +7037,8 @@ pl_sec  cmpy    #$4000          a page full: the next
         sta     pl_pg
         sta     $FFA1
         ldy     #$2000
-pl_s1   dec     plcnt           LOADING... flashes: on or off every
-        bne     pl_s2           PLBLK sectors (its colour, 11)
-        lda     #PLBLK
-        sta     plcnt
-        lda     plfl
-        eora    #$36
-        sta     plfl
-        sta     $FFBB
-pl_s2   tfr     y,x
+pl_s1   bsr     pl_bar          the bar, a sector on
+        tfr     y,x
         ldb     DCSEC
         bsr     pl_rd1
         bne     pl_end
@@ -7064,15 +7084,58 @@ pl_rd1  stb     DCSEC
         tst     DCSTA
         rts
 pl_pg   rmb     1
-plfl    fcb     $36             (colour 11 as it is: the first goes off)
-plcnt   fcb     PLBLK
-PLBLK   equ     12              (a granule is 9 sectors)
+* pl_bar: a sector more read; the bar grows by BARW/pltot bytes
+* (whole bytes, as the sum passes pltot), drawn in screen A's third
+* page, put in slot 5 a moment (Disk BASIC's page $3D is there)
+pl_bar  ldd     placc
+        addd    #BARW
+pb_lp   cmpd    pltot
+        blo     pb_x
+        subd    pltot
+        pshs    d,x
+        lda     #$32
+        sta     $FFA5
+        ldx     #$6000+BARY*160+BARX
+        ldb     plcol
+        abx
+        lda     #$BB            yellow
+        sta     ,x
+        sta     160,x
+        sta     320,x
+        sta     480,x
+        lda     #$3D
+        sta     $FFA5
+        inc     plcol
+        puls    d,x
+        bra     pb_lp
+pb_x    std     placc
+        rts
+placc   fdb     0
+pltot   fdb     1               (sectors in SOUNDS.DAT, at most what
+plcol   fcb     0               fits: set once it's found)
 plstage fcb     0
 pl_nam  fcc     "SOUNDS  DAT"
 
 
 TitleScreen
         jsr     ToBuffer
+        bsr     TitlePic
+        jsr     PrintAt
+        fcb     28,113,10,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jsr     Present
+        ldx     #tdread         something dreadful, till a key,
+        clrb                    while the torches burn
+        jsr     Music
+        ldx     #TsFlame
+        stx     akhook
+        jsr     AnyKey
+        ldx     #0
+        stx     akhook
+        jmp     SndOff
+* TitlePic: the title's picture in the view (also the loading screen's)
+TitlePic
         clr     rx              a black view
         clr     ry
         lda     #VIEWW
@@ -7097,20 +7160,7 @@ TitleScreen
         fcb     15,98,4,0
         fcc     "TANDY COLOR COMPUTER 3"
         fcb     0
-        jsr     PrintAt
-        fcb     28,113,10,0
-        fcc     "PRESS ANY KEY"
-        fcb     0
-        jsr     Present
-        ldx     #tdread         something dreadful, till a key,
-        clrb                    while the torches burn
-        jsr     Music
-        ldx     #TsFlame
-        stx     akhook
-        jsr     AnyKey
-        ldx     #0
-        stx     akhook
-        jmp     SndOff
+        rts
 * TsFlame: every 8/60 s the torches' flames change, drawn on the
 * screen being shown (the right one a frame behind the left)
 TsFlame inc     tsfc

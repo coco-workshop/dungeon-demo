@@ -6,6 +6,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased]
 
 ### Changed
+- **Loading screen:** while the sounds load, the title's picture shows with a bar under it that fills as the sectors come in (it counts the file's sectors from the disk's FAT first), in place of a blinking LOADING... on a black screen. The picture stays up through the start-up work until the title proper (with PRESS ANY KEY) replaces it.
 - The disk in the repo is `release/DUNGEON.DSK` (was `DUNGEON.dsk`), as release files are named in capitals; the leftover `DUNGEON.dsk.bak` is gone.
 
 ## [0.25.0] - 2026-12-15
