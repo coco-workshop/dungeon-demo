@@ -159,11 +159,9 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_drink
         cmpa    #17             17 T: light a spare torch
         lbeq    k_light
-        cmpa    #18             18 U: unlock the door ahead
-        lbeq    k_unlk
-        cmpa    #13             13 K: nothing (saving and loading are
-        lbeq    main            the menu's alone)
-        bhs     k_data          14 ENTER or F1 the menu, 15 BREAK pause
+        cmpa    #13             14 ENTER or F1 the menu, 15 BREAK pause
+        bhs     k_data          (13, K, no more: saving and loading are
+*                               the menu's alone)
 *                               ($40, $41: the menu's save and load)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
@@ -266,9 +264,9 @@ km_ok0  sta     kmdir
         ldb     ty
         jsr     GetObj
         cmpa    #O_DOOR
-        lbeq    k_door          door: open it
+        lbeq    k_shut          a door: SPACE opens it
         cmpa    #O_LOCK
-        lbeq    k_lock          locked: unlock it if we have a key
+        lbeq    k_lock          locked: SPACE unlocks it, with a key
         cmpa    #O_MON          a monster there: you step into its
         blo     km_go           square, where it stands on the side
         inc     kmon            you came in towards
@@ -391,15 +389,20 @@ k_door  lda     #O_OPEN         the door opens and stays open
         ldx     #m_open
         lda     #10
         jmp     k_log
+k_shut  ldx     #m_shut         walking into a shut door: it stays
+        lda     #10             shut (SPACE opens it)
+        jmp     k_log
 k_lock  ldx     #m_locked       walking into a locked door: it stays
-        lda     #13             shut (U unlocks it, with a key)
+        lda     #13             shut (SPACE unlocks it, with a key)
         tst     keys
         lbeq    k_log
         ldx     #m_lockdu
         jmp     k_log
-* k_unlk: U: the door ahead unlocked with a key (still shut: walk
-* into it to open it)
-k_unlk  lda     facing
+* k_space: SPACE with nothing to fight ahead and not on the stairs:
+* the door ahead opened, or unlocked with a key (still shut: SPACE
+* again opens it); a monster in your square blocks both. Anything
+* else: a swing at empty air
+k_space lda     facing
         ldx     #dirx
         ldb     a,x
         addb    posx
@@ -410,9 +413,19 @@ k_unlk  lda     facing
         stb     ty
         lda     tx
         jsr     GetObj          (B = ty)
-        ldx     #m_nolock
+        cmpa    #O_DOOR
+        beq     k_sp1
         cmpa    #O_LOCK
-        bne     k_ul0
+        lbne    ka_sw
+k_sp1   ldx     #foeo           a monster in your square: not now
+        clrb
+k_sp2   tst     b,x
+        lbne    km_blk
+        incb
+        cmpb    #4
+        blo     k_sp2
+        cmpa    #O_DOOR
+        lbeq    k_door
         ldx     #m_locked
         tst     keys
         beq     k_ul1
@@ -426,8 +439,6 @@ k_unlk  lda     facing
         lda     #11
         jmp     k_log
 k_ul1   lda     #13
-        jmp     k_log
-k_ul0   lda     #10
         jmp     k_log
 k_key   clr     oval            pick it up
         lda     posx

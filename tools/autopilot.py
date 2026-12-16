@@ -74,6 +74,7 @@ def run(seedwait,maxkeys,want_frames=False):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
+                    if k==1 and O[ny*MW+nx] in (4,5): k=7   # a door ahead: SPACE opens (or unlocks) it
                 else: k=random.choice([1,3,4,6])
                 if O[y*MW+x]==1: k=7      # on the stairs: SPACE takes them
                 foes=[mem[S['foeo']+d] for d in range(4)]

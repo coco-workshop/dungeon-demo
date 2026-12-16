@@ -220,6 +220,8 @@ msgsfx
         fcb     6
         fdb     m_lockdu
         fcb     6
+        fdb     m_shut
+        fcb     7
         fdb     m_bump
         fcb     7
         fdb     m_hollow

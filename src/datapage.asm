@@ -240,7 +240,7 @@ hlp1
         fcc     "UP"
         fcb     0
         fcb     40,18,12
-        fcc     "WALK, OR OPEN THE DOOR AHEAD"
+        fcc     "WALK"
         fcb     0
         fcb     4,27,7
         fcc     "DOWN"
@@ -258,7 +258,7 @@ hlp1
         fcc     "SPACE"
         fcb     0
         fcb     40,45,12
-        fcc     "ATTACK; ON THE STAIRS, GO DOWN"
+        fcc     "FIGHT; OPEN, UNLOCK; TAKE STAIRS"
         fcb     0
         fcb     4,54,7
         fcc     "S"
@@ -295,12 +295,6 @@ hlp1
         fcb     0
         fcb     40,99,12
         fcc     "DRINK A POTION; LIGHT A TORCH"
-        fcb     0
-        fcb     4,108,7
-        fcc     "U"
-        fcb     0
-        fcb     40,108,12
-        fcc     "UNLOCK THE DOOR AHEAD (USES A KEY)"
         fcb     0
         fcb     156-46*3,119,12     (green, at the right: as the map's keys)
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"

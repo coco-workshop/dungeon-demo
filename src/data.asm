@@ -417,9 +417,9 @@ m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
 m_torch fcc     "You light a fresh torch."
         fcb     0
-m_lockdu fcc    "The door is locked. U unlocks it."
+m_lockdu fcc    "The door is locked. SPACE unlocks it."
         fcb     0
-m_nolock fcc    "There's no locked door ahead."
+m_shut  fcc     "The door is shut. SPACE opens it."
         fcb     0
 m_ttake fcc     "You pick up a spare torch."
         fcb     0

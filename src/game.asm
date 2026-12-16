@@ -188,7 +188,8 @@ k_attack
         stb     fside
         jmp     k_fslot
 ka_ahd  jsr     KaStair         on the stairs: down them (LOW3)
-        ldx     #wrec           an empty swing takes as long as a blow
+        jmp     k_space         else a door ahead (main.asm)
+ka_sw   ldx     #wrec           an empty swing takes as long as a blow
         ldb     wpn
         lda     b,x
         sta     acd
@@ -692,12 +693,11 @@ keytab  fcb     $F7,$08         UP
         fcb     $FE,$02         H (row 1, column 0)
         fcb     $EF,$02         L (row 1, column 4)
         fcb     $FF,$40         (none: sound on/off is in the menu)
-        fcb     $F7,$02         K (row 1, column 3)
+        fcb     $FF,$40         (none: K saved; the menu does now)
         fcb     $DE,$40         ENTER or F1 (row 6, columns 0 and 5)
         fcb     $FB,$40         BREAK (row 6, column 2)
         fcb     $FE,$04         P (row 2, column 0)
         fcb     $EF,$04         T (row 2, column 4): light a torch
-        fcb     $DF,$04         U (row 2, column 5): unlock a door
         fcb     0
 
 * AnyKey: wait for every key to be let go, then for any key at all
