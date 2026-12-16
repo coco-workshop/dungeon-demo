@@ -4,7 +4,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 
 **How to play:** the [user guide](docs/USER_GUIDE.md). It, and this page, have no spoilers.
 
-![Title screen](docs/images/title_screen.png?v=0.25.0)
+![Title screen](docs/images/title_screen.png?v=0.26.0)
 
 ## What it is
 
@@ -14,23 +14,22 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Healing potions:** one on every level, two deeper down; carry up to three and drink one when you need it.
 - **Eleven kinds of monster** that live in real time: they wander, wake, and hunt you through the corridors, each kind at its own pace. Fights happen inside your square, a monster on each side.
 - **A map** that fills in as you explore, showing only what you've seen, with a legend.
-- **Sound and music** through the CoCo's own sound: music on the title, each level and the end, and an effect for nearly everything that happens. On a 512K machine, started from the disk, every effect is a sampled sound (footsteps, doors, blows, a torch catching) and you can hear monsters nearby; on 128K they are simpler.
+- **Sound and music** through the CoCo's own sound: music on the title, each level and the end, and an effect for nearly everything that happens. Every effect is a sampled sound (footsteps, doors, blows, a torch catching), and you can hear monsters nearby.
 - **Smooth steps and turns**, which you can switch off for speed, and **help** on two pages.
 - **Your time:** the status line and the end screen show how long your game has taken, counting only play (not the menu, help, pause or level screens).
 - **Only what your torch shows:** past its light you see one square of outline, then darkness.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
-![The game screen](docs/images/game_screen.png?v=0.25.0)
-![The map, with only what you've seen](docs/images/fog_preview.png?v=0.25.0)
+![The game screen](docs/images/game_screen.png?v=0.26.0)
+![The map, with only what you've seen](docs/images/fog_preview.png?v=0.26.0)
 
 ## Running it
 
-The game needs a **CoCo 3 with 128K** or more.
+The game needs a **CoCo 3 with 512K** or more (its sampled sounds need the room); on 128K the loader says so and goes back to BASIC.
 
 | File | Use |
 |---|---|
-| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. It also holds `DUNGEON.SAV`, where **K** saves your game, and `SOUNDS.DAT`, the sampled sounds, which the game reads itself on a 512K machine (it takes a few seconds from a floppy). |
-| [release/DUNGEON.BIN](release/DUNGEON.BIN) | The same program as a plain DECB binary (without the disk's SOUNDS.DAT it plays only the simpler sounds, and without its DUNGEON.SAV it can't save). |
+| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. `DUNGEON.BIN` is a small loader: it shows the title at once and reads the rest (`TITLE.DAT`, `GAME.BIN`, the game, and `SOUNDS.DAT`, the sampled sounds) with a bar that fills as it goes. `DUNGEON.SAV` is where **K** saves your game. |
 
 In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `-ram 128` plays the game; `-ram 512`, with the disk, also gives the sampled sounds.
 

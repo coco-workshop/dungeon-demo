@@ -236,10 +236,10 @@ def attacks():
 def light():
     c = C.boot(); shots = []
     M = corridor(); M[6][7] = '.'
-    for fuel, lab in ((100, 'torch bright: 3 squares'), (40, 'burning lower: 2'), (20, 'flickering: 1'), (0, 'burnt out')):
+    for fuel, lab in ((99, 'fresh torch: 4 squares'), (60, 'burning lower: 3'), (40, 'lower again: 2'), (20, 'flickering: 1'), (0, 'burnt out')):
         setup(c, M, {(9, 8): 4}, pos=(8, 9), fuel=fuel)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((lab, C.grab(c)))
-    C.sheet(shots, IMG + 'light_preview.png', cols=4)
+    C.sheet(shots, IMG + 'light_preview.png', cols=5)
 
 
 def secret():

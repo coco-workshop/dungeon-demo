@@ -16,7 +16,7 @@ python3 tools/docshots.py       # the pictures in docs/images
 python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy, scipy)
 ```
 
-`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) and [release/DUNGEON.DSK](../release/DUNGEON.DSK); the disk also holds `SOUNDS.DAT`, a copy of [src/sounds.snd](../src/sounds.snd), and `DUNGEON.SAV`, the saved game, made empty at its full size (the game only ever writes into it).
+`build.py` writes [release/DUNGEON.BIN](../release/DUNGEON.BIN) (the loader), [release/GAME.BIN](../release/GAME.BIN) (the game, which the loader reads; on its own it only says to use the loader) and [release/DUNGEON.DSK](../release/DUNGEON.DSK); the disk holds those two, `TITLE.DAT` (the title's picture for the loader, drawn by running `TitlePic` in the test emulator and run-length coded), `SOUNDS.DAT`, a copy of [src/sounds.snd](../src/sounds.snd), and `DUNGEON.SAV`, the saved game, made empty at its full size (the game only ever writes into it).
 
 | Tool | What it does |
 |---|---|
@@ -24,7 +24,7 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | [tools/gen3d.py](../tools/gen3d.py) | view tables, floor grids, light tables and the map's line-of-sight table |
 | [tools/sprites.py](../tools/sprites.py) | the monsters and the things on the floor, from pixel art |
 | [tools/mapicons.py](../tools/mapicons.py) | the map's icons |
-| [tools/sfx.py](../tools/sfx.py) | the synthesized sounds and the music, and which message plays which sound |
+| [tools/sfx.py](../tools/sfx.py) | the music, the sounds' numbers and samples, and which message plays which sound |
 | [tools/pcm.py](../tools/pcm.py) | the sampled sounds, made from shaped noise and tones (and one recording, in [tools/samples](../tools/samples/README.md)), packed into 8K pages |
 | [tools/sfxwav.py](../tools/sfxwav.py) | the synthesized sounds and tunes as WAV files, sample for sample |
 | [tools/genfont.py](../tools/genfont.py) | the letters drawn on the graphics screen (the GIME's own text shapes, 5 dots wide in 6-dot cells) |
@@ -66,7 +66,7 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 | the help pages | `hlp1` and `hlp2` (lines of x, row, colour and text) |
 | the game menu | `mnpg` (its lines, as for the help pages), `mn_son` and friends (the switches), `mnkeys` (what 1-5 do) |
 | the letters | [tools/genfont.py](../tools/genfont.py) |
-| a synthesized sound, the music, which message plays what | [tools/sfx.py](../tools/sfx.py) (`SFX`, `TUNES`, `MSG`, and `PCM` for the messages that have a sample) |
+| the music, which message plays what | [tools/sfx.py](../tools/sfx.py) (`TUNES`, `MSG`, and `PCM`, each sound's sample) |
 | a sampled sound | its function in [tools/pcm.py](../tools/pcm.py), then run it and build |
 | when monsters are heard | `GrowlD` (distance and volume) and `Growl` (how often) |
 
@@ -100,7 +100,8 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
 
 - **How monsters behave:** a monster in your square hits 5 times in 8. Asleep, it wanders within 3 squares of home. It wakes within 4 walking steps of you, or when it's in your torchlight, and gives up beyond 8.
 - **Sight:** the lit squares and one more in outline; past that nothing is drawn, and the Ahead line says DARKNESS.
-- **The torch:** 99 units (`FRESH`), one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 3 squares down to 51, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
+- **Moving:** at most one step or turn every 15 frames (`MOVEGAP`: 4 a second), timed by the vertical blank.
+- **The torch:** 99 units (`FRESH`), one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 4 squares down to 76, 3 from 75, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
 - **Traps:** a spike trap costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4. After any move, 1 time in 8, a hidden trap or a secret door next to you gives itself away as a feeling ("SOMETHING FEELS WRONG HERE.", "YOU FEEL A FAINT DRAFT."), without saying where.
 - **A level:**
   - a 24×24 maze of 11×11 cells, with 30 extra openings and 3 to 5 rooms of 2×3 to 3×5 squares;
@@ -110,4 +111,4 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
   - a spare torch somewhere, a healing potion (two from level 6), and the stairs in the far quarter of the map.
 - **The hidden room:** every level has one, 3×3, carved before the maze so that nothing breaks into it. Its secret door is on its right-hand side, top or bottom row, and other secret doors may lead in too. Inside: a spare torch and, from level 2, the level's weapon (a sword; an axe from level 4), which isn't left anywhere else.
 - **The end:** the stairs on level 10 lead out to daylight.
-- **Monster noises (512K):** a monster makes its noise when it wakes to hunt you, and the nearest within 7 walking steps makes it every 1.5-3.6 seconds, at full volume within 1 step, 70% at 2-3, 45% at 4-5, 25% at 6-7.
+- **Monster noises:** a monster makes its noise when it wakes to hunt you, and the nearest within 7 walking steps makes it every 1.5-3.6 seconds, at full volume within 1 step, 70% at 2-3, 45% at 4-5, 25% at 6-7.

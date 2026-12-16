@@ -4,13 +4,13 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 
 | | |
 |---|---|
-| Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 128K (or 512K), no sprites, no blitter |
+| Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 512K, no sprites, no blitter |
 | Screen | split: 320×128 graphics in 16 colours (the 3D view is 192×128), then 9 rows of the GIME's own 80-column text |
 | A view | about 180,000 cycles (0.1 s) for a corridor; a monster close up adds 20,000-57,000 |
 | A step or turn | two views (the in-between frame and the new one), the panel and the text: about 0.22 s; with smooth steps off (in the menu), one view |
 | 6309 | found at start-up and switched to native mode |
-| Sound | a FIRQ for the 6-bit DAC: synthesized at 3,000 samples a second, or sampled at 5,000-8,000 on 512K |
-| Disk | `DUNGEON.BIN`, 31K in ten blocks, which `LOADM` alone starts; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
+| Sound | a FIRQ for the 6-bit DAC: the effects sampled, at 5,000-8,000 samples a second; the music synthesized, at 3,000 |
+| Disk | `DUNGEON.BIN`, a 1K loader, which `LOADM` alone starts; `TITLE.DAT`, the title's picture (3.4K); `GAME.BIN`, the game, 31K in nine blocks; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
 | Source | one 11,000-line assembly file and twenty-five Python tools |
 
 **Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
@@ -28,9 +28,9 @@ At run time the 6809 never projects anything. For each square it looks up the ma
 
 **Three viewpoints, one routine.** The step and turn frames are just other tables. A turn shows a true 45° view, not a slide. The camera sits one square behind your eye, with the near plane at your eye, so the walls beside you show as they would to someone standing in the middle of the square.
 
-**Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of four little tables of what colour each band's walls are. Just out of reach, one band of walls is black with dotted outlines; past that, nothing is drawn at all.
+**Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of five little tables of what colour each band's walls are. Just out of reach, one band of walls is black with dotted outlines; past that, nothing is drawn at all.
 
-**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each. At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
+**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each, in the one-shot area (they're read only once). At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
 
 ## Drawing fast
 
@@ -82,7 +82,7 @@ shgob   fcb     55,21,201,78,$01
 
 ## Memory
 
-The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's memory. The game itself fits in the top 128K (pages `$30-$3F`), so a 128K CoCo 3 is enough to play. The sampled sounds are the one thing that needs more: on a 512K machine they go in pages `$00-$0A`, and on 128K the game plays its synthesized sounds instead.
+The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's memory. The game itself fits in the top 128K (pages `$30-$3F`); the sampled sounds need more, and go in pages `$00-$0A`, so the game needs 512K. (It once ran on 128K with synthesized effects instead; they were dropped, and with them a few hundred bytes of player and tables.) Pages `$0B-$2F`, about 300K, are still unused.
 
 ### What the 6809 sees
 
@@ -94,8 +94,8 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$0A58-$0BFF` | the panel's journal (424 bytes) |
 | `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
 | `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
-| `$0E00-$4B3B` | the program and its variables |
-| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the code that reads the sounds and sets up the GIME, the title screen and its tune, the sprites and the font, all used or copied at start |
+| `$0E00-$4B56` | the program and its variables |
+| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4BC0`: the sound player's image, the floor grids' end points, the title screen and its tune, the sprites and the font, all used or copied at start; and at `$5B00` the loader, DUNGEON.BIN, which runs before the game is even read |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
 | `$E000-$FDFF` | while the 3D view is drawn, or the help is shown: **the view data page** instead |
@@ -107,11 +107,11 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 |---|---|
 | `$30-$33` and `$3B-$3E` | the two screens: 128 graphics lines, then the text rows (in `$32` and `$3D`) |
 | `$34` | the level generator, which runs from here while a level is made |
-| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the game menu, the map's icons, code and legend, the panel's drawing, saving and loading's messages, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
+| `$35` | **the view data page**: view tables, the map's line-of-sight table, the help pages, the game menu, the map's icons, code and legend, the panel's drawing, saving and loading's messages, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
 | `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, and the end screen's drawing; 1.2K from `$1928`, loaded straight there) |
 | `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |
-| `$00-$0A` | on a 512K CoCo 3 only: the sampled sounds, read from `SOUNDS.DAT` at start |
+| `$00-$0A` | the sampled sounds, read from `SOUNDS.DAT` at start by the loader |
 
 **Borrow the top of the screen window.** The 3D view only draws rows 0-127, which are below `$B000`. While it draws, the top two pages of the screen window (`$C000` and `$E000`, which hold only the screen's unused lines) are switched to the view's work and data pages. Everything the view needs is then in reach, without taking an address from the program. The help pages are printed into rows 0-127 too, so their text can live in the data page. The map and its legend go further: their code runs from the data page itself, beside the map's icons, which frees program memory.
 
@@ -129,13 +129,11 @@ The test emulator can pretend to be a 6309, and the screens it shows come out th
 
 ## Sound
 
-**The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a synthesized sound plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself, and X and Y only on the one call in 24 that moves a sound on to its next pitch and volume; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
+**The same idea as The Long Dusk, cut down.** The CoCo 3 has no sound chip, only a 6-bit DAC. While a tune plays, the GIME's timer interrupts 3,000 times a second, and a FIRQ handler works out one sample from two square waves and writes it to the DAC. A FIRQ saves only PC and CC, so the handler saves D itself, and X and Y only on the one call in 25 that moves the tune on; the rest of the game never knows. When nothing plays the timer is off, so silence costs nothing.
 
-**Sounds as recipes.** Each synthesized effect is a few parts: a pitch that slides, a volume that fades, and a square wave or noise (an 8-bit shift register stepped once each time round the wave). A creak is three slides of a square wave; a locked door is bursts of noise. Sixteen sounds and the table of which message plays which take about 500 bytes ([tools/sfx.py](../tools/sfx.py) writes them). These are what a 128K machine plays.
+**Sounds as recordings.** The sounds that matter most (a blow landing, a miss, walking into a wall, picking something up) are also samples: a chop, a clank on bone, a clang on armour, a whoosh, a soft thud, a light tinkle, a hiss and rattle for a discovery, footsteps (the two feet in turn), a death, a door's creak and a key in a lock, being hurt, a trap, a locked handle, a hollow knock, the torch going out, and a noise for each kind of monster: every effect, so only the music is still synthesized. They're made on the PC from shaped noise and decaying partials ([tools/pcm.py](../tools/pcm.py)), all but the door's creak, which is cut from a recording ([tools/samples](../tools/samples/README.md)), 8,000 samples a second (5,000-6,000 for the duller ones), a level (0-63) each, 88K in all. They live in `SOUNDS.DAT` on the disk, and in pages `$00-$0A`, which only a 512K machine has. (They were synthesized once, from recipes of sliding pitches and noise; those went with 128K.)
 
-**And as recordings, with 512K.** The sounds that matter most (a blow landing, a miss, walking into a wall, picking something up) are also samples: a chop, a clank on bone, a clang on armour, a whoosh, a soft thud, a light tinkle, a hiss and rattle for a discovery, footsteps (the two feet in turn), a death, a door's creak and a key in a lock, being hurt, a trap, a locked handle, a hollow knock, the torch going out, and a noise for each kind of monster: every effect, so only the music is still synthesized. They're made on the PC from shaped noise and decaying partials ([tools/pcm.py](../tools/pcm.py)), all but the door's creak, which is cut from a recording ([tools/samples](../tools/samples/README.md)), 8,000 samples a second (5,000-6,000 for the duller ones), a level (0-63) each, 88K in all. They live in `SOUNDS.DAT` on the disk, and in pages `$00-$0A`, which only a 512K machine has.
-
-- **Reading the file.** The first thing the game does, while Disk BASIC is still intact, is check for it (`DK` at `$C000`), check for 512K (on 128K page `$00` is page `$30` again), and read `SOUNDS.DAT` with Disk BASIC's own `DSKCON`: the FAT and the directory from track 17, then the file's granules straight into the pages. No file, no disk BASIC or only 128K: the synthesized sounds play instead. Three things bit on a real machine (none showed in the test emulator): Disk BASIC's RAM from `$0800` holds where its NMI returns to when a read ends, so the FAT and directory go in its sector buffers at `$0600-$07FF`; DSKCON leaves interrupts on, so they're masked again afterwards; and the disk controller is switched off, with an `RTI` at the NMI vector, before the game maps over Disk BASIC. If the samples don't load, the log says so at start, with how far it got.
+- **Reading the file.** The loader reads it (see [the disk](#the-disk)), with Disk BASIC's own `DSKCON`: the FAT and the directory from track 17, then the file's granules straight into the pages. It checks for 512K first (on 128K page `$00` is page `$30` again). Three things bit on a real machine (none showed in the test emulator): Disk BASIC's RAM from `$0800` holds where its NMI returns to when a read ends, so the FAT and directory go in its sector buffers at `$0600-$07FF`; DSKCON leaves interrupts on, so they're masked again afterwards; and the disk controller is switched off, with an `RTI` at the NMI vector, before the game maps over Disk BASIC.
 - **Playing a sample.** The FIRQ switches the sample's page in at `$2000` for the moment it takes to read one byte, then puts the program's page back. It runs from below the stack, so the program it interrupted is never the one it switched out. Each level goes out through one of four volume tables kept at the end of every page (full down to a quarter), so a sound can be played quieter at no extra cost. The samples have a FIRQ of their own, which patches the sample's address and its volume-table entry into its own instructions, so it needs no register but D and no end test but a $80 marker: about 80 cycles a sample, a third of a 6809 at 8,000 a second, for the fraction of a second a sound lasts. A 6309 runs the same code (native mode makes it quicker).
 - **Hearing monsters.** A monster that wakes to hunt you makes its noise at once, loud. After that, every few seconds the nearest monster within 7 steps makes its noise. The monsters already keep everyone's walking distance from you (to hunt you), so the volume follows it: a monster round a corner sounds farther off than one in plain sight.
 - **Room below the stack.** The program is all but full, so the sample player (and the sixth sense, which tells you a trap or secret door is near) lives at `$0C00-$0D7F`: the stack starts at `$0E00` and has never been seen to come down past `$0DE0`.
@@ -148,11 +146,13 @@ The test emulator can pretend to be a 6309, and the screens it shows come out th
 
 ## The disk
 
-**Three files.** `DUNGEON.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds, which the game reads itself (above); `DUNGEON.SAV` is where it saves a game. Together they fill most of the disk, so [tools/mkimages.py](../tools/mkimages.py) hands out granules as RS-DOS does, from the middle of the disk outwards both ways.
+**Five files.** `DUNGEON.BIN` is a small loader; `TITLE.DAT` is the title's picture; `GAME.BIN` is the game; `SOUNDS.DAT` holds the sampled sounds; `DUNGEON.SAV` is where the game saves.
+
+**A loader first.** `LOADM` shows BASIC's green screen while it reads, and the game is 31K, so `DUNGEON.BIN` is only the loader, about 1K, and it does the rest itself. It masks interrupts, checks for 512K, reads the FAT and finds `SOUNDS.DAT` and `GAME.BIN` (if anything is wrong it says so through BASIC and returns, the machine untouched), then sets every colour black, switches the GIME to the game's 320×200 screen and clears it, reads `TITLE.DAT` and decodes it onto the screen (a count byte: up to 128 of one byte, or up to 128 bytes as they are), and only then sets the colours, so the title appears whole. Then it reads `GAME.BIN` as `LOADM` would, block by block (the one-byte blocks into `$FFA1` included), and `SOUNDS.DAT` into the samples' pages, through Disk BASIC's `DSKCON` (at 0.89 MHz; the rest runs at 1.79), a bar under the title growing with every sector of the two and the torches' flames changing every two. It counts their sectors from the FAT first, so the bar ends exactly full. Everything it draws goes through slot 1 (`$2000`), mapped to the screen's page a moment, interrupts off: Disk BASIC's `DSKCON` can leave interrupts on, and BASIC's interrupt code lives in its own pages at `$8000-$FDFF`, so those are never mapped out (a first version that mapped the screen at `$A000` for the bar sometimes ran BASIC's interrupt code from the screen page, writing junk into it). It sits at `$5B00`, past where the game's blocks load, with its stack where BASIC left it, and starts the game with a note at `$0400` (`$A5`,`$5A`): the game keeps the title on the screen and only keeps what saving needs from Disk BASIC. `GAME.BIN` started without that note says to use `LOADM"DUNGEON"` and returns to BASIC.
 
 **Saving with a Disk BASIC that isn't there.** Once the game is running, Disk BASIC is gone: the second screen is over its page, the sound player is over its variables in the direct page, and the split's code is over its RAM at `$0800`. So, at start, while it is still intact, the game copies its page into the one free page (`$37`) and keeps the twelve bytes of its RAM that `DSKCON` needs (the drives' head positions, its NMI's return), the jump to its NMI handler and the drive the game came from. `DSKCON` also leans on the rest of BASIC: it waits for the motor in Color BASIC's delay at `$A7D1`, counts its time-outs from BASIC's `ZERO` at `$8A`, lets interrupts in, and its NMI arrives through a jump at `$0109`. All of that is the game's memory now, so for each save those bytes change places too: a 7-byte copy of the delay, two zeros, interrupt vectors that just return, and the NMI handler's jump put straight in the vector. A 6309 drops back to 6809 mode meanwhile: Disk BASIC's NMI handler patches the return address where a 6809 keeps it in the interrupt's stack frame, and in native mode that frame is two bytes longer. To save or load, it switches all that back in for a moment: interrupts and the sound off, 0.89 MHz, the kept bytes changed places with the game's (and the font's half at `$0700`, where a write is checked by reading it back), and the copy of Disk BASIC mapped in at `$C000`. Then it calls `DSKCON` for each sector and changes everything back. The code that does it had no room left in the game's 64K, so it loads straight into the view work page, to run there mapped at `$E000`: `LOADM` writes to any address, the MMU's registers included, so the file has a one-byte block that maps the work page in at `$2000`, then the code, then a one-byte block that maps the program's page back. The file is made at full size by the build, so the game never has to allocate space on the disk: it finds the file in the directory, follows its granules in the FAT, and writes the game's state straight from memory, about 4.5K, from the player's position to the end of the level's tables. A stamp in its first sector says which build wrote it, so a save from another version isn't loaded.
 
-**`LOADM` starts it.** The binary's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the game. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
+**`LOADM` starts it.** The loader's last block is three bytes for `$0167`, the hook BASIC calls when it is about to print `OK`: a jump to the loader. So `LOADM"DUNGEON"` alone starts it, and `EXEC` still works. The game puts the hook back first thing.
 
 ## The world
 
@@ -173,7 +173,7 @@ Keys only go where a flood fill from the start can reach without them.
 
 ## The map's fog
 
-What goes on the map is worked out from the map itself, not from the 3D picture. Your facing and the torch's reach pick the squares that could be in view: up to 3 ahead, in the view cone. For each of these, gen3d.py has stored a few lines of sight. Each line starts at the camera behind you, goes through your square, and ends at the square's centre or one of its near corners. The table lists the squares each line crosses.
+What goes on the map is worked out from the map itself, not from the 3D picture. Your facing and the torch's reach pick the squares that could be in view: up to 4 ahead, in the view cone. For each of these, gen3d.py has stored a few lines of sight. Each line starts at the camera behind you, goes through your square, and ends at the square's centre or one of its near corners. The table lists the squares each line crosses.
 
 A square goes on the map if one of its lines crosses only open squares. The eight squares around you always do. It costs about 5,000 cycles a step, and nothing behind a wall is ever shown.
 

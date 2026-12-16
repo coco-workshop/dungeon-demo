@@ -3,10 +3,18 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
+## [0.26.0] - 2026-12-15
 
 ### Changed
+- **A fixed pace:** steps and turns come at most 4 a second (`MOVEGAP`, 15 frames, timed by the vertical blank), however fast the keys are pressed, the machine (6309) or smooth steps off.
+- **One more square of light:** a fresh torch now lights your square and the three ahead (it was two), with dotted outlines one further. It burns down a step at 75%, 50% (both "Your torch burns lower.") and 25% ("flickering", your square only). The 3D tables already reached that far; the new light level's tables are 43 bytes in the main program, and the map's line-of-sight table now reaches 4 squares ahead. To make room in the view data page, the floor grids' segments (read once, at start-up) moved to the one-shot area: the data page has 410 bytes free (was 89).
+- **512K required:** the loader checks for it, finds `SOUNDS.DAT` and `GAME.BIN` before it touches anything, and if any is missing says so ("DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING", "DISK ERROR") and returns to BASIC. The 128K fallbacks are gone: the synthesized sound effects (every effect is a sample) and their part of the synthesizer (pitch slides and noise: it plays only the tunes now), the game's own reading of the sounds and its loading screen, and the "Sound samples not loaded" message. `GAME.BIN` started on its own says to use `LOADM"DUNGEON"`. Memory: main 186 bytes free (was 141); low RAM (the sound player, $0000-$03FF) 354 free (was 17); the one-shot area 811 bytes smaller.
+- **A loader:** `DUNGEON.BIN` is now a small loader (under 1K), so BASIC's green screen goes in a moment: it sets up the game's graphics screen, shows the title's picture (`TITLE.DAT`), and reads the game (`GAME.BIN`) and, on 512K, the sounds itself, with one bar for both. The game alone is `GAME.BIN` on the disk and in `release/`.
+- **Loading screen:** while the sounds load, the title's picture shows with a bar under it that fills as the sectors come in (it counts the file's sectors from the disk's FAT first), in place of a blinking LOADING... on a black screen. The picture stays up through the start-up work until the title proper (with PRESS ANY KEY) replaces it.
+- Map and legend: their captions on one line, from the left edge; the keys (`L: LEGEND`, `ANY KEY: BACK`) green, at the right.
 - The disk in the repo is `release/DUNGEON.DSK` (was `DUNGEON.dsk`), as release files are named in capitals; the leftover `DUNGEON.dsk.bak` is gone.
+- Saves from 0.25.0 aren't loaded (the program moved: the save's stamp no longer matches).
+- Docs: every picture regenerated; the torch picture shows the five steps of light.
 
 ## [0.25.0] - 2026-12-15
 

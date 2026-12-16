@@ -2,6 +2,13 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import SRC, OUT
 from asm6809 import assemble
 mem,S,exe=assemble(open(SRC+'dungeon.asm').read())
+# the boot (DUNGEON.BIN, what LOADM loads) is apart: it loads the rest
+bt0,bt1=S['BOOTORG'],S['bootend']
+boot=bytes(mem.pop(a) for a in range(bt0,bt1))
+assert bt1<=0x6000 and S['imgend']<=bt0, 'the boot must sit between the one-shot area and $6000'
+n=S['tsdoor']-S['tsf0']
+assert bytes(mem[S['tsf0']+i] for i in range(n))==boot[S['bt_f0']-bt0:S['bt_f0']-bt0+n], "the boot's flames differ from TsFlame's"
+assert bytes(mem[S['palette']+i] for i in range(16))==bytes(mem.get(S['bt_pal']+i,boot[S['bt_pal']-bt0+i]) for i in range(16)), "the boot's colours differ from palette"
 # split into contiguous blocks (gap of more than 256 bytes = new block)
 addrs=sorted(mem); segs=[]; st=addrs[0]; pv=st
 for a in addrs[1:]:
@@ -28,11 +35,16 @@ sv=[g for lo,g in blocks if lo==0xA000][0]
 order=[(lo,g) for lo,g in blocks if lo not in (0xA000,0x8100)]
 order+=[(0xFFA1,bytes([0x36])),(S['SPRPG']-0xA000,sv),(0xFFA1,bytes([0x39]))]
 order+=[(0xFFA1,bytes([S['FARPG']])),(0x2100,fg[0]),(0xFFA1,bytes([0x39]))]
-binf=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
-# the last block: a jump to the game at PRHOOK, which BASIC calls when
-# it is about to print OK, so LOADM alone starts it (EXEC still works)
-binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,exe>>8,exe&255])
-binf+=bytes([0xFF,0,0,exe>>8,exe&255])
+for lo,g in order:
+    assert lo>=0xFF00 or lo+len(g)<=bt0 or lo>=bt1, 'a game block runs over the boot'
+gamef=b''.join(bytes([0,len(g)>>8,len(g)&255,lo>>8,lo&255])+g for lo,g in order)
+gamef+=bytes([0xFF,0,0,exe>>8,exe&255])
+# DUNGEON.BIN: the boot, then a jump to it at PRHOOK, which BASIC calls
+# when it is about to print OK, so LOADM alone starts it (EXEC works too)
+be=S['boot']
+binf=bytes([0,len(boot)>>8,len(boot)&255,bt0>>8,bt0&255])+boot
+binf+=bytes([0,0,3,S['PRHOOK']>>8,S['PRHOOK']&255,0x7E,be>>8,be&255])
+binf+=bytes([0xFF,0,0,be>>8,be&255])
 game=[g for lo,g in blocks if lo==0x0E00][0]
 assert S['dataend']<=0xFE00, 'view data page full: $%04X'%S['dataend']
 assert S['lowtop']<=0x0400, 'sound player runs past $0400: $%04X'%S['lowtop']
@@ -49,6 +61,43 @@ print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend']
 print('page $34 (level generator): %d bytes used, %d free'%(S['far34top']-0xC100,0xE000-S['far34top']))
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
 open(OUT+'DUNGEON.BIN','wb').write(binf)
+open(OUT+'GAME.BIN','wb').write(gamef)
+# TITLE.DAT: the loading screen's graphics lines 0-127: the title's
+# picture as TitlePic draws it (in the test emulator) and an empty bar, run-length coded for the boot: n 0-127,
+# a run of n+1 of the next byte; n 128-255, n-127 bytes as they are
+def title_dat():
+    import loadgame
+    from emu import CPU
+    c=CPU(bytearray(65536),lambda col:0x7F,mmu=True)
+    loadgame.start(c,OUT+'GAME.BIN')
+    c.wr(S['jrep'],1)                       # (no journal)
+    for r in ('MapFront','ToBuffer','FontSp','TitlePic'):
+        c.s=0x0D00; c.push(0); c.push(0); c.pc=S[r]; n=0
+        while c.pc!=0:
+            c.step(); n+=1
+            assert n<5_000_000, '%s runaway at $%04X'%(r,c.pc)
+    for y in range(S['BARY'],S['BARY']+S['BARH']):   # the empty bar
+        for x in range(S['BARX'],S['BARX']+S['BARW']): c.phys[0x60000+y*160+x]=0x55
+    scr=bytes(c.phys[0x60000:0x60000+S['TITLEN']])
+    out=bytearray(); i=0; lit=bytearray()
+    def flush():
+        while lit:
+            k=min(len(lit),128); out.append(127+k); out.extend(lit[:k]); del lit[:k]
+    while i<len(scr):
+        j=i
+        while j<len(scr) and scr[j]==scr[i] and j-i<128: j+=1
+        if j-i>=3: flush(); out+=bytes([j-i-1,scr[i]]); i=j
+        else: lit.append(scr[i]); i+=1
+    flush()
+    # check: decode it back
+    d=bytearray(); k=0
+    while k<len(out):
+        n=out[k]; k+=1
+        if n<128: d+=bytes([out[k]])*(n+1); k+=1
+        else: d+=out[k:k+n-127]; k+=n-127
+    assert bytes(d)==scr
+    return bytes(out)
+titled=title_dat()
 # RS-DOS disk: 35 tracks x 18 sectors x 256
 dsk=bytearray(b'\xFF'*35*18*256)
 def sec(t,s): return (t*18+s-1)*256
@@ -70,6 +119,8 @@ def addfile(name,ext,ftype,ascii_,data,slot,firstg=None):
     o=sec(17,3)+slot*32; dsk[o:o+32]=e
     return None
 g=addfile('DUNGEON','BIN',2,0,binf,0,32)
+g=addfile('TITLE','DAT',1,0,titled,3,g)
+g=addfile('GAME','BIN',2,0,gamef,4,g)
 # the sampled sounds (tools/pcm.py), as they go in their page: the game
 # reads SOUNDS.DAT itself at start (PcmLoad)
 snd=open(os.path.join(SRC,'sounds.snd'),'rb').read()
@@ -79,4 +130,4 @@ g=addfile('SOUNDS','DAT',1,0,snd,1,g)
 g=addfile('DUNGEON','SAV',1,0,bytes(256*(S['SVSEC']+1)),2,g)
 o=sec(17,2); dsk[o:o+256]=fat
 open(OUT+'DUNGEON.DSK','wb').write(dsk)
-print("bin",len(binf),"game",len(game),"dsk",len(dsk),"fat",list(fat[32:34]))
+print("boot",len(binf),"title",len(titled),"game",len(gamef),"dsk",len(dsk))

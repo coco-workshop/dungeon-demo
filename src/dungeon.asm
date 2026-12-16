@@ -21,15 +21,16 @@
 *            M = map   ? or H = help   ENTER or F1 = menu
 *            K / L = save / load   BREAK = pause
 *
-* Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
+* Build:  python3 tools/build.py (tables, then DUNGEON.BIN, the loader
+*         at BOOTORG; GAME.BIN, the game; and the disk DUNGEON.DSK)
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
 * Exit:   press RESET
 *
 * Takes over the machine: its own interrupts, BASIC ROM unmapped.
 * 6809 code; on a 6309 it switches to native mode (faster), but uses
 * none of its instructions.
-* Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
-* also go in pages $00-$0A): two 200-line screens (128 graphics lines,
+* Needs 512K: the game uses pages $30-$3F, its sampled sounds pages
+* $00-$0A (read by the loader). Two 200-line screens (128 graphics lines,
 * then the text rows), A at physical $60000 (pages $30-$33) and B at
 * $76000 ($3B-$3E), flipped at vertical blank; page $34 holds the
 * level generator, and $3F (up to the constant page) is free; the
@@ -87,6 +88,7 @@ POTHP   equ     10
 MAXPOT  equ     3               potions you can carry
 MAXTOR  equ     3               spare torches you can carry
 FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)
+MOVEGAP equ     15              frames between moves at least (4 a s)
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -131,26 +133,21 @@ STICK   equ     25              samples per sound tick (8 ms)
 fsv     equ     LOWVAR          FIRQ: saved D (direct: FirqS's first)
 fph     equ     LOWVAR+2        phase
 fstep   equ     LOWVAR+4        phase step (pitch)
-fdstep  equ     LOWVAR+6        its change per tick
 fvol    equ     LOWVAR+8        volume
 fdvol   equ     LOWVAR+9        its drop per tick
 fcnt    equ     LOWVAR+10       samples to the next tick
 fseg    equ     LOWVAR+11       ticks left in this part
 sfxp    equ     LOWVAR+12       the next part
-fnoise  equ     LOWVAR+14       this part is noise
-flfsr   equ     LOWVAR+15       the noise
 fph2    equ     LOWVAR+16       second voice (tunes): phase, step,
 fstep2  equ     LOWVAR+18
 fvol2   equ     LOWVAR+20       volume, its drop per tick
 fdvol2  equ     LOWVAR+21
-fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
 floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (the menu)
 fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
 fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
-pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
 fpg     equ     LOWVAR+31       the page of the sample playing
 PCMPG   equ     $00             the samples' first page (and up: on a
 *                               512K CoCo 3, pages $00-$2F are free)
@@ -167,12 +164,15 @@ MVOL1   equ     40              a tune's note volumes: the tune,
 MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
 MDV2    equ     3
-start   orcc    #$50            interrupts off: we own the machine
+start   ldd     BTMAG           started by the loader (DUNGEON.BIN),
+        cmpd    #$A55A          the sounds read? else say so, and
+        lbne    NoBoot          back to BASIC
+        orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
-        jsr     PcmLoad         the samples, from the disk, while
-*                               Disk BASIC is still there to read it
+        jsr     DbKeep          what saving needs of Disk BASIC,
+*                               while it is still there
         sta     $FFDF           all-RAM mode
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags must
@@ -208,7 +208,6 @@ st_l2   lda     ,x+
         sta     ,u+
         cmpx    #low2end-$8000
         blo     st_l2
-        inc     flfsr
         ldx     #low3img        the split's code to LOW3
         ldu     #LOW3
 st_l3   lda     ,x+
@@ -252,7 +251,6 @@ st_dat  ldd     ,x++
         sta     $FF20
         lda     #$3C
         sta     $FF23
-        jsr     PcmChk          the samples loaded (PcmLoad)?
         ldx     #SplitIni       the GIME measured; its FIRQs on
         jsr     Far6
         andcc   #$AF            FIRQs and IRQs on
@@ -264,7 +262,11 @@ st_dat  ldd     ,x++
         sta     back
 ini_lp  jsr     MapBack
         ldu     #rects          clear screen, panel, rules
-        jsr     DrawRects
+        tst     back            (A, shown: nothing, as the loader cleared
+        bne     ini_dr          it, so the title's picture stays up
+        leau    10,u            till the title is drawn on B; the
+*                               panel's place is set when it's done)
+ini_dr  jsr     DrawRects
         jsr     DrawStatic      fixed text in the info panel
         dec     back
         bpl     ini_lp
@@ -278,15 +280,6 @@ ini_lp  jsr     MapBack
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
-        lda     plstage         the samples didn't load: say how far
-        cmpa    #5              it got (0 no Disk BASIC, 1 not 512K,
-        beq     st_snd          2 FAT, 3 no SOUNDS.DAT, 4 reading it)
-        adda    #'0
-        sta     m_nsc
-        lda     #10
-        ldx     #m_nosnd
-        jsr     LogLine
-st_snd
         tst     is6309
         beq     st_n63
         lda     #11
@@ -326,6 +319,17 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
+        cmpa    #1              a step or turn: no sooner than MOVEGAP
+        blo     mg_ok           frames after the last (a fixed pace,
+        cmpa    #4              however fast the keys or the machine)
+        bhi     mg_ok
+mg_w    ldb     vfrm
+        subb    lastmv
+        cmpb    #MOVEGAP
+        blo     mg_w
+        ldb     vfrm
+        stb     lastmv
+mg_ok
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
         cmpa    #16             16 P: drink a potion
@@ -1370,6 +1374,7 @@ gk_hit  tfr     b,a
 VIrq    lda     $FF02           acknowledge it (and the column driven:
         ldb     #1              put back at the end)
         stb     vflag
+        inc     vfrm            (frames, for the pace of moves)
         tst     clkon
         beq     vi_k
         ldx     #clock
@@ -1512,14 +1517,16 @@ id_1    inc     itick
         jsr     HBeat           and the heart beats
 id_2    lda     itick           the torch burns down over time: a
         anda    #127            unit every 128 ticks (about 2 s);
-        bne     id_2b           its light reaches 3 squares, then 2
-        lda     fuel            from 50, 1 from 25, none at 0
+        bne     id_2b           its light reaches 4 squares, 3 from
+        lda     fuel            75, 2 from 50, 1 from 25, none at 0
         beq     id_2b
         deca
         sta     fuel
         inc     ievent          (redraw: the gauge, maybe the light)
         ldx     #m_lower
         ldb     #11
+        cmpa    #75
+        beq     id_f2
         cmpa    #50
         beq     id_f2
         ldx     #m_flick
@@ -2496,6 +2503,9 @@ SetShade
         bls     ss_1
         incb
         cmpa    #50
+        bls     ss_1
+        incb
+        cmpa    #75
         bls     ss_1
         incb
 ss_1    stb     light           (squares lit, for the map's fog)
@@ -5591,11 +5601,12 @@ thstand fcb     43,26,18,14,12
 thhalf  fcb     32,21,16,13,11
 * Light: the torch lights r squares (bands 0..r-1) in one flat
 * shade; beyond that only dotted outlines. Wall colour per band,
-* and ceiling/floor rects, for r = 0-3 (standing and mid-step).
+* and ceiling/floor rects, for r = 0-4 (standing and mid-step).
 wl0     fcb     $00,$00,$00,$00,$00
 wl1     fcb     $44,$00,$00,$00,$00
 wl2     fcb     $44,$44,$00,$00,$00
 wl3     fcb     $44,$44,$44,$00,$00
+wl4     fcb     $44,$44,$44,$44,$00
 bgs0
         fcb     0,0,96,128,$00
         fcb     $FF
@@ -5613,6 +5624,11 @@ bgs3
         fcb     0,0,96,46,$55
         fcb     0,46,96,36,$00
         fcb     0,82,96,46,$55
+        fcb     $FF
+bgs4
+        fcb     0,0,96,50,$55
+        fcb     0,50,96,28,$00
+        fcb     0,78,96,50,$55
         fcb     $FF
 bgh0
         fcb     0,0,96,128,$00
@@ -5632,9 +5648,14 @@ bgh3
         fcb     0,48,96,32,$00
         fcb     0,80,96,48,$55
         fcb     $FF
-wltab   fdb     wl0,wl1,wl2,wl3
-bgstab  fdb     bgs0,bgs1,bgs2,bgs3
-bghtab  fdb     bgh0,bgh1,bgh2,bgh3
+bgh4
+        fcb     0,0,96,51,$55
+        fcb     0,51,96,26,$00
+        fcb     0,77,96,51,$55
+        fcb     $FF
+wltab   fdb     wl0,wl1,wl2,wl3,wl4
+bgstab  fdb     bgs0,bgs1,bgs2,bgs3,bgs4
+bghtab  fdb     bgh0,bgh1,bgh2,bgh3,bgh4
 * --- view3d end ---
 
 dirx    fcb     0,1,0,-1            N E S W
@@ -5886,9 +5907,6 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
-m_nosnd fcc     "Sound samples not loaded ("
-m_nsc   fcc     "0)."
-        fcb     0
 m_hello1 fcc    "Welcome. The way out is ten levels down."
         fcb     0
 m_enter fcc     "Arrows move, SPACE fights. ? for help."
@@ -5990,8 +6008,6 @@ m_ptake fcc     "You pick up a healing potion."
 m_pfull fcc     "You can't carry another potion."
         fcb     0
 m_nopot fcc     "You have no potion to drink."
-        fcb     0
-s_ldng  fcc     "LOADING..."        (the loading screen's)
         fcb     0
 m_take  fcc     "You take the "
         fcb     0
@@ -6124,6 +6140,8 @@ level   fcb     1
 kills   fcb     0
 regen   fcb     0
 tick    fdb     0
+vfrm    fcb     0               frames (VIrq), and at the last move
+lastmv  fcb     0
 seed    fdb     1
 
 
@@ -6221,7 +6239,7 @@ rmy     rmb     1
 rmw     rmb     1
 rmh     rmb     1
 hidx    rmb     1               the hidden room's top left
-light   rmb     1               squares the torch lights (0-3)
+light   rmb     1               squares the torch lights (0-4)
 vmp     rmb     2               VisMark: entry, lines left, squares
 vmn     rmb     1
 vmc     rmb     1
@@ -6379,12 +6397,12 @@ qmode   rmb     1
 varend
 ramend
 ********************************************************************
-* The sound player. Loads at $5300 (where the level's arrays go
-* later), runs from low RAM (LOWRUN), copied there at start. The GIME
-* timer's FIRQ, every PSYN lines (3,140 times a second) while a sound
-* plays, makes one sample: a square wave or noise at the part's pitch
-* and volume, out to the 6-bit DAC. Every STICK samples the pitch and
-* volume move on, and at the end of a part the next one starts. Only
+* The tune player (the sound effects are all samples, FirqP). Loads in
+* the one-shot area, runs from low RAM (LOWRUN), copied there at start.
+* The GIME timer's FIRQ, every PSYN lines (3,140 times a second) while
+* a tune plays, makes one sample: two square waves at their notes'
+* pitches and volumes, out to the 6-bit DAC. Every STICK samples the
+* volumes die away, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
 * Each sound FIRQ starts the same way: anything but the timer alone
 * (a VBORD) goes to FqSlow; then the timer part (FirqT here) counts
@@ -6405,16 +6423,7 @@ FirqT   dec     scnt            the next event is the split's?
 fq_go   ldd     fph
         addd    fstep
         std     fph
-        bcc     fq_1
-        ldb     flfsr           once round: the noise steps on
-        lslb
-        bcc     fq_0
-        eorb    #$1D
-fq_0    stb     flfsr
-fq_1    tst     fnoise
-        beq     fq_2
-        lda     flfsr
-fq_2    tsta                    the wave's high or low half
+        tsta                    the wave's high or low half
         bmi     fq_m
         lda     #$80
         adda    fvol
@@ -6443,9 +6452,6 @@ fq_w    anda    #$FC            (the DAC is bits 2-7)
 fq_t    pshs    x,y             a tick: pitch and volume move on
         lda     #STICK
         sta     fcnt
-        ldd     fstep
-        addd    fdstep
-        std     fstep
         lda     fvol
         suba    fdvol
         bcc     fq_3
@@ -6466,18 +6472,6 @@ fq_nx   lda     ,x+
         ldx     floop
         bra     fq_nx
 fq_p    sta     fseg
-        tst     fmus
-        bne     fq_mu
-        ldd     ,x++            a sound's part: pitch, its change,
-        std     fstep           volume, its drop, noise
-        ldd     ,x++
-        std     fdstep
-        ldd     ,x++
-        sta     fvol
-        stb     fdvol
-        lda     ,x+
-        sta     fnoise
-        bra     fq_s
 fq_mu   ldy     fnotes          a tune's part: a note for each voice
         ldb     ,x+             ($FF: carry on; 0: a rest)
         cmpb    #$FF
@@ -6517,19 +6511,7 @@ Sfx     tsta
         beq     sx_x
         tst     fquiet          (sound off: nothing)
         bne     sx_x
-        tst     pcmok           a sampled one instead?
-        beq     sx_syn
-        jsr     PcmTry
-        bcs     sx_x
-sx_syn  pshs    d,x,y,cc
-        jsr     SndStop         (what's playing stops now: no FIRQ
-        clr     fmus            touches its state after this)
-        clr     fvol2
-        deca
-        lsla
-        ldx     #sfxtab
-        ldx     a,x
-        bra     sx_go
+        jmp     PcmTry          its sample (every sound has one)
 * Music: play the tune at X, once (over and over if it ends with $FF); SndOff
 * stops it), B semitones lower than written
 Music   tst     fquiet
@@ -6542,11 +6524,6 @@ Music   tst     fquiet
         addd    #notes
         std     fnotes
         stx     floop
-        lda     #1
-        sta     fmus
-        ldd     #0
-        std     fdstep
-        sta     fnoise
         lda     #MDV1
         sta     fdvol
         lda     #MDV2
@@ -6582,57 +6559,6 @@ sn_hit  jsr     Sfx
 sn_x    puls    d,y,pc
 
 * --- sfx begin (generated by tools/sfx.py) ---
-* each sound: parts of ticks, step, step change, volume, volume
-* drop, noise; 0 ends it
-sfxtab  fdb     sx_creak,sx_creak,sx_hurt,sx_pickup,sx_step,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle,sx_step
-sx_creak
-        fcb     6,24,117,255,12,84,4,0
-        fcb     5,18,192,0,209,76,4,0
-        fcb     12,22,212,255,30,68,4,0
-        fcb     0
-sx_rattle
-        fcb     3,195,172,0,0,108,24,1
-        fcb     3,0,21,0,0,0,0,0
-        fcb     3,195,172,0,0,108,24,1
-        fcb     3,0,21,0,0,0,0,0
-        fcb     5,163,15,0,0,96,20,1
-        fcb     0
-sx_thud
-        fcb     12,7,86,255,178,120,8,0
-        fcb     0
-sx_knock
-        fcb     4,13,11,255,48,108,28,0
-        fcb     6,0,21,0,0,0,0,0
-        fcb     4,13,11,255,48,108,28,0
-        fcb     0
-sx_hit
-        fcb     5,130,115,239,178,120,20,1
-        fcb     8,10,153,255,73,96,12,0
-        fcb     0
-sx_swish
-        fcb     15,73,96,11,106,48,4,1
-        fcb     0
-sx_hurt
-        fcb     18,19,145,255,82,120,8,0
-        fcb     0
-sx_dies
-        fcb     32,34,62,255,21,112,4,0
-        fcb     0
-sx_pickup
-        fcb     7,71,191,0,0,88,4,0
-        fcb     12,107,159,0,0,88,8,0
-        fcb     0
-sx_found
-        fcb     7,53,207,0,0,88,4,0
-        fcb     7,71,191,0,0,88,4,0
-        fcb     13,89,175,0,0,88,8,0
-        fcb     0
-sx_fizzle
-        fcb     40,244,151,250,179,80,4,1
-        fcb     0
-sx_step
-        fcb     3,73,96,242,106,24,8,1
-        fcb     0
 * the notes' phase steps, C1 to C6 (0: a rest)
 notes   fdb     0
         fdb     683,723,766,812,860,911,965,1023,1084,1148,1216,1289
@@ -6849,67 +6775,24 @@ pal_lp  lda     ,x+
         rts
 
 
-* PcmChk: did PcmLoad read every sample? (plstage 5)
-PcmChk  lda     plstage
-        cmpa    #5
-        bne     pc_x
-        inc     pcmok
-pc_x    rts
-
-* PcmLoad: read SOUNDS.DAT (the sampled sounds, tools/pcm.py) from the
-* disk the game came from into page PCMPG, through Disk BASIC's DSKCON,
-* first thing at start (BASIC's low RAM is still intact). Track 17
-* holds the FAT (sector 2) and the directory (3-11); a file is a chain
-* of granules, 9 sectors each, two to a track. No Disk BASIC, or no
-* such file, and the game makes do with its synthesized sounds.
-* (Disk BASIC's RAM from $0800 holds what its NMI needs to finish a
-* read, so only its sector buffers at $0600-$07FF are used.)
+* Disk BASIC's DSKCON (the loader reads with it, saving writes):
 DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
 DCDRV   equ     $EB
 DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
 DCBPT   equ     $EE
 DCSTA   equ     $F0
-* LoadScr: the game's screen, cleared, with LOADING... on it, while the
-* samples load.
-* Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
-*                               it loaded)
-        jsr     ToBuffer
-        inc     jrep            (no journal: it loaded as 0)
-        clr     scok
-        clr     rx              all black
-        clr     ry
-        ldd     #160*256+200    (200 lines: the 5th page stays free)
-        std     rw
-        clr     rc
-        jsr     FillRect
-        jsr     WaitVBL         (at the top of a frame)
-        jsr     GimeIni         then show it (the 320 screen, A), and
-*                               only then build the font: it goes in
-*                               BASIC's text screen ($0400), which
-*                               was what showed till now
-        jsr     FontSp
-        lda     #11
-        clrb
-        jsr     SetColors
-        ldd     #LDX*256+108        (in the middle)
-        std     tcol
-        ldu     #s_ldng
-        jsr     PutStr
-        ldx     #$FFA3          BASIC's pages back
-        lda     #$3B
-ls_pg   sta     ,x+
-        inca
-        cmpa    #$40
-        bne     ls_pg
-        rts
-LDX     equ     65
-PcmLoad jsr     LoadScr         first the loading screen
-        ldd     $C000           Disk BASIC starts "DK"
+TSX     equ     32              the title's picture: centred (bytes)
+BARX    equ     TSX+28          the loading bar (the loader's): where
+BARY    equ     115             PRESS ANY KEY goes (bytes, lines)
+BARW    equ     40
+BARH    equ     4
+* DbKeep: what saving needs of Disk BASIC, kept at start while it is
+* still intact (the loader, DUNGEON.BIN, has read the game and the
+* sounds and left the title on the screen)
+DbKeep  ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
-        inc     plstage         (how far it got: 5 = all read)
         lda     #$37            for saving later: Disk BASIC's own
         sta     $FFA1           page (at $C000) copied to page $37,
         ldx     #$C000          and what its disk routine keeps in
@@ -6934,171 +6817,32 @@ pl_kp   lda     ,x+
         lda     DCDRV
         sta     dbdrv+L2IMG
         inc     dskok+L2IMG
-        lda     #$30            512K? (on 128K page $00 is $30 again)
-        sta     $FFA1
-        clr     $2000
-        lda     #PCMPG
-        sta     $FFA1
-        lda     #$A5
-        sta     $2000
-        lda     #$30
-        sta     $FFA1
-        lda     $2000
-        ldb     #$39
-        stb     $FFA1
-        tsta
-        lbne    pl_x
-        inc     plstage
-        ldx     #$0600          the FAT, to $0600 (Disk BASIC's own
-*                               sector buffers, $0600-$07FF: the rest
-*                               of its RAM, the NMI's return among it,
-*                               must be left alone)
-        ldb     #2
-        jsr     pl_rd
-        lbne    pl_x
-        inc     plstage
-        ldb     #3              the directory, a sector at a time
-pl_dir  ldx     #$0700
-        jsr     pl_rd
-        lbne    pl_x
-pl_ent  lda     ,x              (0: deleted; $FF: the end)
-        lbeq    pl_nx
-        inca
-        lbeq    pl_x
-        ldu     #pl_nam
-        pshs    x
-        ldb     #11
-pl_cmp  lda     ,x+
-        cmpa    ,u+
-        lbne    pl_ne
-        decb
-        bne     pl_cmp
-        puls    x
-        inc     plstage
-        ldb     13,x            found: its first granule
-        lda     #PCMPG          into the pages from PCMPG, each at
-        sta     pl_pg           $2000 in turn
-        sta     $FFA1
-        ldy     #$2000
-pl_gr   pshs    b               a granule: its track and sector
-        lsrb
-        cmpb    #17             (track 17, the directory's, skipped)
-        blo     pl_g1
-        incb
-pl_g1   stb     DCTRK
-        lda     ,s
-        anda    #1
-        ldb     #9
-        mul
-        incb
-        stb     DCSEC
-        puls    b
-        ldx     #$0600          what follows it, from the FAT
-        lda     b,x
-        ldb     #9              sectors in it: 9, or for the last
-        cmpa    #$C0            ($C0 + n) n
-        blo     pl_s
-        tfr     a,b
-        andb    #$1F
-pl_s    pshs    a,b
-pl_sec  cmpy    #$4000          a page full: the next
-        blo     pl_s1
-        lda     pl_pg
-        inca
-        cmpa    #PCMPG+NPCMPG   (no more than that)
-        bhs     pl_end
-        sta     pl_pg
-        sta     $FFA1
-        ldy     #$2000
-pl_s1   dec     plcnt           LOADING... flashes: on or off every
-        bne     pl_s2           PLBLK sectors (its colour, 11)
-        lda     #PLBLK
-        sta     plcnt
-        lda     plfl
-        eora    #$36
-        sta     plfl
-        sta     $FFBB
-pl_s2   tfr     y,x
-        ldb     DCSEC
-        bsr     pl_rd1
-        bne     pl_end
-        leay    256,y
-        inc     DCSEC
-        dec     1,s
-        bne     pl_sec
-        puls    a,b
-        tfr     a,b             the next granule
-        cmpa    #$C0
-        blo     pl_gr
-        inc     plstage
-        bra     pl_dn
-pl_end  leas    2,s
-pl_dn   lda     #$39
-        sta     $FFA1
 pl_x    orcc    #$50            (in case DSKCON let interrupts in)
         clr     $FF40           the disk controller quiet: motor off,
         lda     #$3B            no NMI from it; and should one come,
         sta     $FEFD           it returns at once (RTI), as Disk
-        rts                     BASIC's handler won't be there
-pl_ne   puls    x
-pl_nx   leax    32,x
-        cmpx    #$0800
-        lblo    pl_ent
-        ldb     DCSEC
-        incb
-        cmpb    #12
-        lblo    pl_dir
-        bra     pl_x
-* read sector B of track 17 (pl_rd) or of DCTRK (pl_rd1) to X; Z set if
-* all went well
-pl_rd   lda     #17
-        sta     DCTRK
-pl_rd1  stb     DCSEC
-        stx     DCBPT
-        lda     #2
-        sta     DCOPC
-        pshs    x,y,u
-        ldx     $C004
-        jsr     ,x
-        puls    x,y,u
-        tst     DCSTA
+        clr     BTMAG           BASIC's handler won't be there
         rts
-pl_pg   rmb     1
-plfl    fcb     $36             (colour 11 as it is: the first goes off)
-plcnt   fcb     PLBLK
-PLBLK   equ     12              (a granule is 9 sectors)
-plstage fcb     0
-pl_nam  fcc     "SOUNDS  DAT"
+* NoBoot: GAME.BIN started on its own: it needs the loader (the
+* sounds); say so and go back to BASIC
+NoBoot  ldx     #s_noboot
+nob_lp   lda     ,x+
+        beq     nob_x
+        pshs    x
+        ldu     $A002
+        jsr     ,u
+        puls    x
+        bra     nob_lp
+nob_x    rts
+s_noboot fcc    /TYPE LOADM"DUNGEON" TO PLAY/
+        fcb     13,0
 
 
 TitleScreen
         jsr     ToBuffer
-        clr     rx              a black view
-        clr     ry
-        lda     #VIEWW
-        sta     rw
-        lda     #VIEWH
-        sta     rh
-        clr     rc
-        jsr     FillRect
-        ldd     #$0102          the shadow, one byte right, 2 rows down
-        ldx     #$5500
-        jsr     ts_let
-        ldd     #0              then the letters, tan
-        ldx     #$EE00
-        jsr     ts_let
-        jsr     PrintAt         under it, ESCAPE
-        fcb     31,40,11,0
-        fcc     "E S C A P E"
-        fcb     0
-        ldu     #tsdoor         the doorway and torches
-        jsr     DrawRects
+        bsr     TitlePic
         jsr     PrintAt
-        fcb     15,98,4,0
-        fcc     "TANDY COLOR COMPUTER 3"
-        fcb     0
-        jsr     PrintAt
-        fcb     28,113,10,0
+        fcb     TSX+28,113,10,0
         fcc     "PRESS ANY KEY"
         fcb     0
         jsr     Present
@@ -7110,7 +6854,38 @@ TitleScreen
         jsr     AnyKey
         ldx     #0
         stx     akhook
+        inc     jfill           the panel's place black again on both
+        ldu     #rects+5        screens (journalled): the picture
+        jsr     DrawRects       covered part of it
+        clr     jfill
         jmp     SndOff
+* TitlePic: the title's picture in the view (also the loading screen's)
+TitlePic
+        clr     rx              all the graphics black (the panel's
+        clr     ry              too: the picture is centred)
+        lda     #160
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        ldd     #(TSX+1)*256+2  the shadow, one byte right, 2 rows down
+        ldx     #$5500
+        jsr     ts_let
+        ldd     #TSX*256        then the letters, tan
+        ldx     #$EE00
+        jsr     ts_let
+        jsr     PrintAt         under it, ESCAPE
+        fcb     TSX+31,40,11,0
+        fcc     "E S C A P E"
+        fcb     0
+        ldu     #tsdoor         the doorway and torches
+        jsr     DrawRects
+        jsr     PrintAt
+        fcb     TSX+15,98,4,0
+        fcc     "TANDY COLOR COMPUTER 3"
+        fcb     0
+        rts
 * TsFlame: every 8/60 s the torches' flames change, drawn on the
 * screen being shown (the right one a frame behind the left)
 TsFlame inc     tsfc
@@ -7161,54 +6936,54 @@ ts_lp   lda     ,u
         bra     ts_lp
 ts_rts  rts
 
-tsf0   fcb     29,57,4,13,$44
-        fcb     29,62,4,8,$DD
-        fcb     30,64,2,5,$BB
-        fcb     30,59,2,3,$DD
-        fcb     63,57,4,13,$44
-        fcb     63,63,4,7,$DD
-        fcb     64,65,2,4,$BB
-        fcb     65,60,1,3,$DD
-        fcb     64,61,1,2,$BB
+tsf0   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+30,59,2,3,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,63,4,7,$DD
+        fcb     TSX+64,65,2,4,$BB
+        fcb     TSX+65,60,1,3,$DD
+        fcb     TSX+64,61,1,2,$BB
         fcb     $FF
-tsf1   fcb     29,57,4,13,$44
-        fcb     29,63,4,7,$DD
-        fcb     30,65,2,4,$BB
-        fcb     31,60,1,3,$DD
-        fcb     30,61,1,2,$BB
-        fcb     63,57,4,13,$44
-        fcb     63,61,4,9,$DD
-        fcb     64,63,2,6,$BB
-        fcb     64,58,1,3,$DD
-        fcb     65,59,1,2,$DD
+tsf1   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,63,4,7,$DD
+        fcb     TSX+30,65,2,4,$BB
+        fcb     TSX+31,60,1,3,$DD
+        fcb     TSX+30,61,1,2,$BB
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,61,4,9,$DD
+        fcb     TSX+64,63,2,6,$BB
+        fcb     TSX+64,58,1,3,$DD
+        fcb     TSX+65,59,1,2,$DD
         fcb     $FF
-tsf2   fcb     29,57,4,13,$44
-        fcb     29,61,4,9,$DD
-        fcb     30,63,2,6,$BB
-        fcb     30,58,1,3,$DD
-        fcb     31,59,1,2,$DD
-        fcb     63,57,4,13,$44
-        fcb     63,62,4,8,$DD
-        fcb     64,64,2,5,$BB
-        fcb     64,59,2,3,$DD
+tsf2   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,61,4,9,$DD
+        fcb     TSX+30,63,2,6,$BB
+        fcb     TSX+30,58,1,3,$DD
+        fcb     TSX+31,59,1,2,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+64,64,2,5,$BB
+        fcb     TSX+64,59,2,3,$DD
         fcb     $FF
-tsdoor  fcb     28,48,40,46,$44     a stone wall
-        fcb     28,48,40,1,$55      its top edge
-        fcb     40,56,16,38,$EE     the doors (two leaves, as in the
-        fcb     40,56,16,1,$00      game: barred windows, iron knobs)
-        fcb     48,56,1,38,$0E
-        fcb     42,61,4,8,$00
-        fcb     42,61,3,8,$0E
-        fcb     50,61,4,8,$00
-        fcb     50,61,3,8,$0E
-        fcb     46,75,1,4,$00
-        fcb     50,75,1,4,$00
-        fcb     30,70,2,10,$EE      torch handles
-        fcb     64,70,2,10,$EE
-        fcb     29,62,4,8,$DD       flames
-        fcb     63,62,4,8,$DD
-        fcb     30,64,2,5,$BB
-        fcb     64,64,2,5,$BB
+tsdoor  fcb     TSX+28,48,40,46,$44     a stone wall
+        fcb     TSX+28,48,40,1,$55      its top edge
+        fcb     TSX+40,56,16,38,$EE     the doors (two leaves, as in the
+        fcb     TSX+40,56,16,1,$00      game: barred windows, iron knobs)
+        fcb     TSX+48,56,1,38,$0E
+        fcb     TSX+42,61,4,8,$00
+        fcb     TSX+42,61,3,8,$0E
+        fcb     TSX+50,61,4,8,$00
+        fcb     TSX+50,61,3,8,$0E
+        fcb     TSX+46,75,1,4,$00
+        fcb     TSX+50,75,1,4,$00
+        fcb     TSX+30,70,2,10,$EE      torch handles
+        fcb     TSX+64,70,2,10,$EE
+        fcb     TSX+29,62,4,8,$DD       flames
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+64,64,2,5,$BB
         fcb     $FF
 shtitle
         fcb     7,10,8,4
@@ -7609,7 +7384,548 @@ font
         fcb     $20,$70,$A8,$20,$20,$20,$20,$00   '^'
         fcb     $00,$20,$40,$F8,$40,$20,$00,$00   '_'
 * --- font end ---
+* the floor grids' segments, for GridGen at start-up (one-shot)
+* --- view3d grids begin (generated by tools/gen3d.py) ---
+* generated by tools/gen3d.py -- do not edit
+* band, the two squares, x0,y0,x1,y1
+gsstand
+        fcb     2,2,254,2,255,0,84,14,81
+        fcb     0,0,255,0,0,0,127,32,106
+        fcb     1,1,255,1,0,32,106,58,89
+        fcb     2,2,255,2,0,58,89,69,81
+        fcb     0,0,255,1,255,0,106,32,106
+        fcb     0,0,0,1,0,32,106,160,106
+        fcb     0,0,0,0,1,160,106,191,126
+        fcb     0,0,1,1,1,160,106,191,106
+        fcb     1,1,0,1,1,134,89,160,106
+        fcb     2,2,0,2,1,123,81,134,89
+        fcb     1,1,255,2,255,0,89,58,89
+        fcb     1,1,0,2,0,58,89,134,89
+        fcb     1,1,1,2,1,134,89,191,89
+        fcb     2,2,1,2,2,178,81,191,84
+        fcb     $FF
+* band, the two squares, x0,y0,x1,y1
+gshalf
+        fcb     2,3,254,3,255,0,84,24,79
+        fcb     0,1,255,1,0,0,127,48,95
+        fcb     1,2,255,2,0,48,95,64,84
+        fcb     2,3,255,3,0,64,84,72,79
+        fcb     0,1,0,1,1,144,95,191,126
+        fcb     1,2,0,2,1,128,84,144,95
+        fcb     2,3,0,3,1,120,79,128,84
+        fcb     0,1,255,2,255,0,95,48,95
+        fcb     0,1,0,2,0,48,95,144,95
+        fcb     0,1,1,2,1,144,95,191,95
+        fcb     2,3,1,3,2,168,79,191,84
+        fcb     1,2,255,3,255,0,84,64,84
+        fcb     1,2,0,3,0,64,84,128,84
+        fcb     1,2,1,3,1,128,84,191,84
+        fcb     $FF
+* band, the two squares, x0,y0,x1,y1
+gsdiag
+        fcb     0,0,0,1,0,0,119,69,106
+        fcb     1,0,0,1,0,69,106,96,100
+        fcb     0,0,0,0,1,123,106,191,119
+        fcb     1,0,0,0,1,96,100,123,106
+        fcb     1,0,1,1,1,96,100,152,90
+        fcb     1,1,0,1,1,40,90,96,100
+        fcb     1,0,2,1,2,152,90,157,89
+        fcb     2,0,2,1,2,157,89,183,84
+        fcb     1,2,0,2,1,35,89,40,90
+        fcb     2,2,0,2,1,9,84,35,89
+        fcb     2,0,3,1,3,183,84,191,82
+        fcb     2,3,0,3,1,0,82,9,84
+        fcb     1,1,0,2,0,0,94,40,90
+        fcb     1,0,1,0,2,152,90,191,94
+        fcb     1,1,1,2,1,40,90,48,89
+        fcb     2,1,1,2,1,48,89,96,84
+        fcb     1,1,1,1,2,144,89,152,90
+        fcb     2,1,1,1,2,96,84,144,89
+        fcb     2,1,2,2,2,96,84,117,81
+        fcb     2,2,1,2,2,75,81,96,84
+        fcb     2,2,0,3,0,0,84,9,84
+        fcb     2,0,2,0,3,183,84,191,84
+        fcb     2,2,1,3,1,9,84,39,81
+        fcb     2,1,2,1,3,153,81,183,84
+        fcb     $FF
+* --- view3d grids end ---
 imgend
+
+********************************************************************
+* Boot: what LOADM"DUNGEON" loads (DUNGEON.BIN, a few sectors). It
+* takes the screen at once (graphics, all black), shows the title's
+* picture with an empty bar (TITLE.DAT: TitlePic's picture, run-length
+* coded by tools/mkimages.py), then reads GAME.BIN (the game, DECB
+* blocks, stored as LOADM would) and, on 512K, SOUNDS.DAT into the
+* samples' pages, itself, through Disk BASIC's DSKCON, the bar filling
+* as the sectors come in. Then it starts the game, with a note at
+* BTMAG: the sounds are in (the game then only keeps, DbKeep, what
+* saving needs of Disk BASIC; started without it, it says so).
+* Everything it draws goes through slot 1 ($2000), so BASIC's own
+* pages, where its interrupt code is (DSKCON may let interrupts in),
+* never leave their places. It runs at BOOTORG, past the one-shot
+* area: no game block loads there (mkimages checks).
+********************************************************************
+BOOTORG equ     $5B00
+BTMAG   equ     $0400           the note: $A5,$5A
+TITLEN  equ     128*160         TITLE.DAT: the graphics lines 0-127
+BTBAR   equ     $2000+BARY*160+BARX-$4000   the bar, page $32 in slot 1
+        org     BOOTORG
+boot    pshs    cc              (for bt_bas: back to BASIC)
+        orcc    #$50            no interrupts (till DSKCON's)
+        lda     #$39            BASIC's print hook back (an RTS), so
+        sta     PRHOOK          it can print, and slot 1 as LOADM
+        sta     bt_s1           has it
+        lda     #$30            512K? (on 128K, page $00 is $30): the
+        sta     $FFA1           game needs it, for its sounds
+        clr     $2000
+        lda     #PCMPG
+        sta     $FFA1
+        lda     #$A5
+        sta     $2000
+        lda     #$30
+        sta     $FFA1
+        lda     $2000
+        ldb     #$39
+        stb     $FFA1
+        ldx     #bt_m512        (ldx sets Z by X: test A after it)
+        tsta
+        lbne    bt_bas
+        ldx     #$0600          the FAT
+        ldb     #2
+        jsr     bt_rd
+        ldx     #bt_mdsk
+        tst     DCSTA
+        lbne    bt_bas
+        ldx     #bt_nsd         the sounds and the game there? (their
+        jsr     bt_open         sectors, for the bar)
+        ldx     #bt_msnd
+        tsta                    (bt_open: A 0 if found)
+        lbne    bt_bas
+        ldd     bt_cnt
+        cmpd    #NPCMPG*32
+        lbhi    bt_bas
+        std     bt_tot
+        ldx     #bt_ngm
+        jsr     bt_open
+        ldx     #bt_mgam
+        tsta
+        lbne    bt_bas
+        ldd     bt_tot
+        addd    bt_cnt
+        std     bt_tot
+        sta     $FFD9           1.79 MHz (0.89 for DSKCON: bt_rd1)
+        ldx     #$FFB0          the colours all black, then the
+bt_p0   clr     ,x+             graphics screen (A, $60000), cleared
+        cmpx    #$FFC0
+        bne     bt_p0
+        lda     #$80            (as GimeIni)
+        sta     $FF98
+        lda     #$3E
+        sta     $FF99
+        clr     $FF9A
+        clr     $FF9C
+        ldd     #$C000
+        std     $FF9D
+        clr     $FF9F
+        lda     #$5C
+        sta     $FF90
+        lda     #$30
+bt_cl   sta     $FFA1
+        ldx     #$2000
+        ldu     #0
+bt_c1   stu     ,x++
+        cmpx    #$4000
+        blo     bt_c1
+        inca
+        cmpa    #$34
+        blo     bt_cl
+        ldx     #bt_ntl         the title's picture
+        jsr     bt_open
+        bne     bt_t9
+        lda     #$30            (decoded into the screen's pages, in
+        sta     bt_wp           slot 1, to TITLEN bytes: $32, $3000)
+        sta     $FFA1
+        ldy     #$2000
+bt_t1   lda     bt_wp
+        cmpa    #$30+TITLEN/$2000
+        blo     bt_t0
+        cmpy    #$2000+TITLEN-TITLEN/$2000*$2000
+        lbhs    bt_t9
+bt_t0   jsr     bt_get          a count: 0-127 a run of n+1, the
+        tsta                    byte next; 128-255 (n-127) bytes
+        bmi     bt_lit          as they are
+        inca
+        sta     bt_k
+        jsr     bt_get
+bt_run  jsr     bt_put
+        dec     bt_k
+        bne     bt_run
+        bra     bt_t1
+bt_lit  anda    #$7F
+        inca
+        sta     bt_k
+bt_l1   jsr     bt_get
+        jsr     bt_put
+        dec     bt_k
+        bne     bt_l1
+        bra     bt_t1
+bt_t9   ldx     #bt_pal         now the colours
+        ldu     #$FFB0
+bt_p1   lda     ,x+
+        sta     ,u+
+        cmpu    #$FFC0
+        bne     bt_p1
+        lda     #$39
+        sta     $FFA1
+        ldx     #bt_ngm         the game
+        jsr     bt_open
+        lbne    bt_err
+        inc     bt_barf
+bt_gm   jsr     bt_get          DECB blocks: 0, length, address,
+        tsta                    bytes; $FF, 0, 0, where it starts
+        bne     bt_gx
+        jsr     bt_g2
+        std     bt_len
+        jsr     bt_g2
+        tfr     d,u
+bt_gb   jsr     bt_get
+        sta     ,u+
+        cmpu    #$FFA2          (a byte into $FFA1: slot 1 is that
+        bne     bt_g1           page now, for the bar to put back)
+        sta     bt_s1
+bt_g1   ldx     bt_len
+        leax    -1,x
+        stx     bt_len
+        bne     bt_gb
+        bra     bt_gm
+bt_gx   jsr     bt_g2
+        jsr     bt_g2
+        std     bt_ex
+        lda     #$39
+        sta     bt_s1
+        sta     $FFA1
+        ldx     #bt_nsd         the sounds
+        jsr     bt_open
+        lbne    bt_err
+        lda     #PCMPG          into the pages from PCMPG, at $2000
+        sta     bt_s1
+        sta     $FFA1
+        ldx     #$2000
+        stx     bt_buf
+        ldx     bt_cnt
+        stx     bt_n
+bt_s3   jsr     bt_sec
+        lbne    bt_err
+        ldd     bt_buf
+        adda    #1
+        cmpa    #$40
+        blo     bt_s4
+        inc     bt_s1           a page full: the next
+        ldb     bt_s1
+        stb     $FFA1
+        lda     #$20
+        clrb
+bt_s4   std     bt_buf
+        ldx     bt_n
+        leax    -1,x
+        stx     bt_n
+        bne     bt_s3
+bt_go   orcc    #$50
+        sta     $FFD8           (as LOADM leaves it)
+        lda     #$39
+        sta     $FFA1
+        ldd     #$A55A          the note for the game
+        std     BTMAG
+        ldx     bt_ex
+        jmp     ,x
+* bt_bas: the message at X, by BASIC, and back to it (nothing changed)
+bt_bas  lda     ,x+
+        beq     bb_ret
+        pshs    x
+        ldu     $A002           (CHROUT)
+        jsr     ,u
+        puls    x
+        bra     bt_bas
+bb_ret  puls    cc,pc
+bt_m512 fcc     "DUNGEON ESCAPE NEEDS A 512K COCO 3"
+        fcb     13,0
+bt_mdsk fcc     "DISK ERROR"
+        fcb     13,0
+bt_msnd fcc     "SOUNDS.DAT IS MISSING OR WRONG"
+        fcb     13,0
+bt_mgam fcc     "GAME.BIN IS MISSING"
+        fcb     13,0
+bt_err  lda     #$24            the game can't be read: a red border
+        sta     $FF9A
+bt_hang bra     bt_hang
+bt_g2   jsr     bt_get          two bytes, high first, in D
+        pshs    a
+        jsr     bt_get
+        tfr     a,b
+        puls    a,pc
+* bt_put: A into the screen at Y (slot 1, page bt_wp)
+bt_put  sta     ,y+
+        cmpy    #$4000
+        blo     bp_1
+        ldy     #$2000
+        inc     bt_wp
+        ldb     bt_wp
+        stb     $FFA1
+bp_1    rts
+* bt_get: the file's next byte in A (a sector at a time into $0700)
+bt_get  ldx     bt_bp
+        cmpx    #$0800
+        blo     bg_1
+        ldx     #$0700
+        stx     bt_buf
+        jsr     bt_sec
+        bne     bt_err
+        ldx     #$0700
+bg_1    lda     ,x+
+        stx     bt_bp
+        rts
+* bt_open: find the file named at X (11 letters) in the directory; Z
+* set if found: then its sectors counted (bt_cnt) and it is ready to
+* read from its start
+bt_open stx     bt_nm
+        ldb     #3              (sectors 3-11 of track 17)
+bo_dir  ldx     #$0700
+        pshs    b
+        jsr     bt_rd
+        puls    b
+        bne     bo_no
+bo_ent  lda     ,x              (0: deleted; $FF: the end)
+        beq     bo_nx
+        inca
+        beq     bo_no
+        ldu     bt_nm
+        pshs    b,x
+        ldb     #11
+bo_cmp  lda     ,x+
+        cmpa    ,u+
+        bne     bo_ne
+        decb
+        bne     bo_cmp
+        puls    b,x
+        ldb     13,x            found: its first granule
+        stb     bt_gr
+        ldx     #$0600          its sectors: 9 a granule, the last's
+        ldu     #0              from the FAT
+bo_ct   lda     b,x
+        cmpa    #$C0
+        bhs     bo_c1
+        leau    9,u
+        tfr     a,b
+        bra     bo_ct
+bo_c1   anda    #$1F
+        leau    a,u
+        stu     bt_cnt
+        clr     bt_left         (bt_sec starts at bt_gr)
+        lda     #1
+        sta     bt_fst
+        ldx     #$0800          (bt_get: nothing in the buffer)
+        stx     bt_bp
+        clra                    (Z: found)
+        rts
+bo_ne   puls    b,x
+bo_nx   leax    32,x
+        cmpx    #$0800
+        blo     bo_ent
+        incb
+        cmpb    #12
+        blo     bo_dir
+bo_no   lda     #1              (Z clear: not there)
+        rts
+* bt_sec: the file's next sector into bt_buf, and the bar a step on
+* (if it's on); Z set if all went well
+bt_sec  tst     bt_left
+        bne     bs_1
+        ldb     bt_gr           a new granule: the first, or the
+        ldx     #$0600          one the FAT says comes next
+        tst     bt_fst
+        bne     bs_0
+        lda     b,x
+        cmpa    #$C0
+        lbhs    bs_no           (the file has no more)
+        tfr     a,b
+        stb     bt_gr
+bs_0    clr     bt_fst
+        lda     b,x             sectors in it: 9, or the last's
+        cmpa    #$C0
+        lda     #9
+        blo     bs_9
+        lda     b,x
+        anda    #$1F
+bs_9    sta     bt_left
+        tfr     b,a             its track (17 skipped) and first
+        lsra                    sector
+        cmpa    #17
+        blo     bs_t
+        inca
+bs_t    sta     bt_tk
+        andb    #1
+        lda     #9
+        mul
+        incb
+        stb     bt_sc
+bs_1    lda     bt_tk
+        sta     DCTRK
+        ldb     bt_sc
+        ldx     bt_buf
+        jsr     bt_rd1
+        bne     bs_x
+        inc     bt_sc
+        dec     bt_left
+        tst     bt_barf
+        lbeq    bs_ok
+        inc     bt_fc           the torches: the next flames every
+        lda     bt_fc           2 sectors (as TsFlame's three, the
+        lsra                    right a frame behind the left)
+        bcs     bs_fl
+bs_m3   cmpa    #3
+        blo     bs_m4
+        suba    #3
+        bra     bs_m3
+bs_m4   lsla
+        ldx     #bt_fls
+        ldx     a,x
+        pshs    cc,u            (U: bt_gm's, where the game's bytes go)
+        orcc    #$50
+        lda     #$31            (their lines, 57-69, all in page $31)
+        sta     $FFA1
+        jsr     bt_rct
+        lda     bt_s1
+        sta     $FFA1
+        puls    cc,u
+bs_fl
+        ldd     bt_acc          the bar: BARW bytes over bt_tot
+        addd    #BARW           sectors
+bb_lp   cmpd    bt_tot
+        blo     bb_x
+        subd    bt_tot
+        pshs    cc,d
+        orcc    #$50
+        lda     #$32
+        sta     $FFA1
+        ldx     #BTBAR
+        ldb     bt_col
+        abx
+        lda     #$BB
+        sta     ,x
+        sta     160,x
+        sta     320,x
+        sta     480,x
+        lda     bt_s1
+        sta     $FFA1
+        inc     bt_col
+        puls    cc,d
+        bra     bb_lp
+bb_x    std     bt_acc
+bs_ok   clra
+bs_x    rts
+bs_no   lda     #1
+        rts
+* bt_rct: the rectangles at X (x byte, line, bytes, lines, colour;
+* $FF ends) into page $31, in slot 1 (its lines 51-102 at $2000)
+bt_rct  lda     ,x
+        cmpa    #$FF
+        beq     br_x
+        ldb     1,x
+        lda     #160
+        mul
+        tfr     d,u
+        ldb     ,x              (x < 128: as a signed offset)
+        leau    b,u
+        ldb     3,x
+br_r    pshs    b,u
+        ldb     2,x
+        lda     4,x
+br_c    sta     ,u+
+        decb
+        bne     br_c
+        puls    b,u
+        leau    160,u
+        decb
+        bne     br_r
+        leax    5,x
+        bra     bt_rct
+br_x    rts
+bt_fls  fdb     bt_f0,bt_f1,bt_f2
+bt_f0   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+30,59,2,3,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,63,4,7,$DD
+        fcb     TSX+64,65,2,4,$BB
+        fcb     TSX+65,60,1,3,$DD
+        fcb     TSX+64,61,1,2,$BB
+        fcb     $FF
+bt_f1   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,63,4,7,$DD
+        fcb     TSX+30,65,2,4,$BB
+        fcb     TSX+31,60,1,3,$DD
+        fcb     TSX+30,61,1,2,$BB
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,61,4,9,$DD
+        fcb     TSX+64,63,2,6,$BB
+        fcb     TSX+64,58,1,3,$DD
+        fcb     TSX+65,59,1,2,$DD
+        fcb     $FF
+bt_f2   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,61,4,9,$DD
+        fcb     TSX+30,63,2,6,$BB
+        fcb     TSX+30,58,1,3,$DD
+        fcb     TSX+31,59,1,2,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+64,64,2,5,$BB
+        fcb     TSX+64,59,2,3,$DD
+        fcb     $FF
+* read sector B of track 17 (bt_rd) or of DCTRK (bt_rd1) to X; Z set if
+* all went well; interrupts off again after (DSKCON may let them in)
+bt_rd   lda     #17
+        sta     DCTRK
+bt_rd1  stb     DCSEC
+        stx     DCBPT
+        lda     #2
+        sta     DCOPC
+        pshs    x,y,u
+        sta     $FFD8           (0.89 MHz, as LOADM has it)
+        ldx     $C004
+        jsr     ,x
+        orcc    #$50
+        sta     $FFD9
+        puls    x,y,u
+        tst     DCSTA
+        rts
+bt_pal  fcb     $00,$01,$10,$06,$38,$07,$15,$2D     (as palette)
+        fcb     $00,$1D,$3F,$36,$12,$27,$31,$1B
+bt_ntl  fcc     "TITLE   DAT"
+bt_ngm  fcc     "GAME    BIN"
+bt_nsd  fcc     "SOUNDS  DAT"
+bt_s1   fcb     $39             what slot 1 holds for the load
+bt_barf fcb     0               the bar on
+bt_fc   fcb     0               sectors, for the torches
+bt_acc  fdb     0
+bt_col  fcb     0
+bt_tot  fdb     1
+bt_cnt  fdb     0
+bt_n    fdb     0
+bt_k    fcb     0
+bt_wp   fcb     0
+bt_len  fdb     0
+bt_ex   fdb     0
+bt_bp   fdb     $0800
+bt_buf  fdb     $0700
+bt_nm   fdb     0
+bt_gr   fcb     0
+bt_fst  fcb     0
+bt_left fcb     0
+bt_tk   fcb     0
+bt_sc   fcb     0
+bootend
 
 ********************************************************************
 * View data page. These tables are only read while the 3D view is
@@ -7771,67 +8087,6 @@ vdiag
         fcb     1,0,2,8,100,56,93,24,1,40,23,0,20,30,166,255,201,0,10,255,255,61,24,20,48,26,192,0,100,25,39,32,37
         fcb     0,0,2,128,0,0,0,0,0,56,7,0,48,56,10,255,156,5,37,23,9,53,8,48,96,37,176,0,100,59,91,73,87
         fcb     $7F
-* band, the two squares, x0,y0,x1,y1
-gsstand
-        fcb     2,2,254,2,255,0,84,14,81
-        fcb     0,0,255,0,0,0,127,32,106
-        fcb     1,1,255,1,0,32,106,58,89
-        fcb     2,2,255,2,0,58,89,69,81
-        fcb     0,0,255,1,255,0,106,32,106
-        fcb     0,0,0,1,0,32,106,160,106
-        fcb     0,0,0,0,1,160,106,191,126
-        fcb     0,0,1,1,1,160,106,191,106
-        fcb     1,1,0,1,1,134,89,160,106
-        fcb     2,2,0,2,1,123,81,134,89
-        fcb     1,1,255,2,255,0,89,58,89
-        fcb     1,1,0,2,0,58,89,134,89
-        fcb     1,1,1,2,1,134,89,191,89
-        fcb     2,2,1,2,2,178,81,191,84
-        fcb     $FF
-* band, the two squares, x0,y0,x1,y1
-gshalf
-        fcb     2,3,254,3,255,0,84,24,79
-        fcb     0,1,255,1,0,0,127,48,95
-        fcb     1,2,255,2,0,48,95,64,84
-        fcb     2,3,255,3,0,64,84,72,79
-        fcb     0,1,0,1,1,144,95,191,126
-        fcb     1,2,0,2,1,128,84,144,95
-        fcb     2,3,0,3,1,120,79,128,84
-        fcb     0,1,255,2,255,0,95,48,95
-        fcb     0,1,0,2,0,48,95,144,95
-        fcb     0,1,1,2,1,144,95,191,95
-        fcb     2,3,1,3,2,168,79,191,84
-        fcb     1,2,255,3,255,0,84,64,84
-        fcb     1,2,0,3,0,64,84,128,84
-        fcb     1,2,1,3,1,128,84,191,84
-        fcb     $FF
-* band, the two squares, x0,y0,x1,y1
-gsdiag
-        fcb     0,0,0,1,0,0,119,69,106
-        fcb     1,0,0,1,0,69,106,96,100
-        fcb     0,0,0,0,1,123,106,191,119
-        fcb     1,0,0,0,1,96,100,123,106
-        fcb     1,0,1,1,1,96,100,152,90
-        fcb     1,1,0,1,1,40,90,96,100
-        fcb     1,0,2,1,2,152,90,157,89
-        fcb     2,0,2,1,2,157,89,183,84
-        fcb     1,2,0,2,1,35,89,40,90
-        fcb     2,2,0,2,1,9,84,35,89
-        fcb     2,0,3,1,3,183,84,191,82
-        fcb     2,3,0,3,1,0,82,9,84
-        fcb     1,1,0,2,0,0,94,40,90
-        fcb     1,0,1,0,2,152,90,191,94
-        fcb     1,1,1,2,1,40,90,48,89
-        fcb     2,1,1,2,1,48,89,96,84
-        fcb     1,1,1,1,2,144,89,152,90
-        fcb     2,1,1,1,2,96,84,144,89
-        fcb     2,1,2,2,2,96,84,117,81
-        fcb     2,2,1,2,2,75,81,96,84
-        fcb     2,2,0,3,0,0,84,9,84
-        fcb     2,0,2,0,3,183,84,191,84
-        fcb     2,2,1,3,1,9,84,39,81
-        fcb     2,1,2,1,3,153,81,183,84
-        fcb     $FF
 sclose  fcb     48,114,77,101,27   centre, bottom, width, floor top, height
 GSTANDSZ equ     665
 GHALFSZ equ     701
@@ -7881,6 +8136,25 @@ vistab
         fcb     3,2,2
         fcb     4,0,1,1,1,2,1,3,1
         fcb     4,0,1,1,1,2,1,2,2
+        fcb     4,254,3
+        fcb     5,0,255,1,255,2,255,2,254,3,254
+        fcb     5,0,255,1,255,2,255,3,255,3,254
+        fcb     5,1,0,1,255,2,255,3,255,4,255
+        fcb     4,255,4
+        fcb     4,1,0,2,0,3,0,4,0
+        fcb     4,1,0,2,0,3,0,3,255
+        fcb     4,1,0,2,0,2,255,3,255
+        fcb     4,1,0,1,255,2,255,3,255
+        fcb     4,0,1
+        fcb     3,1,0,2,0,3,0
+        fcb     4,1,3
+        fcb     3,1,0,2,1,3,1
+        fcb     4,1,0,2,0,3,0,4,0
+        fcb     4,1,0,2,0,3,0,3,1
+        fcb     4,2,3
+        fcb     5,0,1,1,1,2,1,2,2,3,2
+        fcb     5,1,0,1,1,2,1,3,1,4,1
+        fcb     5,0,1,1,1,2,1,3,1,3,2
         fcb     $80
 * --- view3d data end ---
 * (the help pages are here too: they are printed into the view and
@@ -8148,7 +8422,7 @@ dm_5    inc     cx
         jsr     Icon
 
         inc     jrep            the caption below the map (not
-        ldd     #3*256+120      journalled: the view is redrawn)
+        ldd     #0*256+119      journalled: the view is redrawn;
         std     tcol
         lda     #10
         clrb
@@ -8207,7 +8481,7 @@ dm_p3   ldu     #s_pct
         ldb     #11
         tst     mawake
         beq     dm_na
-dm_al   lda     #39
+dm_al   lda     #36
         sta     tcol
         tfr     b,a
         clrb
@@ -8216,7 +8490,7 @@ dm_al   lda     #39
         puls    u
         jsr     PutStr
 dm_na
-        ldd     #69*256+120     and the key for the legend
+        ldd     #(93-9*3)*256+119   and the key for the legend (ending at 93, by the edge line)
         std     tcol
         lda     #12
         clrb
@@ -8232,7 +8506,7 @@ s_100   fcc     "100"
         fcb     0
 s_pct   fcc     "%"
         fcb     0
-s_leg   fcc     "L LEGEND"
+s_leg   fcc     "L: LEGEND"
         fcb     0
 s_att   fcc     "ATTACKED!"
         fcb     0
@@ -8625,103 +8899,103 @@ dk_lp   lda     ,x
         rts
 
 * the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
-legend  fcb     4,3,14
+legend  fcb     0,3,14
         fdb     0
         fcc     "WHAT THE MAP SHOWS"
         fcb     0
-        fcb     2,16,10
+        fcb     0,16,10
         fdb     mi_pn
         fcc     "YOU"
         fcb     0
-        fcb     2,26,10
+        fcb     0,26,10
         fdb     mi_st
         fcc     "STAIRS"
         fcb     0
-        fcb     2,36,10
+        fcb     0,36,10
         fdb     mi_tr
         fcc     "TRAP"
         fcb     0
-        fcb     2,46,10
+        fcb     0,46,10
         fdb     mi_dr
         fcc     "DOOR"
         fcb     0
-        fcb     2,56,10
+        fcb     0,56,10
         fdb     mi_lk
         fcc     "LOCKED"
         fcb     0
-        fcb     2,66,10
+        fcb     0,66,10
         fdb     mi_op
         fcc     "DOORWAY"
         fcb     0
-        fcb     2,76,10
+        fcb     0,76,10
         fdb     mi_ky
         fcc     "KEY"
         fcb     0
-        fcb     2,86,10
+        fcb     0,86,10
         fdb     mi_to
         fcc     "TORCH"
         fcb     0
-        fcb     2,96,10
+        fcb     0,96,10
         fdb     mi_wp
         fcc     "WEAPON"
         fcb     0
-        fcb     34,16,10
+        fcb     32,16,10
         fdb     mi_wl
         fcc     "WALL"
         fcb     0
-        fcb     34,26,10
+        fcb     32,26,10
         fdb     mi_fl
         fcc     "FLOOR"
         fcb     0
-        fcb     34,36,10
+        fcb     32,36,10
         fdb     mi_m0
         fcc     "RAT"
         fcb     0
-        fcb     34,46,10
+        fcb     32,46,10
         fdb     mi_m1
         fcc     "SNAKE"
         fcb     0
-        fcb     34,56,10
+        fcb     32,56,10
         fdb     mi_m2
         fcc     "SLIME"
         fcb     0
-        fcb     34,66,10
+        fcb     32,66,10
         fdb     mi_m7
         fcc     "SPIDER"
         fcb     0
-        fcb     34,76,10
+        fcb     32,76,10
         fdb     mi_m3
         fcc     "GOBLIN"
         fcb     0
-        fcb     34,86,10
+        fcb     32,86,10
         fdb     mi_m8
         fcc     "IMP"
         fcb     0
-        fcb     34,96,10
+        fcb     32,96,10
         fdb     mi_m4
         fcc     "SKELETON"
         fcb     0
-        fcb     66,16,10
+        fcb     64,16,10
         fdb     mi_m5
         fcc     "ORC"
         fcb     0
-        fcb     66,26,10
+        fcb     64,26,10
         fdb     mi_m9
         fcc     "WRAITH"
         fcb     0
-        fcb     66,36,10
+        fcb     64,36,10
         fdb     mi_m6
         fcc     "TROLL"
         fcb     0
-        fcb     66,46,10
+        fcb     64,46,10
         fdb     mi_m10
         fcc     "VAMPIRE"
         fcb     0
-        fcb     66,56,10
+        fcb     64,56,10
         fdb     mi_po
         fcc     "POTION"
         fcb     0
-        fcb     4,116,11
+        fcb     93-13*3,119,12      (green, ending where L: LEGEND does)
         fdb     0
         fcc     "ANY KEY: BACK"
         fcb     0
@@ -8947,8 +9221,6 @@ GrowlD  jsr     Rand            the next in 1.5-3.6 s
         andb    #127
         addb    #90
         stb     gcd
-        tst     pcmok
-        beq     gl_none
         tst     fpcm            (something playing: not now)
         bne     gl_none
         tst     fvol
@@ -9065,16 +9337,13 @@ Growl   dec     gcd
 gr_x    rts
 * WakeSnd: A = a monster's object byte: it has just woken to hunt
 * you, and makes its noise, loud (keeps all)
-WakeSnd tst     pcmok
-        beq     ws_x
-        pshs    d
+WakeSnd pshs    d
         anda    #$0F
         tfr     a,b
         addb    #11
         clr     pvol
         jsr     PcmPlay
-        puls    d
-ws_x    rts
+        puls    d,pc
 * FirqP: the FIRQ while a sample plays, one level each time. The
 * sample's page goes in at $2000 for a moment (this is never what was
 * interrupted: it runs below the stack); its address and its volume

@@ -1,5 +1,6 @@
 """Start the game in the test emulator from the DECB binary
-(DUNGEON.BIN), the way LOADM leaves it."""
+(GAME.BIN), the way the loader (DUNGEON.BIN) leaves it: the game's
+blocks in memory, SOUNDS.DAT in the samples' pages, its note at $0400."""
 import os
 
 def start(c, path, dsk=None):
@@ -24,9 +25,30 @@ def start(c, path, dsk=None):
         for k in range(n): c.wr(a + k, r[i + 5 + k])
         i += 5 + n
     c.pc = r[i + 3] << 8 | r[i + 4]         # $FF, 0, 0, exec
+    if dsk is not None:                     # the sounds, as the loader reads them
+        snd = disk_file(dsk, b'SOUNDS  DAT')
+        c.phys[0:len(snd)] = snd            # (from page $00: PCMPG)
+    c.phys[0x60000:0x68000] = bytes(0x8000)  # screen A, cleared by the loader
+    c.wr(0x0400, 0xA5); c.wr(0x0401, 0x5A)  # the loader's note (BTMAG)
     c.m[0xFF90] = 0xCC
     c.started = 1                          # (from here the MMU isn't read: see emu)
 
 def game(out):
     """the game image to test"""
-    return os.path.join(out, 'DUNGEON.BIN')
+    return os.path.join(out, 'GAME.BIN')    # the game itself (DUNGEON.BIN is the boot)
+
+
+def disk_file(dsk, name):
+    """a file's bytes from an RS-DOS disk image (whole sectors)"""
+    sec = lambda t, n: (t * 18 + n - 1) * 256
+    fat = dsk[sec(17, 2):sec(17, 2) + 256]
+    for e in range(72):
+        o = sec(17, 3 + e // 8) + (e % 8) * 32
+        if dsk[o:o + 11] == name:
+            g = dsk[o + 13]; out = bytearray()
+            while True:
+                t = g // 2; t = t + 1 if t >= 17 else t; so = sec(t, 1 + (g % 2) * 9)
+                if fat[g] >= 0xC0:
+                    return bytes(out + dsk[so:so + 256 * (fat[g] & 0x1F)])
+                out += dsk[so:so + 2304]; g = fat[g]
+    raise KeyError(name)
