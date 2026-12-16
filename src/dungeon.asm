@@ -7697,12 +7697,13 @@ BTMAG   equ     $0400           the note: $A5,$5A, then plstage
 TITLEN  equ     128*160         TITLE.DAT: the graphics lines 0-127
 BTBAR   equ     $2000+BARY*160+BARX-$4000   the bar, page $32 in slot 1
         org     BOOTORG
-boot    orcc    #$50            no interrupts (till DSKCON's)
-        sta     $FFD9           1.79 MHz (0.89 for DSKCON: bt_rd1)
-        lda     #$39            slot 1 as LOADM has it
-        sta     bt_s1
-        lda     #$30            512K? (on 128K, page $00 is $30)
-        sta     $FFA1
+boot    pshs    cc              (for bt_bas: back to BASIC)
+        orcc    #$50            no interrupts (till DSKCON's)
+        lda     #$39            BASIC's print hook back (an RTS), so
+        sta     PRHOOK          it can print, and slot 1 as LOADM
+        sta     bt_s1           has it
+        lda     #$30            512K? (on 128K, page $00 is $30): the
+        sta     $FFA1           game needs it, for its sounds
         clr     $2000
         lda     #PCMPG
         sta     $FFA1
@@ -7711,7 +7712,35 @@ boot    orcc    #$50            no interrupts (till DSKCON's)
         lda     #$30
         sta     $FFA1
         lda     $2000
-        sta     bt_128          (not 0: 128K)
+        ldb     #$39
+        stb     $FFA1
+        ldx     #bt_m512        (ldx sets Z by X: test A after it)
+        tsta
+        lbne    bt_bas
+        ldx     #$0600          the FAT
+        ldb     #2
+        jsr     bt_rd
+        ldx     #bt_mdsk
+        tst     DCSTA
+        lbne    bt_bas
+        ldx     #bt_nsd         the sounds and the game there? (their
+        jsr     bt_open         sectors, for the bar)
+        ldx     #bt_msnd
+        tsta                    (bt_open: A 0 if found)
+        lbne    bt_bas
+        ldd     bt_cnt
+        cmpd    #NPCMPG*32
+        lbhi    bt_bas
+        std     bt_tot
+        ldx     #bt_ngm
+        jsr     bt_open
+        ldx     #bt_mgam
+        tsta
+        lbne    bt_bas
+        ldd     bt_tot
+        addd    bt_cnt
+        std     bt_tot
+        sta     $FFD9           1.79 MHz (0.89 for DSKCON: bt_rd1)
         ldx     #$FFB0          the colours all black, then the
 bt_p0   clr     ,x+             graphics screen (A, $60000), cleared
         cmpx    #$FFC0
@@ -7737,10 +7766,6 @@ bt_c1   stu     ,x++
         inca
         cmpa    #$34
         blo     bt_cl
-        ldx     #$0600          the FAT
-        ldb     #2
-        jsr     bt_rd
-        lbne    bt_err
         ldx     #bt_ntl         the title's picture
         jsr     bt_open
         bne     bt_t9
@@ -7779,27 +7804,9 @@ bt_p1   lda     ,x+
         bne     bt_p1
         lda     #$39
         sta     $FFA1
-        ldd     #0              how much for the bar: the game, and
-        std     bt_tot          the sounds on 512K
-        lda     #1
-        sta     bt_stg
-        tst     bt_128
-        bne     bt_t2
-        inc     bt_stg
-        ldx     #bt_nsd
-        jsr     bt_open
-        bne     bt_t2
-        ldd     bt_cnt
-        cmpd    #NPCMPG*32
-        bls     bt_t3
-        ldd     #NPCMPG*32
-bt_t3   std     bt_tot
-bt_t2   ldx     #bt_ngm         the game
+        ldx     #bt_ngm         the game
         jsr     bt_open
         lbne    bt_err
-        ldd     bt_tot
-        addd    bt_cnt
-        std     bt_tot
         inc     bt_barf
 bt_gm   jsr     bt_get          DECB blocks: 0, length, address,
         tsta                    bytes; $FF, 0, 0, where it starts
@@ -7824,25 +7831,18 @@ bt_gx   jsr     bt_g2
         lda     #$39
         sta     bt_s1
         sta     $FFA1
-        lda     bt_stg          the sounds (stage 2 on: 512K)
-        cmpa    #2
-        blo     bt_go
-        ldx     #bt_nsd
+        ldx     #bt_nsd         the sounds
         jsr     bt_open
-        bne     bt_go
-        inc     bt_stg
+        lbne    bt_err
         lda     #PCMPG          into the pages from PCMPG, at $2000
         sta     bt_s1
         sta     $FFA1
         ldx     #$2000
         stx     bt_buf
         ldx     bt_cnt
-        cmpx    #NPCMPG*32
-        bls     bt_s2
-        ldx     #NPCMPG*32
-bt_s2   stx     bt_n
+        stx     bt_n
 bt_s3   jsr     bt_sec
-        bne     bt_go
+        lbne    bt_err
         ldd     bt_buf
         adda    #1
         cmpa    #$40
@@ -7857,8 +7857,8 @@ bt_s4   std     bt_buf
         leax    -1,x
         stx     bt_n
         bne     bt_s3
-        inc     bt_stg          all read: 4
-        inc     bt_stg          (5, as PcmLoad's)
+        lda     #5              all read (5, as PcmLoad's plstage)
+        sta     bt_stg
 bt_go   orcc    #$50
         sta     $FFD8           (as LOADM leaves it)
         lda     #$39
@@ -7869,6 +7869,23 @@ bt_go   orcc    #$50
         sta     BTMAG+2
         ldx     bt_ex
         jmp     ,x
+* bt_bas: the message at X, by BASIC, and back to it (nothing changed)
+bt_bas  lda     ,x+
+        beq     bb_ret
+        pshs    x
+        ldu     $A002           (CHROUT)
+        jsr     ,u
+        puls    x
+        bra     bt_bas
+bb_ret  puls    cc,pc
+bt_m512 fcc     "DUNGEON ESCAPE NEEDS A 512K COCO 3"
+        fcb     13,0
+bt_mdsk fcc     "DISK ERROR"
+        fcb     13,0
+bt_msnd fcc     "SOUNDS.DAT IS MISSING OR WRONG"
+        fcb     13,0
+bt_mgam fcc     "GAME.BIN IS MISSING"
+        fcb     13,0
 bt_err  lda     #$24            the game can't be read: a red border
         sta     $FF9A
 bt_hang bra     bt_hang
@@ -8119,7 +8136,6 @@ bt_ntl  fcc     "TITLE   DAT"
 bt_ngm  fcc     "GAME    BIN"
 bt_nsd  fcc     "SOUNDS  DAT"
 bt_s1   fcb     $39             what slot 1 holds for the load
-bt_128  fcb     0
 bt_stg  fcb     0               how far (as plstage)
 bt_barf fcb     0               the bar on
 bt_fc   fcb     0               sectors, for the torches
