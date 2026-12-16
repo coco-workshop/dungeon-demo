@@ -153,17 +153,6 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
-        cmpa    #1              a step or turn: no sooner than MOVEGAP
-        blo     mg_ok           frames after the last (a fixed pace,
-        cmpa    #4              however fast the keys or the machine)
-        bhi     mg_ok
-mg_w    ldb     vfrm
-        subb    lastmv
-        cmpb    #MOVEGAP
-        blo     mg_w
-        ldb     vfrm
-        stb     lastmv
-mg_ok
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
         cmpa    #16             16 P: drink a potion

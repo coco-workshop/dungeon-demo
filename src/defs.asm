@@ -48,7 +48,6 @@ POTHP   equ     10
 MAXPOT  equ     3               potions you can carry
 MAXTOR  equ     3               spare torches you can carry
 FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)
-MOVEGAP equ     15              frames between moves at least (4 a s)
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)

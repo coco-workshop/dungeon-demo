@@ -566,8 +566,6 @@ level   fcb     1
 kills   fcb     0
 regen   fcb     0
 tick    fdb     0
-vfrm    fcb     0               frames (VIrq), and at the last move
-lastmv  fcb     0
 seed    fdb     1
 
 

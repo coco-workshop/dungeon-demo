@@ -617,7 +617,6 @@ gk_hit  tfr     b,a
 VIrq    lda     $FF02           acknowledge it (and the column driven:
         ldb     #1              put back at the end)
         stb     vflag
-        inc     vfrm            (frames, for the pace of moves)
         tst     clkon
         beq     vi_k
         inc     ipend           (play frames for Idle to catch up on)
