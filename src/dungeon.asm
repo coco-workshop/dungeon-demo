@@ -8679,7 +8679,7 @@ dm_5    inc     cx
         jsr     Icon
 
         inc     jrep            the caption below the map (not
-        ldd     #3*256+119      journalled: the view is redrawn;
+        ldd     #0*256+119      journalled: the view is redrawn;
         std     tcol
         lda     #10
         clrb
@@ -8738,7 +8738,7 @@ dm_p3   ldu     #s_pct
         ldb     #11
         tst     mawake
         beq     dm_na
-dm_al   lda     #39
+dm_al   lda     #36
         sta     tcol
         tfr     b,a
         clrb
@@ -8747,7 +8747,7 @@ dm_al   lda     #39
         puls    u
         jsr     PutStr
 dm_na
-        ldd     #69*256+119     and the key for the legend
+        ldd     #69*256+119     and the key for the legend (by the edge line)
         std     tcol
         lda     #12
         clrb
@@ -9156,103 +9156,103 @@ dk_lp   lda     ,x
         rts
 
 * the map's legend (k_legend): x, row, colour, icon (0: none), text, 0
-legend  fcb     4,3,14
+legend  fcb     0,3,14
         fdb     0
         fcc     "WHAT THE MAP SHOWS"
         fcb     0
-        fcb     2,16,10
+        fcb     0,16,10
         fdb     mi_pn
         fcc     "YOU"
         fcb     0
-        fcb     2,26,10
+        fcb     0,26,10
         fdb     mi_st
         fcc     "STAIRS"
         fcb     0
-        fcb     2,36,10
+        fcb     0,36,10
         fdb     mi_tr
         fcc     "TRAP"
         fcb     0
-        fcb     2,46,10
+        fcb     0,46,10
         fdb     mi_dr
         fcc     "DOOR"
         fcb     0
-        fcb     2,56,10
+        fcb     0,56,10
         fdb     mi_lk
         fcc     "LOCKED"
         fcb     0
-        fcb     2,66,10
+        fcb     0,66,10
         fdb     mi_op
         fcc     "DOORWAY"
         fcb     0
-        fcb     2,76,10
+        fcb     0,76,10
         fdb     mi_ky
         fcc     "KEY"
         fcb     0
-        fcb     2,86,10
+        fcb     0,86,10
         fdb     mi_to
         fcc     "TORCH"
         fcb     0
-        fcb     2,96,10
+        fcb     0,96,10
         fdb     mi_wp
         fcc     "WEAPON"
         fcb     0
-        fcb     34,16,10
+        fcb     32,16,10
         fdb     mi_wl
         fcc     "WALL"
         fcb     0
-        fcb     34,26,10
+        fcb     32,26,10
         fdb     mi_fl
         fcc     "FLOOR"
         fcb     0
-        fcb     34,36,10
+        fcb     32,36,10
         fdb     mi_m0
         fcc     "RAT"
         fcb     0
-        fcb     34,46,10
+        fcb     32,46,10
         fdb     mi_m1
         fcc     "SNAKE"
         fcb     0
-        fcb     34,56,10
+        fcb     32,56,10
         fdb     mi_m2
         fcc     "SLIME"
         fcb     0
-        fcb     34,66,10
+        fcb     32,66,10
         fdb     mi_m7
         fcc     "SPIDER"
         fcb     0
-        fcb     34,76,10
+        fcb     32,76,10
         fdb     mi_m3
         fcc     "GOBLIN"
         fcb     0
-        fcb     34,86,10
+        fcb     32,86,10
         fdb     mi_m8
         fcc     "IMP"
         fcb     0
-        fcb     34,96,10
+        fcb     32,96,10
         fdb     mi_m4
         fcc     "SKELETON"
         fcb     0
-        fcb     66,16,10
+        fcb     64,16,10
         fdb     mi_m5
         fcc     "ORC"
         fcb     0
-        fcb     66,26,10
+        fcb     64,26,10
         fdb     mi_m9
         fcc     "WRAITH"
         fcb     0
-        fcb     66,36,10
+        fcb     64,36,10
         fdb     mi_m6
         fcc     "TROLL"
         fcb     0
-        fcb     66,46,10
+        fcb     64,46,10
         fdb     mi_m10
         fcc     "VAMPIRE"
         fcb     0
-        fcb     66,56,10
+        fcb     64,56,10
         fdb     mi_po
         fcc     "POTION"
         fcb     0
-        fcb     4,116,11
+        fcb     0,119,11
         fdb     0
         fcc     "ANY KEY: BACK"
         fcb     0
