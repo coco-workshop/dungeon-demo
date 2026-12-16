@@ -4,13 +4,13 @@ play as cmpcycles.py. Usage: python3 tools/prof.py [keys]"""
 import sys,os,random,bisect; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
 import autopilot as A
-from asm6809 import assemble
+from lwasm import assemble, assemble_file
 from cycles import cost
 from paths import SRC, OUT
 MW=A.MW
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
 def run(nkeys=60):
-    _,S,_=assemble(open(SRC+'dungeon.asm').read())
+    _,S,_=assemble_file(SRC+'dungeon.asm')
     labs=sorted((v,k) for k,v in S.items() if k[0].isupper() and 0x0E00<=v<0x5300)
     addrs=[a for a,_ in labs]
     rng=random.Random(4)

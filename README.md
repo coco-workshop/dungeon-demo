@@ -29,7 +29,7 @@ The game needs a **CoCo 3 with 512K** or more (its sampled sounds need the room)
 
 | File | Use |
 |---|---|
-| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. `DUNGEON.BIN` is a small loader: it shows the title at once and reads the rest (`TITLE.DAT`, `GAME.BIN`, the game, and `SOUNDS.DAT`, the sampled sounds) with a bar that fills as it goes. `DUNGEON.SAV` is where **K** saves your game. |
+| [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. `DUNGEON.BIN` is a small loader: it shows the title at once and reads the rest (`TITLE.DAT`, `GAME.BIN`, the game, and `SOUNDS.DAT`, the sampled sounds) with a bar that fills as it goes. `DUNGEON.SAV` is where the menu saves your game. |
 
 In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `-ram 128` plays the game; `-ram 512`, with the disk, also gives the sampled sounds.
 
@@ -37,16 +37,15 @@ In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `
 
 | Key | Action |
 |---|---|
-| ↑ / ↓ | walk forward / step back (walk into a door to open it; walk into a monster's square to fight it) |
+| ↑ / ↓ | walk forward / step back (walk into a monster's square to fight it) |
 | ← / → | turn left / right |
-| Space | attack the monster on the side of your square you face |
+| Space | attack the monster on the side of your square you face; with none in your square, open, close or unlock the door ahead, or go down the stairs you stand on |
 | S | search for traps and secret doors |
-| U | unlock the locked door ahead (uses a key) |
 | P | drink a healing potion |
 | T | light a spare torch |
 | M | map on/off |
 | Enter or F1 | the game menu: save, load, help, sound on/off, smooth steps on/off |
-| K / L | save / load (press twice; to `DUNGEON.SAV` on the game's disk); while the map is up, L is the map's legend |
+| L | while the map is up: the map's legend |
 | Break | pause |
 | ? or H | help (two pages) |
 

@@ -1,0 +1,635 @@
+********************************************************************
+* The tune player (the sound effects are all samples, FirqP). Loads in
+* the one-shot area, runs from low RAM (LOWRUN), copied there at start.
+* The GIME timer's FIRQ, every PSYN lines (3,140 times a second) while
+* a tune plays, makes one sample: two square waves at their notes'
+* pitches and volumes, out to the 6-bit DAC. Every STICK samples the
+* volumes die away, and at the end of a part the next one starts. Only
+* D is used (saved), and the rest of the program needn't know.
+* Each sound FIRQ starts the same way: anything but the timer alone
+* (a VBORD) goes to FqSlow; then the timer part (FirqT here) counts
+* the events to the split's and puts its FIRQ in the vector for it.
+********************************************************************
+        org     IMGORG
+lowimg
+        phase   LOWRUN
+Firq    std     <fsv
+        lda     $FF93           acknowledge the timer
+        anda    #$3F            (bits 6-7 aren't flags)
+        cmpa    #$20            (anything else: FqSlow)
+        lbne    FqSlow
+FirqT   dec     scnt            the next event is the split's?
+        bne     fq_go
+        ldd     splv
+        std     $FEF5
+fq_go   ldd     fph
+        addd    fstep
+        std     fph
+        tsta                    the wave's high or low half
+        bmi     fq_m
+        lda     #$80
+        adda    fvol
+        bra     fq_o
+fq_m    lda     #$80
+        suba    fvol
+fq_o    tst     fvol2           a second voice?
+        beq     fq_w
+        sta     fsmp
+        ldd     fph2
+        addd    fstep2
+        std     fph2
+        tsta
+        bmi     fq_n2
+        lda     fsmp
+        adda    fvol2
+        bra     fq_w
+fq_n2   lda     fsmp
+        suba    fvol2
+fq_w    anda    #$FC            (the DAC is bits 2-7)
+        sta     $FF20
+        dec     fcnt
+        beq     fq_t
+        ldd     <fsv
+        rti
+fq_t    pshs    x,y             a tick: pitch and volume move on
+        lda     #STICK
+        sta     fcnt
+        lda     fvol
+        suba    fdvol
+        bcc     fq_3
+        clra
+fq_3    sta     fvol
+        lda     fvol2
+        suba    fdvol2
+        bcc     fq_4
+        clra
+fq_4    sta     fvol2
+        dec     fseg
+        bne     fq_x
+        ldx     sfxp            the next part
+fq_nx   lda     ,x+
+        beq     fq_e            (0: the end; $FF: a tune starts again)
+        cmpa    #$FF
+        bne     fq_p
+        ldx     floop
+        bra     fq_nx
+fq_p    sta     fseg
+fq_mu   ldy     fnotes          a tune's part: a note for each voice
+        ldb     ,x+             ($FF: carry on; 0: a rest)
+        cmpb    #$FF
+        beq     fq_u2
+        clr     fvol
+        tstb
+        beq     fq_u2
+        lslb
+        ldd     b,y
+        std     fstep
+        lda     #MVOL1
+        sta     fvol
+fq_u2   ldb     ,x+
+        cmpb    #$FF
+        beq     fq_s
+        clr     fvol2
+        tstb
+        beq     fq_s
+        lslb
+        ldd     b,y
+        std     fstep2
+        lda     #MVOL2
+        sta     fvol2
+fq_s    stx     sfxp
+fq_x    puls    x,y
+        ldd     <fsv
+        rti
+fq_e    clr     fvol            (nothing playing: Growl may)
+        lda     #$80            all done: the DAC back to its middle,
+        sta     $FF20           and no sound from here (SndEnd)
+        clr     fvol2
+        puls    x,y
+        jmp     SndEnd
+
+* Sfx: play sound A (1 up; 0: none), in place of anything playing
+Sfx     tsta
+        beq     sx_x
+        tst     fquiet          (sound off: nothing)
+        bne     sx_x
+        jmp     PcmTry          its sample (every sound has one)
+* Music: play the tune at X, once (over and over if it ends with $FF); SndOff
+* stops it), B semitones lower than written
+Music   tst     fquiet
+        bne     sx_x
+        pshs    d,x,y,cc
+        jsr     SndStop
+        lslb
+        negb
+        sex
+        addd    #notes
+        std     fnotes
+        stx     floop
+        lda     #MDV1
+        sta     fdvol
+        lda     #MDV2
+        sta     fdvol2
+sx_go   stx     sfxp
+        clr     fpcm
+        lda     #1              (its first part starts at the first
+        sta     fseg            sample)
+        sta     fcnt
+        clr     fvol
+        ldx     #Firq           the synthesizer's FIRQ, from the next
+        ldy     #FirqT          VBORD (PcmPlay's is FirqP)
+        lda     #PSYN
+        jsr     SndQ
+        puls    cc,d,x,y
+sx_x    rts
+* SndOff: silence
+SndOff  jsr     SndStop
+        clr     fpcm
+        clr     fvol2
+        rts
+
+* SndMsg: X = a message: play its sound, if it has one (keeps all)
+SndMsg  pshs    d,y
+        ldy     #msgsfx
+sn_lp   lda     2,y
+        beq     sn_x
+        cmpx    ,y
+        beq     sn_hit
+        leay    3,y
+        bra     sn_lp
+sn_hit  jsr     Sfx
+sn_x    puls    d,y,pc
+
+* --- sfx begin (generated by tools/sfx.py) ---
+* the notes' phase steps, C1 to C6 (0: a rest)
+notes   fdb     0
+        fdb     683,723,766,812,860,911,965,1023,1084,1148,1216,1289
+        fdb     1365,1446,1532,1623,1720,1822,1931,2045,2167,2296,2432,2577
+        fdb     2730,2893,3065,3247,3440,3644,3861,4091,4334,4592,4865,5154
+        fdb     5461,5785,6129,6494,6880,7289,7722,8182,8668,9184,9730,10308
+        fdb     10921,11571,12259,12987,13760,14578,15445,16363,17336,18367,19459,20616
+        fdb     21842
+* tdown: parts of ticks, tune note, bass note; 0: the end
+tdown
+        fcb     16,34,15
+        fcb     16,255,255
+        fcb     16,35,255
+        fcb     16,34,15
+        fcb     32,255,255
+        fcb     16,30,10
+        fcb     16,255,255
+        fcb     16,29,255
+        fcb     16,27,10
+        fcb     32,255,255
+        fcb     48,0,15
+        fcb     48,255,255
+        fcb     0
+* tdeath: parts of ticks, tune note, bass note; 0: the end
+tdeath
+        fcb     72,39,15
+        fcb     72,37,255
+        fcb     144,35,11
+        fcb     72,34,6
+        fcb     72,30,255
+        fcb     144,27,15
+        fcb     0
+* twin: parts of ticks, tune note, bass note; 0: the end
+twin
+        fcb     28,39,15
+        fcb     14,43,255
+        fcb     42,46,22
+        fcb     28,48,20
+        fcb     14,46,255
+        fcb     42,51,15
+        fcb     28,50,22
+        fcb     14,48,255
+        fcb     42,46,17
+        fcb     84,51,15
+        fcb     0
+* --- sfx end ---
+* --- sfxmsg begin (generated by tools/sfx.py) ---
+* each sound's sample (0: none), from sound 0
+pcmof   fcb     0,22,23,25,29,30,26,5,27,1,4,24,10,6,9,28,7,31
+* messages and the sound each plays (SndMsg); 0 ends
+msgsfx
+        fdb     m_open
+        fcb     1
+        fdb     m_close
+        fcb     1
+        fdb     m_unlock
+        fcb     2
+        fdb     m_locked
+        fcb     6
+        fdb     m_lockdu
+        fcb     6
+        fdb     m_shut
+        fcb     7
+        fdb     m_bump
+        fcb     7
+        fdb     m_hollow
+        fcb     8
+        fdb     m_youhit
+        fcb     9
+        fdb     m_swing
+        fcb     10
+        fdb     m_ymiss
+        fcb     10
+        fdb     m_miss
+        fcb     10
+        fdb     m_hits
+        fcb     11
+        fdb     m_trap
+        fcb     3
+        fdb     m_dies
+        fcb     12
+        fdb     m_key
+        fcb     13
+        fdb     m_take
+        fcb     13
+        fdb     m_pot
+        fcb     13
+        fdb     m_ptake
+        fcb     13
+        fdb     m_ttake
+        fcb     13
+        fdb     m_torch
+        fcb     4
+        fdb     m_secret
+        fcb     14
+        fdb     m_found
+        fcb     14
+        fdb     m_spot
+        fcb     14
+        fdb     m_out
+        fcb     15
+        fdb     m_lower
+        fcb     5
+        fdb     m_flick
+        fcb     5
+        fdb     m_dead
+        fcb     17
+        fdb     m_fwd
+        fcb     16
+        fdb     m_back
+        fcb     16
+        fdb     m_avoid
+        fcb     16
+        fdb     0
+        fcb     0
+* --- sfxmsg end ---
+lowtop
+        dephase
+lowend
+
+* the tunes (read where they load: only played before the first level
+* is made over them)
+* --- tunes begin (generated by tools/sfx.py) ---
+* tdread: parts of ticks, tune note, bass note; $FF: again
+tdread
+        fcb     20,0,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     60,255,255
+        fcb     20,39,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     20,255,255
+        fcb     40,42,255
+        fcb     20,41,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     60,255,255
+        fcb     20,0,10
+        fcb     20,255,255
+        fcb     20,255,10
+        fcb     60,255,255
+        fcb     20,39,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     20,255,255
+        fcb     40,38,255
+        fcb     20,39,10
+        fcb     20,255,255
+        fcb     20,255,10
+        fcb     60,255,255
+        fcb     20,0,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     60,255,255
+        fcb     20,35,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     20,255,255
+        fcb     40,34,255
+        fcb     20,32,11
+        fcb     20,255,255
+        fcb     20,255,11
+        fcb     60,30,255
+        fcb     20,29,10
+        fcb     20,255,255
+        fcb     20,255,10
+        fcb     20,255,255
+        fcb     40,26,255
+        fcb     20,27,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     60,255,255
+        fcb     20,0,15
+        fcb     20,255,255
+        fcb     20,255,15
+        fcb     60,255,255
+        fcb     $FF
+* --- tunes end ---
+********************************************************************
+* TitleScreen: the start screen. DUNGEON in big block letters (with
+* a shadow) over E S C A P E, a lit doorway between two torches, and a key to begin.
+* How long you take to press it seeds the dice. It lives in the
+* one-shot area (see the sound player): it is shown only before the
+* first level is built over it.
+********************************************************************
+* GimeIni: set up the GIME (start only, so in the one-shot area)
+GimeIni
+* the video registers first: they count once INIT0 leaves CoCo 2
+* mode, so the picture changes in one go; the colours last
+        lda     #$80            graphics mode, 1 scan line per row
+        sta     $FF98
+        lda     #$3E            200 lines, 160 bytes/row, 16 colours
+        sta     $FF99
+        clr     $FF9A           black border
+        clr     $FF9C           no vertical fine scroll
+        ldd     #$C000          video start = $60000 / 8 (screen A)
+        std     $FF9D
+        clr     $FF9F           no HVEN, no horizontal offset
+        lda     #$5C            CoCo 3 mode, MMU on, FExx constant,
+        sta     $FF90           GIME FIRQs on (timer and VBORD: the
+*                               split and the sound)
+        clr     $FF91           MMU task 0; the timer on the line clock
+        clr     $FF92           no GIME IRQs
+        clr     $FF93           no GIME FIRQs
+        lda     #$39            $2000-$5FFF: the normal RAM pages
+        sta     $FFA1           (view buffer, map, stack)
+        inca
+        sta     $FFA2
+        lda     #$30            physical pages $30-$33 ($60000-$67FFF)
+        sta     $FFA3           -> logical $6000-$DFFF (the screen)
+        inca
+        sta     $FFA4
+        inca
+        sta     $FFA5
+        inca
+        sta     $FFA6
+
+        ldx     #palette        load all 16 palette registers
+        ldu     #$FFB0
+pal_lp  lda     ,x+
+        sta     ,u+
+        cmpu    #$FFC0
+        bne     pal_lp
+
+        rts
+
+
+* Disk BASIC's DSKCON (the loader reads with it, saving writes):
+DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
+DCDRV   equ     $EB
+DCTRK   equ     $EC             track, sector, buffer, status
+DCSEC   equ     $ED
+DCBPT   equ     $EE
+DCSTA   equ     $F0
+TSX     equ     32              the title's picture: centred (bytes)
+BARX    equ     TSX+28          the loading bar (the loader's): where
+BARY    equ     115             PRESS ANY KEY goes (bytes, lines)
+BARW    equ     40
+BARH    equ     4
+* DbKeep: what saving needs of Disk BASIC, kept at start while it is
+* still intact (the loader, DUNGEON.BIN, has read the game and the
+* sounds and left the title on the screen)
+DbKeep  ldd     $C000           Disk BASIC starts "DK"
+        cmpd    #$444B
+        lbne    pl_x
+        lda     #$37            for saving later: Disk BASIC's own
+        sta     $FFA1           page (at $C000) copied to page $37,
+        ldx     #$C000          and what its disk routine keeps in
+        ldu     #$2000          RAM, into the image of LOW2 (still in
+pl_cpy  ldd     ,x++            the view data, at $6000)
+        std     ,u++
+        cmpx    #$E000
+        blo     pl_cpy
+        lda     #$39
+        sta     $FFA1
+        ldx     #$097E
+        ldu     #dbstash+L2IMG
+        ldb     #12
+pl_kp   lda     ,x+
+        sta     ,u+
+        decb
+        bne     pl_kp
+        ldd     $0109           its NMI handler: the jump BASIC's
+        std     dbnmi+L2IMG     vector at $FEFD goes to, at $0109
+        lda     $010B           (which the game uses): the jump goes
+        sta     dbnmi+2+L2IMG   straight in $FEFD while saving
+        lda     DCDRV
+        sta     dbdrv+L2IMG
+        inc     dskok+L2IMG
+pl_x    orcc    #$50            (in case DSKCON let interrupts in)
+        clr     $FF40           the disk controller quiet: motor off,
+        lda     #$3B            no NMI from it; and should one come,
+        sta     $FEFD           it returns at once (RTI), as Disk
+        clr     BTMAG           BASIC's handler won't be there
+        rts
+* NoBoot: GAME.BIN started on its own: it needs the loader (the
+* sounds); say so and go back to BASIC
+NoBoot  ldx     #s_noboot
+nob_lp   lda     ,x+
+        beq     nob_x
+        pshs    x
+        ldu     $A002
+        jsr     ,u
+        puls    x
+        bra     nob_lp
+nob_x    rts
+s_noboot fcc    /TYPE LOADM"DUNGEON" TO PLAY/
+        fcb     13,0
+
+
+TitleScreen
+        jsr     ToBuffer
+        bsr     TitlePic
+        jsr     PrintAt
+        fcb     TSX+28,113,10,0
+        fcc     "PRESS ANY KEY"
+        fcb     0
+        jsr     Present
+        ldx     #tdread         something dreadful, till a key,
+        clrb                    while the torches burn
+        jsr     Music
+        ldx     #TsFlame
+        stx     akhook
+        jsr     AnyKey
+        ldx     #0
+        stx     akhook
+        inc     jfill           the panel's place black again on both
+        ldu     #rects+5        screens (journalled): the picture
+        jsr     DrawRects       covered part of it
+        clr     jfill
+        jmp     SndOff
+* TitlePic: the title's picture in the view (also the loading screen's)
+TitlePic
+        clr     rx              all the graphics black (the panel's
+        clr     ry              too: the picture is centred)
+        lda     #160
+        sta     rw
+        lda     #VIEWH
+        sta     rh
+        clr     rc
+        jsr     FillRect
+        ldd     #(TSX+1)*256+2  the shadow, one byte right, 2 rows down
+        ldx     #$5500
+        jsr     ts_let
+        ldd     #TSX*256        then the letters, tan
+        ldx     #$EE00
+        jsr     ts_let
+        jsr     PrintAt         under it, ESCAPE
+        fcb     TSX+31,40,11,0
+        fcc     "E S C A P E"
+        fcb     0
+        ldu     #tsdoor         the doorway and torches
+        jmp     DrawRects
+* TsFlame: every 8/60 s the torches' flames change, drawn on the
+* screen being shown (the right one a frame behind the left)
+TsFlame inc     tsfc
+        lda     tsfc
+        anda    #7
+        bne     tf_x
+        lda     tsfc
+        lsra
+        lsra
+        lsra
+tf_m    cmpa    #3
+        blo     tf_1
+        suba    #3
+        bra     tf_m
+tf_1    ldx     #tsfl
+        lsla
+        ldu     a,x
+        pshs    u
+        jsr     MapFront
+        jsr     ToBuffer
+        puls    u
+        jsr     DrawRects
+        jsr     MapBack
+tf_x    rts
+tsfl    fdb     tsf0,tsf1,tsf2
+* draw the letter list at offset A (bytes), B (rows) in colour X high
+ts_let  std     tsoff
+        tfr     x,d
+        sta     tscol
+        ldu     #shtitle
+ts_lp   lda     ,u
+        cmpa    #$FF
+        beq     ts_rts
+        adda    tsoff
+        sta     rx
+        lda     1,u
+        adda    tsoff+1
+        sta     ry
+        ldd     2,u
+        sta     rw
+        stb     rh
+        lda     tscol
+        sta     rc
+        pshs    u
+        jsr     FillRect
+        puls    u
+        leau    4,u
+        bra     ts_lp
+ts_rts  rts
+
+tsf0   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+30,59,2,3,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,63,4,7,$DD
+        fcb     TSX+64,65,2,4,$BB
+        fcb     TSX+65,60,1,3,$DD
+        fcb     TSX+64,61,1,2,$BB
+        fcb     $FF
+tsf1   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,63,4,7,$DD
+        fcb     TSX+30,65,2,4,$BB
+        fcb     TSX+31,60,1,3,$DD
+        fcb     TSX+30,61,1,2,$BB
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,61,4,9,$DD
+        fcb     TSX+64,63,2,6,$BB
+        fcb     TSX+64,58,1,3,$DD
+        fcb     TSX+65,59,1,2,$DD
+        fcb     $FF
+tsf2   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,61,4,9,$DD
+        fcb     TSX+30,63,2,6,$BB
+        fcb     TSX+30,58,1,3,$DD
+        fcb     TSX+31,59,1,2,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+64,64,2,5,$BB
+        fcb     TSX+64,59,2,3,$DD
+        fcb     $FF
+tsdoor  fcb     TSX+28,48,40,46,$44     a stone wall
+        fcb     TSX+28,48,40,1,$55      its top edge
+        fcb     TSX+40,56,16,38,$EE     the doors (two leaves, as in the
+        fcb     TSX+40,56,16,1,$00      game: barred windows, iron knobs)
+        fcb     TSX+48,56,1,38,$0E
+        fcb     TSX+42,61,4,8,$00
+        fcb     TSX+42,61,3,8,$0E
+        fcb     TSX+50,61,4,8,$00
+        fcb     TSX+50,61,3,8,$0E
+        fcb     TSX+46,75,1,4,$00
+        fcb     TSX+50,75,1,4,$00
+        fcb     TSX+30,70,2,10,$EE      torch handles
+        fcb     TSX+64,70,2,10,$EE
+        fcb     TSX+29,62,4,8,$DD       flames
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+64,64,2,5,$BB
+        fcb     $FF
+shtitle
+        fcb     7,10,8,4
+        fcb     7,14,2,20
+        fcb     15,14,2,20
+        fcb     7,34,8,4
+        fcb     19,10,2,24
+        fcb     27,10,2,24
+        fcb     21,34,6,4
+        fcb     31,10,2,4
+        fcb     39,10,2,12
+        fcb     31,14,4,4
+        fcb     31,18,2,20
+        fcb     35,18,2,4
+        fcb     37,22,4,4
+        fcb     39,26,2,12
+        fcb     45,10,8,4
+        fcb     43,14,2,20
+        fcb     47,22,6,4
+        fcb     51,26,2,8
+        fcb     45,34,8,4
+        fcb     55,10,10,4
+        fcb     55,14,2,8
+        fcb     55,22,8,4
+        fcb     55,26,2,8
+        fcb     55,34,10,4
+        fcb     69,10,6,4
+        fcb     67,14,2,20
+        fcb     75,14,2,20
+        fcb     69,34,6,4
+        fcb     79,10,2,4
+        fcb     87,10,2,12
+        fcb     79,14,4,4
+        fcb     79,18,2,20
+        fcb     83,18,2,4
+        fcb     85,22,4,4
+        fcb     87,26,2,12
+        fcb     $FF
+
+tuneend

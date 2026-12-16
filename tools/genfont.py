@@ -2,7 +2,7 @@
 bytes on screen), with the shapes of the GIME's text characters (as
 in XRoar's tcc1014/font-gime.c), so the text drawn on the graphics
 screen looks like the text rows below the split. Writes the font into
-src/dungeon.asm between the font markers: 64 characters from space
+the source (src/) between the font markers: 64 characters from space
 ($20) to '_' ($5F), 8 rows each (the eighth blank except the tails of
 ',' and ';'), each row a byte with the leftmost pixel in bit 7 (bits
 7-3; bits 2-0 blank).
@@ -11,9 +11,9 @@ Usage: python3 tools/genfont.py
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
+from paths import read_src, write_src
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
 # eight rows, five pixels each (bit 4 is the leftmost), as hex: the
 # shapes of the GIME's own text characters (rows 1-8 of its 12), so
@@ -52,9 +52,9 @@ def main():
         rows = [int(v, 16) << 3 for v in F[ch].split()]
         out.append('        fcb     %s   %r' % (','.join('$%02X' % r for r in rows), ch))
     out.append('* --- font end ---')
-    s = open(ASM).read()
+    s = read_src()
     a = s.index('* --- font begin'); b = s.index('* --- font end ---\n') + len('* --- font end ---\n')
-    open(ASM, 'w').write(s[:a] + '\n'.join(out) + '\n' + s[b:])
+    write_src(s[:a] + '\n'.join(out) + '\n' + s[b:])
     print('font: %d characters' % 64)
 
 

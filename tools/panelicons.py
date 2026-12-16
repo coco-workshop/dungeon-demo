@@ -3,16 +3,16 @@ burnt out, and three flame frames for the flicker), the three weapons,
 a key, a potion and a spare torch. Each is pixel art, 12 pixels (6 bytes) wide,
 stored as its place (x in bytes, y in lines), its height and its
 bytes, for Blit (one journal entry each, so both screens get it).
-Written into src/dungeon.asm between the panelicons markers;
+Written into the source (src/) between the panelicons markers;
 --preview also writes build/panel_icons.png.
 
 Usage: python3 tools/panelicons.py [--preview]
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
+from paths import read_src, write_src
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
 # letters -> palette entries (see the palette in dungeon.asm); '.' is
 # the panel's black (8), left as it is where a whole byte is black
@@ -199,7 +199,7 @@ def main():
             lines.append('        fcb     %s' % ','.join('$%02X' % v for v in bs[6 * r:6 * r + 6]))
         total += len(bs)
     lines.append('* --- panelicons end ---')
-    s = open(ASM).read()
+    s = read_src()
     a = s.index('* --- panelicons begin'); b = s.index('* --- panelicons end ---\n') + len('* --- panelicons end ---\n')
     s = s[:a] + '\n'.join(lines) + '\n' + s[b:]
     # the heart's beat (the small heart) and the flicker's flame frames, raw
@@ -224,7 +224,7 @@ def main():
         hb.append('        fcb     %s' % ','.join('$%02X' % ((P[row[2 * i]] << 4) | P[row[2 * i + 1]]) for i in range(6)))
     hb.append('* --- heartbeat end ---')
     a = s.index('* --- heartbeat begin'); b = s.index('* --- heartbeat end ---\n') + len('* --- heartbeat end ---\n')
-    open(ASM, 'w').write(s[:a] + '\n'.join(hb) + '\n' + s[b:])
+    write_src(s[:a] + '\n'.join(hb) + '\n' + s[b:])
     print('panel icons: %d bytes' % total)
     if '--preview' in sys.argv:
         from PIL import Image

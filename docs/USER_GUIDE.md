@@ -36,7 +36,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 
 **Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. They are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. The [game menu](#the-game-menu) turns all sound off or on.
 
-The game reads itself and its sounds from the disk as it starts, which takes a while from a floppy (half a minute or so); meanwhile the title picture shows, with a yellow bar filling under it. If something is missing, it says so and goes back to BASIC: "DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING" or "DISK ERROR". (`LOADM"GAME"` on its own only says to use `LOADM"DUNGEON"`.)
+The game reads itself and its sounds from the disk as it starts, which takes a while from a floppy (half a minute or so); meanwhile the title picture shows, with a yellow bar filling under it. If something is missing, it says so and goes back to BASIC: "DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING" or "DISK ERROR". (`LOADM"GAME"` on its own only says to use `LOADM"DUNGEON"`.) If the disk stops reading part way through, even after several tries, the border turns red and the game stops there: reset the machine and load it again.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -60,22 +60,20 @@ The top of the screen is pictures, the bottom is text: the view and the panel ab
 
 | Key | What it does |
 |---|---|
-| **↑** | Walk forward. Walking into a door opens it; walking into a monster's square puts you face to face with it. |
+| **↑** | Walk forward. Walking into a monster's square puts you face to face with it; a door stops you until you open it. |
 | **↓** | Step back, without turning round. |
 | **←** / **→** | Turn left / right on the spot. |
-| **Space** | Attack the monster on the side of your square that you face. |
+| **Space** | Attack the monster on the side of your square that you face. With no monster in your square: open (or close) the door ahead, unlock a locked one (with a key), or, standing on the stairs, go down them. |
 | **S** | Search the four squares around you for traps and secret doors. |
-| **U** | Unlock the locked door in front of you, using a key. |
 | **P** | Drink a healing potion. |
 | **T** | Light a spare torch. |
 | **M** | Show or hide the map. |
 | **?** or **H** | The help pages (below). |
 | **Enter** or **F1** | The game menu (below): saving, loading, help, sound and smooth steps. |
-| **K** | Save the game: press it twice (see [Saving the game](#saving-the-game)). |
-| **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
+| **L** | While the map is up: the map's legend, what each picture on the map means; any key goes back. |
 | **Break** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
 
-The title, level and end screens take any key.
+The title, level and end screens take any key. When you die, you scream and fall, and the end screen ignores the keys until two seconds after.
 
 ### The game menu
 
@@ -83,7 +81,7 @@ Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Pr
 
 ![The game menu](images/guide_menu.png?v=0.26.0)
 
-1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): from the menu there's no need to press twice.
+1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): saving and loading are only here.
 3. **Help**: the help pages, as with **?**.
 4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); pressing the number turns it the other way, and the menu stays up so you can see it change.
 
@@ -145,9 +143,9 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ![Things you will find](images/guide_things.png?v=0.26.0)
 
-- **Stairs down:** walk onto them to go down to the next level.
-- **Doors:** wooden, with a barred window and an iron knob. Walk into one to open it.
-- **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. U unlocks it."). Face it and press **U** to unlock it, using up a key, then walk into it to open it. The key is somewhere on the same level.
+- **Stairs down:** they show at your feet while you stand on them. Press **SPACE** there to go down to the next level ("Stairs! SPACE takes them." when you step on). You can walk past them. A monster in your square must be fought off first: it blocks the way.
+- **Doors:** wooden, with a barred window and an iron knob. Face one and press **SPACE** to open it ("The door is shut. SPACE opens it." if you walk into it), and **SPACE** again to close it. Monsters can't get through a shut door.
+- **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. SPACE unlocks it."). Face it and press **SPACE** to unlock it, using up a key, then **SPACE** again to open it. A monster in your square must be fought off before you can open or unlock a door, or take the stairs. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
 - **Healing potions:** a small red flask with a cork. Step on it and you pick it up ("You pick up a healing potion."); you can carry three, and keep them from level to level. Press **P** to drink one, worth 10 hit points (never more than 30): drunk at full health, it's wasted. There's one on every level, and two on the deeper ones.
@@ -203,9 +201,9 @@ You have **one life**. If your hit points reach 0, the game is over, and the nex
 
 ## Saving the game
 
-Choose **1** in the [game menu](#the-game-menu), or press **K** twice, to save the game. (The first **K** asks: **Press K again to save your game.** Any other key carries on.) It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **Game saved.** There is one saved game: saving again replaces it.
+Choose **1** in the [game menu](#the-game-menu) (**Enter** or **F1**) to save the game. It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **Game saved.** There is one saved game: saving again replaces it.
 
-Choose **2** in the menu, or press **L** twice, to load it. (The first **L** asks: **Press L again to load your game.**) You are back where you saved, with the same level, health, torch, weapon, keys, potions, spare torches and map, and the log says **Game loaded.** (On the map, **L** shows the legend instead: put the map away first.)
+Choose **2** in the menu to load it. You are back where you saved, with the same level, health, torch, weapon, keys, potions, spare torches and map, and the log says **Game loaded.**
 
 The drive runs for a moment each time, the sound stops while it does, and **SAVING YOUR GAME...** or **LOADING YOUR GAME...** shows below the view instead of the log. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
 

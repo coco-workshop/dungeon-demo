@@ -3,9 +3,9 @@ the stairs), checks every level it generates, and stops on a wild PC or
 stack. Usage: python3 tools/autopilot.py KEYPRESSES"""
 import sys,random,os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
-from asm6809 import assemble
+from lwasm import assemble, assemble_file
 from paths import SRC, OUT
-_,S,_=assemble(open(SRC+'dungeon.asm').read())
+_,S,_=assemble_file(SRC+'dungeon.asm')
 MW=S["MAPW"]
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
 dirs=[(0,-1),(1,0),(0,1),(-1,0)]
@@ -54,7 +54,7 @@ def run(seedwait,maxkeys,want_frames=False):
     n=0;info=[];levels={};frames=[]
     while n<maxkeys:
         c.step()
-        if not (0x0E00<=c.pc<0x5300 or 0xE000<=c.pc<0xFE00 or 0x0020<=c.pc<0x0400 or 0x0C00<=c.pc<0x0D80 or 0x4C00<=c.pc<0x6000 or 0xFEF4<=c.pc<0xFEF7): raise SystemExit('PC wild %04x'%c.pc)
+        if not (0x0E00<=c.pc<0x5300 or 0xE000<=c.pc<0xFE00 or 0x0020<=c.pc<0x0400 or 0x0C00<=c.pc<0x0D80 or 0x0800<=c.pc<0x0A58 or 0xC100<=c.pc<0xE000 or 0x4C00<=c.pc<0x6000 or 0xFEF4<=c.pc<0xFEF7): raise SystemExit('PC wild %04x'%c.pc)
         if c.pc==S['ak_lp'] and st['k'] is None: st['k']=1   # title, level, end screens
         if c.pc==S['ak_got']: st['k']=None
         if c.pc==S['gk_scan'] and st['k'] is None:
@@ -74,11 +74,14 @@ def run(seedwait,maxkeys,want_frames=False):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
+                    if k==1 and O[ny*MW+nx] in (4,5): k=7   # a door ahead: SPACE opens (or unlocks) it
+                else: k=random.choice([1,3,4,6])
+                if O[y*MW+x]==1: k=7      # on the stairs: SPACE takes them
                 foes=[mem[S['foeo']+d] for d in range(4)]
                 if any(foes):     # a monster in your square: face it and fight
                     want=foes.index(next(v for v in foes if v)) if not foes[f] else f
                     k=7 if want==f else (4 if want==(f+1)&3 else 3)
-                else: k=random.choice([1,3,4,6])
+                    if O[y*MW+x]==1 and random.random()<0.3: k=7   # (and sometimes try the stairs: blocked)
                 if random.random()<0.05: k=6
             st['k']=k; n+=1; info.append((lv,mem[S['hp']],keys))
         if c.pc==S['gk_hit']: st['k']=None
