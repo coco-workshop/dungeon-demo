@@ -4,7 +4,7 @@ monsters and objects of the level). Usage:
   python3 tools/viewdiff.py OLD.BIN OLD.asm NEW.BIN NEW.asm [views]"""
 import sys, os, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
-from asm6809 import assemble
+from lwasm import assemble
 MW=24
 def booted(binf, asm):
     _,S,_=assemble(open(asm).read())

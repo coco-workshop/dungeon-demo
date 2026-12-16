@@ -12,7 +12,7 @@ Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later."""
 import sys, os, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
-from asm6809 import assemble, assemble_file
+from lwasm import assemble, assemble_file
 from paths import SRC, OUT
 import loadgame
 

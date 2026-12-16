@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import SRC, OUT
-from asm6809 import assemble, assemble_file
+from lwasm import assemble, assemble_file
 mem,S,exe=assemble_file(SRC+'dungeon.asm')
 # the boot (DUNGEON.BIN, what LOADM loads) is apart: it loads the rest
 bt0,bt1=S['BOOTORG'],S['bootend']

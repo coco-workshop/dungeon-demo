@@ -6,7 +6,7 @@ How it works (the 3D view, drawing fast, sprites, sound, memory, the disk and th
 
 ## Building
 
-Python 3, with Pillow for the pictures, is all you need to build. The assembler is included. Making the sampled sounds again (only when one changes) also needs numpy and scipy.
+To build you need **lwtools** (its `lwasm`, 4.x; on the PATH, or named by `$LWASM`) and Python 3 with Pillow for the pictures. Making the sampled sounds again (only when one changes) also needs numpy and scipy.
 
 ```
 python3 tools/build.py          # generate the tables, sprites, sounds and font; assemble; write release/
@@ -20,7 +20,7 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 
 | Tool | What it does |
 |---|---|
-| [tools/asm6809.py](../tools/asm6809.py) | the 6809 assembler (the subset the game uses); it refuses a label defined twice |
+| [tools/lwasm.py](../tools/lwasm.py) | runs `lwasm` on the source and reads back its DECB output and symbols, for the tools that need the addresses |
 | [tools/gen3d.py](../tools/gen3d.py) | view tables, floor grids, light tables and the map's line-of-sight table |
 | [tools/sprites.py](../tools/sprites.py) | the monsters and the things on the floor, from pixel art |
 | [tools/mapicons.py](../tools/mapicons.py) | the map's icons |
@@ -40,7 +40,7 @@ python3 tools/pcm.py            # the sampled sounds, into src/sounds.snd (numpy
 
 ### The source
 
-[src/dungeon.asm](../src/dungeon.asm) is the header and a list of `include`s (as lwasm writes them; the build's assembler, [tools/asm6809.py](../tools/asm6809.py), does the same, and its errors name the file and line). The files go in this order, one after another, as if they were one:
+[src/dungeon.asm](../src/dungeon.asm) is the header and a list of `include`s (lwasm's `include`; its errors name the file and line). The files go in this order, one after another, as if they were one:
 
 | File | What's in it |
 |---|---|

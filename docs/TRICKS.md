@@ -187,9 +187,9 @@ A square goes on the map if one of its lines crosses only open squares. The eigh
 
 ## Tools
 
-Everything is built by Python scripts in the repository; no other tools are needed.
+The program is assembled with lwtools' `lwasm`; everything else is built by Python scripts in the repository.
 
-- **Its own 6809 assembler**, in about 130 lines ([tools/asm6809.py](../tools/asm6809.py)), with `phase` and `<` for the direct page. It refuses a label defined twice. (The few 6309 instructions are written as bytes.)
+- **lwasm** assembles it ([tools/lwasm.py](../tools/lwasm.py) runs it and reads back the symbols). Until 0.26.0 the game had its own small assembler instead, which always took the longer forms of an instruction where lwasm takes the shortest: lwasm's code is 78 bytes smaller. (The few 6309 instructions are written as bytes.)
 - **Generators:** view tables, floor grids and the line-of-sight table ([tools/gen3d.py](../tools/gen3d.py)), the monster and object sprites from pixel art ([tools/sprites.py](../tools/sprites.py)), the map's and the panel's icons ([tools/mapicons.py](../tools/mapicons.py), [tools/panelicons.py](../tools/panelicons.py)), the font ([tools/genfont.py](../tools/genfont.py)), the synthesized sounds and tunes ([tools/sfx.py](../tools/sfx.py)), and the sampled sounds ([tools/pcm.py](../tools/pcm.py)).
 - **A test emulator** ([tools/emu.py](../tools/emu.py)): 6809, GIME MMU (128K or 512K), keyboard, vertical blank (and its IRQ), the timer's FIRQ and the DAC, a stand-in for Disk BASIC's `DSKCON` that reads and writes a disk image, and the few 6309 instructions the game uses. [tools/loadgame.py](../tools/loadgame.py) starts the game in it the way `LOADM` would. Every sound was checked in it byte for byte at the DAC.
 - **Robot players.** [tools/autopilot.py](../tools/autopilot.py) plays hundreds of key presses, checking every level it makes and stopping if the program goes astray. [tools/stress.py](../tools/stress.py) fills memory with random bytes first, as a real machine would have, and presses random keys at random moments. [tools/balance.py](../tools/balance.py) plays whole games like a steady player, which is how the game was balanced.

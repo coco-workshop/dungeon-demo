@@ -21,7 +21,7 @@
 *            M = map   ? or H = help   ENTER or F1 = menu
 *            K / L = save / load   BREAK = pause
 *
-* Build:  python3 tools/build.py (tables, then DUNGEON.BIN, the loader
+* Build:  python3 tools/build.py (tables; then lwasm (lwtools): DUNGEON.BIN, the loader
 *         at BOOTORG; GAME.BIN, the game; and the disk DUNGEON.DSK)
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
 * Exit:   press RESET

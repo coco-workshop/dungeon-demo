@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import SRC, OUT
 from emu import CPU
-from asm6809 import assemble, assemble_file
+from lwasm import assemble, assemble_file
 from PIL import Image, ImageDraw
 _,S,_=assemble_file(SRC+'dungeon.asm')
 def boot(snd=False):

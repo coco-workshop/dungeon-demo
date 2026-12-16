@@ -4,7 +4,7 @@ play as cmpcycles.py. Usage: python3 tools/prof.py [keys]"""
 import sys,os,random,bisect; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
 import autopilot as A
-from asm6809 import assemble, assemble_file
+from lwasm import assemble, assemble_file
 from cycles import cost
 from paths import SRC, OUT
 MW=A.MW

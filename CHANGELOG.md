@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Changed
+- **Assembled with lwasm** (lwtools) instead of the game's own assembler, which always took the longer forms of an instruction: the program is 78 bytes smaller (main memory 107 bytes free, was 105; low RAM 50, the one-shot area 52 and the loader 7 bytes smaller). lwtools is now needed to build; [tools/lwasm.py](tools/lwasm.py) reads its symbols back for the tools.
+- **The source in fifteen files:** `src/dungeon.asm` is the header and the list of `include`s (see TECHNICAL.md).
+- The game menu's and the help pages' key lines green and at the right, as the map's and the legend's.
+- The autopilot's check for a wild PC knows LOW3 and the level generator's page.
+
 ## [0.26.0] - 2026-12-15
 
 ### Changed

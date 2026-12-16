@@ -2,7 +2,7 @@ import sys,random,os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file_
 import importlib
 from emu import CPU
 import autopilot as A
-from asm6809 import assemble
+from lwasm import assemble
 from cycles import cost
 MW=A.MW
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4)}
