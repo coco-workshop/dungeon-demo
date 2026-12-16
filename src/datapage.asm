@@ -258,7 +258,7 @@ hlp1
         fcc     "SPACE"
         fcb     0
         fcb     40,45,12
-        fcc     "ATTACK THE MONSTER YOU FACE"
+        fcc     "ATTACK; ON THE STAIRS, GO DOWN"
         fcb     0
         fcb     4,54,7
         fcc     "S"

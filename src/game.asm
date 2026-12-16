@@ -187,7 +187,8 @@ k_attack
         beq     ka_ahd
         stb     fside
         jmp     k_fslot
-ka_ahd  ldx     #wrec           an empty swing takes as long as a blow
+ka_ahd  jsr     KaStair         on the stairs: down them (LOW3)
+        ldx     #wrec           an empty swing takes as long as a blow
         ldb     wpn
         lda     b,x
         sta     acd

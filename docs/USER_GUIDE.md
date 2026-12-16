@@ -144,7 +144,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ![Things you will find](images/guide_things.png?v=0.26.0)
 
-- **Stairs down:** walk onto them to go down to the next level.
+- **Stairs down:** stand on them and press **SPACE** to go down to the next level ("Stairs! SPACE takes them." when you step on). You can walk past them. A monster in your square must be fought off first: it blocks the way.
 - **Doors:** wooden, with a barred window and an iron knob. Walk into one to open it.
 - **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. U unlocks it."). Face it and press **U** to unlock it, using up a key, then walk into it to open it. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The panel shows how many you hold.

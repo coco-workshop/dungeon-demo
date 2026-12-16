@@ -284,6 +284,28 @@ f6_go   sta     $FFA6
         adda    #3
         sta     $FFA6
         puls    d,pc
+* KaStair: SPACE with nothing ahead to fight (k_attack): on the
+* stairs, take them, unless a monster in your square blocks the way;
+* anywhere else, back (here for room in main: LOW3 stays)
+KaStair lda     posx
+        ldb     posy
+        jsr     GetObj
+        cmpa    #O_STAIR
+        bne     kt_x
+        ldx     #foeo
+        clrb
+kt_f    tst     b,x
+        bne     kt_b
+        incb
+        cmpb    #4
+        blo     kt_f
+        leas    2,s             (not back: down the stairs)
+        jmp     k_stair
+kt_b    leas    2,s             (nor here: "... blocks your way!")
+        jmp     km_blk
+kt_x    rts
+m_stdn  fcc     "Stairs! SPACE takes them."
+        fcb     0
 low3top
         dephase
 low3end

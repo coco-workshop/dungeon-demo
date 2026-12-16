@@ -328,8 +328,8 @@ k_st    sta     steps
 k_rg    lda     posx            what is on the new square?
         ldb     posy
         jsr     GetObj
-        cmpa    #O_STAIR
-        lbeq    k_stair
+        cmpa    #O_STAIR        the stairs: SPACE takes them
+        beq     k_onst
         cmpa    #O_TRAP
         lbeq    k_trap
         cmpa    #O_KEY
@@ -362,6 +362,8 @@ k_bmp1  ldx     #m_bump         a wall: its sound, no message
         jsr     SndMsg
         bra     k_fin
 
+k_onst  ldx     #m_stdn
+        lda     #12
 k_log   jsr     LogLine
 k_fin   tst     hp              look ahead for traps (if alive)
         beq     k_fin2

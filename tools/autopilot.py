@@ -74,11 +74,13 @@ def run(seedwait,maxkeys,want_frames=False):
                 if path and len(path)>1:
                     nx,ny=path[1]; want=dirs.index((nx-x,ny-y))
                     k=1 if want==f else (4 if want==(f+1)&3 else 3)
+                else: k=random.choice([1,3,4,6])
+                if O[y*MW+x]==1: k=7      # on the stairs: SPACE takes them
                 foes=[mem[S['foeo']+d] for d in range(4)]
                 if any(foes):     # a monster in your square: face it and fight
                     want=foes.index(next(v for v in foes if v)) if not foes[f] else f
                     k=7 if want==f else (4 if want==(f+1)&3 else 3)
-                else: k=random.choice([1,3,4,6])
+                    if O[y*MW+x]==1 and random.random()<0.3: k=7   # (and sometimes try the stairs: blocked)
                 if random.random()<0.05: k=6
             st['k']=k; n+=1; info.append((lv,mem[S['hp']],keys))
         if c.pc==S['gk_hit']: st['k']=None
