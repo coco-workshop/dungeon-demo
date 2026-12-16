@@ -45,6 +45,10 @@ O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
 O_POT   equ     11              healing potion (+POTHP hit points)
 POTHP   equ     10
+ATKGAP  equ     60              a monster in your square strikes at most
+ATKHOLD equ     30              every 60/60 s, the first 30/60 s after it
+*                               comes in
+ATKSTAG equ     15              and 15/60 s at least between two blows
 MAXPOT  equ     3               potions you can carry
 MAXTOR  equ     3               spare torches you can carry
 FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)

@@ -759,7 +759,9 @@ il_lp   pshs    cc              a tick for every play frame since the
         dec     ipend
         puls    cc
         bsr     IdleT
-        bra     il_lp
+        tst     ievent          something to show (a blow, ...): shown
+        beq     il_lp           first, the rest of the catching up
+        rts                     after it (blows don't bunch up)
 il_x    puls    cc,pc
 * IdleT: one tick (1/60 s) of the world
 IdleT   tst     idleon
@@ -769,7 +771,8 @@ IdleT   tst     idleon
         tst     acd             your arm recovers from a blow
         beq     id_ac
         dec     acd
-id_ac   ldx     #hitt           attack indicators time out
+id_ac   jsr     FoeAtk          the monsters in your square strike
+        ldx     #hitt           attack indicators time out
         ldb     #3
 id_0    lda     b,x
         beq     id_0n
@@ -851,6 +854,53 @@ id_5    leax    1,x
         beq     id_x
         jsr     MonAct
 id_x    rts
+
+* FoeAtk: each tick, a monster on each side of your square strikes
+* when its own count (facd) runs out, then waits its pace (mper) or
+* ATKGAP, whichever is longer; one just come in waits ATKHOLD first;
+* after any blow the others wait ATKSTAG at least (blows come apart)
+FoeAtk  ldb     #3
+fa_lp   ldx     #foeo
+        lda     b,x
+        ldy     #facd
+        tsta
+        bne     fa_m
+        lda     #ATKHOLD        nobody there: the next one waits
+        sta     b,y
+        bra     fa_n
+fa_m    tst     b,y
+        beq     fa_go
+        dec     b,y
+        bra     fa_n
+fa_go   anda    #$0F
+        sta     mtype
+        stb     atkdir
+        pshs    b
+        jsr     MonAttack
+        inc     ievent
+        puls    b
+        ldx     #mper
+        lda     mtype
+        lda     a,x
+        cmpa    #ATKGAP
+        bhs     fa_s
+        lda     #ATKGAP
+fa_s    deca                    (it counts down to 0, then strikes)
+        ldy     #facd
+        sta     b,y
+        pshs    b               and the others wait ATKSTAG at least:
+        ldb     #3              no two blows on the same tick
+fa_st   lda     b,y
+        cmpa    #ATKSTAG
+        bhs     fa_s2
+        lda     #ATKSTAG
+        sta     b,y
+fa_s2   decb
+        bpl     fa_st
+        puls    b
+fa_n    decb
+        bpl     fa_lp
+        rts
 
 * Flicker: the flame of the torch icon dances (drawn straight onto
 * the screen being shown); when the torch is low (25 or less) the
@@ -1099,23 +1149,7 @@ hbc     fcb     0               its count
 * Awake = bit 7 of its object byte. A monster can stand on an item
 * or in a doorway: what it covers waits in UNDER until it moves on.
 ********************************************************************
-MonAct  clrb                    the monsters in your square attack
-ma_sl   ldx     #foeo           on their type's turn
-        lda     b,x
-        beq     ma_sn
-        anda    #$0F
-        sta     mtype
-        jsr     ActBit
-        beq     ma_sn
-        stb     atkdir
-        pshs    b
-        jsr     MonAttack
-        puls    b
-        inc     ievent
-ma_sn   incb
-        cmpb    #4
-        blo     ma_sl
-        jsr     PFlood
+MonAct  jsr     PFlood          (those in your square: FoeAtk)
         clr     nmon            1) list the monsters whose turn it is
         ldx     #OBJ            (up to 16)
 mm_sc   lda     ,x

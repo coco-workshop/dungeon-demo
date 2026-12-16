@@ -749,6 +749,7 @@ hitc    rmb     4               ...its attack indicator, red hit/yellow miss
 hd      rmb     1
 clock   rmb     4               play time: frames, s, min, hours (VIrq)
 foeo    rmb     4               monster on each side of your square
+facd    rmb     4               ...1/60 s till it strikes (FoeAtk)
 foeh    rmb     4               (by map direction), its hit points,
 foehm   rmb     4               its home square
 fside   rmb     1
