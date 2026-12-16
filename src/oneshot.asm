@@ -218,6 +218,8 @@ msgsfx
         fcb     2
         fdb     m_locked
         fcb     6
+        fdb     m_lockdu
+        fcb     6
         fdb     m_bump
         fcb     7
         fdb     m_hollow
@@ -241,6 +243,10 @@ msgsfx
         fdb     m_take
         fcb     13
         fdb     m_pot
+        fcb     13
+        fdb     m_ptake
+        fcb     13
+        fdb     m_ttake
         fcb     13
         fdb     m_torch
         fcb     4
