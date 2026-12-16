@@ -74,8 +74,7 @@ LOWRUN  equ     $0020           and its code and tables (to $03FF),
 IMGORG  equ     $4BC0           the one-shot area: what's copied or used
 *                               only at start (sound player, sprites,
 *                               title, font), up to $6000
-SPRPG   equ     $CFB8           sprites, in the view work page (they end where
-*                               the save page starts: SVPG-$2000)
+SPRPG   equ     $D000           sprites, in the view work page
 * The split screen (see SplitIni and FirqS): graphics lines 0-127,
 * then TROWS text rows (80 columns) to line 199. The GIME timer runs
 * on the line clock; it times both the split and the sound.

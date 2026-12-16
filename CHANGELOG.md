@@ -13,7 +13,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - The poison's damage draws only the health bar, on both screens (`HpShow`, as the torch's gauge).
 
 ### Changed
-- The trap and poison code lives in low RAM (copied there at start), for room in the main program; the sprites start at `$CFB8` (was `$D000`) to make room for the two new ones.
+- The trap and poison code lives in low RAM (copied there at start), for room in the main program; the two new trap sprites sit after the split code in the view work page (`tools/sprites.py`'s `LATE`, a second marker block), where there was room for more detail.
 - The help page no longer lists L (the map's legend): the map shows that key itself. The lines below it moved up.
 - Built with lwtools 4.26 (the same disk as 4.25 gives).
 
