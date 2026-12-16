@@ -347,6 +347,7 @@ CStat   cmpa    #MAPW
         cmpa    #O_MON          a monster: what it stands on
         blo     cs_0
         lda     UNDER-MAP,x
+        anda    #$0F            (a weapon's type above: UndPut)
 cs_0    cmpa    #O_DOOR
         beq     cs_2
         cmpa    #O_LOCK

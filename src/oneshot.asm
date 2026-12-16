@@ -286,6 +286,34 @@ msgsfx
         fcb     0
 * --- sfxmsg end ---
 * --- traps' and poison's code, here in low RAM for room in main -----
+* UndPut: a monster comes onto map cell X: what is there kept in
+* UNDER; a weapon with its type (MHP, which the monster's hit points
+* take) in the top nibble. UndGet: it goes: that put back
+UndPut  lda     OBJ-MAP,x
+        cmpa    #O_WPN
+        bne     up_1
+        lda     MHP-MAP,x
+        lsla
+        lsla
+        lsla
+        lsla
+        ora     #O_WPN
+up_1    sta     UNDER-MAP,x
+        rts
+UndGet  pshs    b
+        ldb     UNDER-MAP,x
+        clr     UNDER-MAP,x
+        tfr     b,a
+        anda    #$0F
+        sta     OBJ-MAP,x
+        cmpa    #O_WPN
+        bne     ug_x
+        lsrb
+        lsrb
+        lsrb
+        lsrb
+        stb     MHP-MAP,x
+ug_x    puls    b,pc
 * IsHid: Z set if A is a hidden trap (spikes, poison, teleporter);
 * IsKnw: the same for a trap found. A is kept
 IsHid   cmpa    #O_TRAP

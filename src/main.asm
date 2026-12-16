@@ -302,9 +302,7 @@ k_nomid jsr     Eject           those in your square stay behind
         lda     HOME-MAP,x
         ldy     #foehm
         sta     b,y
-        lda     UNDER-MAP,x
-        sta     OBJ-MAP,x
-        clr     UNDER-MAP,x
+        jsr     UndGet          what it stood on, back
 km_nm   lda     tx
         sta     posx
         lda     ty

@@ -5,6 +5,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ## [Unreleased]
 
+### Fixed
+- **A weapon a monster walked over came back as a bad weapon:** its type is kept in `MHP`, which the monster's hit points took over while it stood there, so picking it up later could give a weapon type that doesn't exist (a garbage name and picture). Now `UndPut`/`UndGet` keep the weapon's type with it in `UNDER` (top nibble) while a monster stands on it.
+
 ### Added
 - **Two new kinds of trap.** **Poison** (from level 3): 1 hit point every 3 s for 30 s, the health bar purple meanwhile; a healing potion cures it ("You drink a potion: the poison is gone."). **Teleporters** (from level 5): back to the level's start. From level 3 one trap in 3 is poison; from level 5 one in 3 is poison and one in 3 a teleporter. Each has its own look in the view and its own icon on the map and in the legend (spike traps are SPIKES there now). New object codes (12-15: hidden and found poison traps and teleporters) rather than a kind in `MHP`, which a monster walking over the square would overwrite.
 - The poison's damage draws only the health bar, on both screens (`HpShow`, as the torch's gauge).
