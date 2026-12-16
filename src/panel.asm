@@ -59,9 +59,28 @@ st_b2   jsr     st_col          "nn/30" right of it
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-st_tch  lda     fuel            --- the torch, only when it changed
+st_tch  bsr     TorchPanel      --- the torch, only when it changed
+        lbra    st_bot
+* TorchShow: the torch's gauge redrawn straight onto both screens (a
+* unit burnt, the light the same: no redraw of the view needed)
+TorchShow
+        pshs    d,x,y,u
+        inc     jrep            (not journalled: drawn on each)
+        lda     osg1+2
+        pshs    a
+        jsr     MapFront
+        bsr     TorchPanel
+        puls    a
+        sta     osg1+2
+        jsr     MapBack
+        bsr     TorchPanel
+        dec     jrep
+        puls    d,x,y,u,pc
+* TorchPanel: the torch's icon, bar and figure, if fuel changed
+TorchPanel
+        lda     fuel
         cmpa    osg1+2
-        lbeq    st_bot
+        beq     tpn_x
         ldb     osg1+2
         sta     osg1+2
         clr     cdark
@@ -109,7 +128,7 @@ st_t2   jsr     st_col          "nn%" right of it, as the HP
         jsr     PutNum2
         lda     #'%
         jsr     PutChar
-        bra     st_bot
+tpn_x    rts
 st_col  lda     #10             the figures: white on the panel
         ldb     #8
         jmp     SetColors

@@ -786,11 +786,10 @@ id_2    lda     itick           the torch burns down over time: a
         beq     id_2b
         deca
         sta     fuel
-        inc     ievent          (redraw: the gauge, maybe the light)
-        ldx     #m_lower
-        ldb     #11
-        cmpa    #75
-        beq     id_f2
+        ldx     #m_lower        the light changes at 75, 50, 25, 0:
+        ldb     #11             a redraw and a message; otherwise
+        cmpa    #75             only the gauge (TorchShow), so no
+        beq     id_f2           redraw holds up a key
         cmpa    #50
         beq     id_f2
         ldx     #m_flick
@@ -799,8 +798,11 @@ id_2    lda     itick           the torch burns down over time: a
         ldx     #m_out
         ldb     #13
         tsta
-        bne     id_2b
-id_f2   tfr     b,a
+        beq     id_f2
+        jsr     TorchShow
+        bra     id_2b
+id_f2   inc     ievent          (redraw: the gauge and the light)
+        tfr     b,a
         jsr     LogLine
 id_2b   lda     itick           monsters in view: every 32 ticks
         anda    #31
