@@ -131,26 +131,21 @@ STICK   equ     25              samples per sound tick (8 ms)
 fsv     equ     LOWVAR          FIRQ: saved D (direct: FirqS's first)
 fph     equ     LOWVAR+2        phase
 fstep   equ     LOWVAR+4        phase step (pitch)
-fdstep  equ     LOWVAR+6        its change per tick
 fvol    equ     LOWVAR+8        volume
 fdvol   equ     LOWVAR+9        its drop per tick
 fcnt    equ     LOWVAR+10       samples to the next tick
 fseg    equ     LOWVAR+11       ticks left in this part
 sfxp    equ     LOWVAR+12       the next part
-fnoise  equ     LOWVAR+14       this part is noise
-flfsr   equ     LOWVAR+15       the noise
 fph2    equ     LOWVAR+16       second voice (tunes): phase, step,
 fstep2  equ     LOWVAR+18
 fvol2   equ     LOWVAR+20       volume, its drop per tick
 fdvol2  equ     LOWVAR+21
-fmus    equ     LOWVAR+22       playing a tune (parts: ticks, 2 notes)
 floop   equ     LOWVAR+23       where the tune starts again
 fsmp    equ     LOWVAR+25       the first voice's sample
 fnotes  equ     LOWVAR+26       the notes table, moved to transpose
 fquiet  equ     LOWVAR+28       sound off (the menu)
 fpcm    equ     LOWVAR+29       playing a sample (FirqP), in page fpg
 fvlo    equ     LOWVAR+2        its volume table's low byte (0/64/128/192)
-pcmok   equ     LOWVAR+30       the samples are there (SOUNDS.DAT)
 fpg     equ     LOWVAR+31       the page of the sample playing
 PCMPG   equ     $00             the samples' first page (and up: on a
 *                               512K CoCo 3, pages $00-$2F are free)
@@ -167,12 +162,15 @@ MVOL1   equ     40              a tune's note volumes: the tune,
 MVOL2   equ     28              the bass (quieter than the sounds)
 MDV1    equ     1               and how fast they die away (per tick)
 MDV2    equ     3
-start   orcc    #$50            interrupts off: we own the machine
+start   ldd     BTMAG           started by the loader (DUNGEON.BIN),
+        cmpd    #$A55A          the sounds read? else say so, and
+        lbne    NoBoot          back to BASIC
+        orcc    #$50            interrupts off: we own the machine
         lda     #$39            (RTS: put BASIC's print hook back)
         sta     PRHOOK
         lds     #$0E00          stack below the program ($0C00-$0DFF)
-        jsr     PcmLoad         the samples, from the disk, while
-*                               Disk BASIC is still there to read it
+        jsr     DbKeep          what saving needs of Disk BASIC,
+*                               while it is still there
         sta     $FFDF           all-RAM mode
         sta     $FFD9           1.79 MHz CPU speed
         ldx     #rmbbeg         clear the work variables (flags must
@@ -208,7 +206,6 @@ st_l2   lda     ,x+
         sta     ,u+
         cmpx    #low2end-$8000
         blo     st_l2
-        inc     flfsr
         ldx     #low3img        the split's code to LOW3
         ldu     #LOW3
 st_l3   lda     ,x+
@@ -252,7 +249,6 @@ st_dat  ldd     ,x++
         sta     $FF20
         lda     #$3C
         sta     $FF23
-        jsr     PcmChk          the samples loaded (PcmLoad)?
         ldx     #SplitIni       the GIME measured; its FIRQs on
         jsr     Far6
         andcc   #$AF            FIRQs and IRQs on
@@ -264,7 +260,7 @@ st_dat  ldd     ,x++
         sta     back
 ini_lp  jsr     MapBack
         ldu     #rects          clear screen, panel, rules
-        tst     back            (A, shown: nothing, as LoadScr cleared
+        tst     back            (A, shown: nothing, as the loader cleared
         bne     ini_dr          it, so the title's picture stays up
         leau    10,u            till the title is drawn on B; the
 *                               panel's place is set when it's done)
@@ -282,15 +278,6 @@ ini_dr  jsr     DrawRects
         lda     #11
         ldx     #m_hello1
         jsr     LogLine
-        lda     plstage         the samples didn't load: say how far
-        cmpa    #5              it got (0 no Disk BASIC, 1 not 512K,
-        beq     st_snd          2 FAT, 3 no SOUNDS.DAT, 4 reading it)
-        adda    #'0
-        sta     m_nsc
-        lda     #10
-        ldx     #m_nosnd
-        jsr     LogLine
-st_snd
         tst     is6309
         beq     st_n63
         lda     #11
@@ -5890,9 +5877,6 @@ shtrap  fcb     0,112,255,255,$DD
         fcb     $FF
 
 
-m_nosnd fcc     "Sound samples not loaded ("
-m_nsc   fcc     "0)."
-        fcb     0
 m_hello1 fcc    "Welcome. The way out is ten levels down."
         fcb     0
 m_enter fcc     "Arrows move, SPACE fights. ? for help."
@@ -6381,12 +6365,12 @@ qmode   rmb     1
 varend
 ramend
 ********************************************************************
-* The sound player. Loads at $5300 (where the level's arrays go
-* later), runs from low RAM (LOWRUN), copied there at start. The GIME
-* timer's FIRQ, every PSYN lines (3,140 times a second) while a sound
-* plays, makes one sample: a square wave or noise at the part's pitch
-* and volume, out to the 6-bit DAC. Every STICK samples the pitch and
-* volume move on, and at the end of a part the next one starts. Only
+* The tune player (the sound effects are all samples, FirqP). Loads in
+* the one-shot area, runs from low RAM (LOWRUN), copied there at start.
+* The GIME timer's FIRQ, every PSYN lines (3,140 times a second) while
+* a tune plays, makes one sample: two square waves at their notes'
+* pitches and volumes, out to the 6-bit DAC. Every STICK samples the
+* volumes die away, and at the end of a part the next one starts. Only
 * D is used (saved), and the rest of the program needn't know.
 * Each sound FIRQ starts the same way: anything but the timer alone
 * (a VBORD) goes to FqSlow; then the timer part (FirqT here) counts
@@ -6407,16 +6391,7 @@ FirqT   dec     scnt            the next event is the split's?
 fq_go   ldd     fph
         addd    fstep
         std     fph
-        bcc     fq_1
-        ldb     flfsr           once round: the noise steps on
-        lslb
-        bcc     fq_0
-        eorb    #$1D
-fq_0    stb     flfsr
-fq_1    tst     fnoise
-        beq     fq_2
-        lda     flfsr
-fq_2    tsta                    the wave's high or low half
+        tsta                    the wave's high or low half
         bmi     fq_m
         lda     #$80
         adda    fvol
@@ -6445,9 +6420,6 @@ fq_w    anda    #$FC            (the DAC is bits 2-7)
 fq_t    pshs    x,y             a tick: pitch and volume move on
         lda     #STICK
         sta     fcnt
-        ldd     fstep
-        addd    fdstep
-        std     fstep
         lda     fvol
         suba    fdvol
         bcc     fq_3
@@ -6468,18 +6440,6 @@ fq_nx   lda     ,x+
         ldx     floop
         bra     fq_nx
 fq_p    sta     fseg
-        tst     fmus
-        bne     fq_mu
-        ldd     ,x++            a sound's part: pitch, its change,
-        std     fstep           volume, its drop, noise
-        ldd     ,x++
-        std     fdstep
-        ldd     ,x++
-        sta     fvol
-        stb     fdvol
-        lda     ,x+
-        sta     fnoise
-        bra     fq_s
 fq_mu   ldy     fnotes          a tune's part: a note for each voice
         ldb     ,x+             ($FF: carry on; 0: a rest)
         cmpb    #$FF
@@ -6519,19 +6479,7 @@ Sfx     tsta
         beq     sx_x
         tst     fquiet          (sound off: nothing)
         bne     sx_x
-        tst     pcmok           a sampled one instead?
-        beq     sx_syn
-        jsr     PcmTry
-        bcs     sx_x
-sx_syn  pshs    d,x,y,cc
-        jsr     SndStop         (what's playing stops now: no FIRQ
-        clr     fmus            touches its state after this)
-        clr     fvol2
-        deca
-        lsla
-        ldx     #sfxtab
-        ldx     a,x
-        bra     sx_go
+        jmp     PcmTry          its sample (every sound has one)
 * Music: play the tune at X, once (over and over if it ends with $FF); SndOff
 * stops it), B semitones lower than written
 Music   tst     fquiet
@@ -6544,11 +6492,6 @@ Music   tst     fquiet
         addd    #notes
         std     fnotes
         stx     floop
-        lda     #1
-        sta     fmus
-        ldd     #0
-        std     fdstep
-        sta     fnoise
         lda     #MDV1
         sta     fdvol
         lda     #MDV2
@@ -6584,57 +6527,6 @@ sn_hit  jsr     Sfx
 sn_x    puls    d,y,pc
 
 * --- sfx begin (generated by tools/sfx.py) ---
-* each sound: parts of ticks, step, step change, volume, volume
-* drop, noise; 0 ends it
-sfxtab  fdb     sx_creak,sx_creak,sx_hurt,sx_pickup,sx_step,sx_rattle,sx_thud,sx_knock,sx_hit,sx_swish,sx_hurt,sx_dies,sx_pickup,sx_found,sx_fizzle,sx_step
-sx_creak
-        fcb     6,24,117,255,12,84,4,0
-        fcb     5,18,192,0,209,76,4,0
-        fcb     12,22,212,255,30,68,4,0
-        fcb     0
-sx_rattle
-        fcb     3,195,172,0,0,108,24,1
-        fcb     3,0,21,0,0,0,0,0
-        fcb     3,195,172,0,0,108,24,1
-        fcb     3,0,21,0,0,0,0,0
-        fcb     5,163,15,0,0,96,20,1
-        fcb     0
-sx_thud
-        fcb     12,7,86,255,178,120,8,0
-        fcb     0
-sx_knock
-        fcb     4,13,11,255,48,108,28,0
-        fcb     6,0,21,0,0,0,0,0
-        fcb     4,13,11,255,48,108,28,0
-        fcb     0
-sx_hit
-        fcb     5,130,115,239,178,120,20,1
-        fcb     8,10,153,255,73,96,12,0
-        fcb     0
-sx_swish
-        fcb     15,73,96,11,106,48,4,1
-        fcb     0
-sx_hurt
-        fcb     18,19,145,255,82,120,8,0
-        fcb     0
-sx_dies
-        fcb     32,34,62,255,21,112,4,0
-        fcb     0
-sx_pickup
-        fcb     7,71,191,0,0,88,4,0
-        fcb     12,107,159,0,0,88,8,0
-        fcb     0
-sx_found
-        fcb     7,53,207,0,0,88,4,0
-        fcb     7,71,191,0,0,88,4,0
-        fcb     13,89,175,0,0,88,8,0
-        fcb     0
-sx_fizzle
-        fcb     40,244,151,250,179,80,4,1
-        fcb     0
-sx_step
-        fcb     3,73,96,242,106,24,8,1
-        fcb     0
 * the notes' phase steps, C1 to C6 (0: a rest)
 notes   fdb     0
         fdb     683,723,766,812,860,911,965,1023,1084,1148,1216,1289
@@ -6851,80 +6743,24 @@ pal_lp  lda     ,x+
         rts
 
 
-* PcmChk: did PcmLoad read every sample? (plstage 5)
-PcmChk  lda     plstage
-        cmpa    #5
-        bne     pc_x
-        inc     pcmok
-pc_x    rts
-
-* PcmLoad: read SOUNDS.DAT (the sampled sounds, tools/pcm.py) from the
-* disk the game came from into page PCMPG, through Disk BASIC's DSKCON,
-* first thing at start (BASIC's low RAM is still intact). Track 17
-* holds the FAT (sector 2) and the directory (3-11); a file is a chain
-* of granules, 9 sectors each, two to a track. No Disk BASIC, or no
-* such file, and the game makes do with its synthesized sounds.
-* (Disk BASIC's RAM from $0800 holds what its NMI needs to finish a
-* read, so only its sector buffers at $0600-$07FF are used.)
+* Disk BASIC's DSKCON (the loader reads with it, saving writes):
 DCOPC   equ     $EA             DSKCON: operation (2 read), drive,
 DCDRV   equ     $EB
 DCTRK   equ     $EC             track, sector, buffer, status
 DCSEC   equ     $ED
 DCBPT   equ     $EE
 DCSTA   equ     $F0
-* LoadScr: the game's screen, cleared, with the title's picture on it
-* and an empty bar, where PRESS ANY KEY will be, that fills as the
-* samples load (pl_bar).
-* Disk BASIC's pages go back afterwards: it still has the reading to do
-LoadScr jsr     MapFront        screen A at $6000 (back is 1, B, as
-*                               it loaded)
-        jsr     ToBuffer
-        inc     jrep            (no journal: it loaded as 0)
-        clr     scok
-        clr     rx              all black
-        clr     ry
-        ldd     #160*256+200    (200 lines: the 5th page stays free)
-        std     rw
-        clr     rc
-        jsr     FillRect
-        jsr     WaitVBL         (at the top of a frame)
-        jsr     GimeIni         then show it (the 320 screen, A), and
-*                               only then build the font: it goes in
-*                               BASIC's text screen ($0400), which
-*                               was what showed till now
-        jsr     FontSp
-        jsr     TitlePic
-        lda     #BARX           the bar, empty
-        sta     rx
-        lda     #BARY
-        sta     ry
-        lda     #BARW
-        sta     rw
-        lda     #BARH
-        sta     rh
-        lda     #$55
-        sta     rc
-        jsr     FillRect
-        ldx     #$FFA3          BASIC's pages back
-        lda     #$3B
-ls_pg   sta     ,x+
-        inca
-        cmpa    #$40
-        bne     ls_pg
-        rts
 TSX     equ     32              the title's picture: centred (bytes)
-BARX    equ     TSX+28          the loading bar: where PRESS ANY KEY
-BARY    equ     115             goes (bytes, lines); its lines all in
-BARW    equ     40              the screen's third page, at $A000
-BARH    equ     4               while drawn (slot 5)
-PcmLoad ldd     BTMAG           booted (DUNGEON.BIN): the screen is
-        cmpd    #$A55A          up and the sounds read; else (GAME.BIN
-        beq     pl_bt           LOADMed itself) the loading screen
-        jsr     LoadScr
-pl_bt   ldd     $C000           Disk BASIC starts "DK"
+BARX    equ     TSX+28          the loading bar (the loader's): where
+BARY    equ     115             PRESS ANY KEY goes (bytes, lines)
+BARW    equ     40
+BARH    equ     4
+* DbKeep: what saving needs of Disk BASIC, kept at start while it is
+* still intact (the loader, DUNGEON.BIN, has read the game and the
+* sounds and left the title on the screen)
+DbKeep  ldd     $C000           Disk BASIC starts "DK"
         cmpd    #$444B
         lbne    pl_x
-        inc     plstage         (how far it got: 5 = all read)
         lda     #$37            for saving later: Disk BASIC's own
         sta     $FFA1           page (at $C000) copied to page $37,
         ldx     #$C000          and what its disk routine keeps in
@@ -6949,185 +6785,25 @@ pl_kp   lda     ,x+
         lda     DCDRV
         sta     dbdrv+L2IMG
         inc     dskok+L2IMG
-        ldd     BTMAG           booted: how far the boot got with the
-        cmpd    #$A55A          sounds, and nothing more to read
-        bne     pl_512
-        clr     BTMAG
-        lda     BTMAG+2
-        sta     plstage
-        lbra    pl_x
-pl_512  lda     #$30            512K? (on 128K page $00 is $30 again)
-        sta     $FFA1
-        clr     $2000
-        lda     #PCMPG
-        sta     $FFA1
-        lda     #$A5
-        sta     $2000
-        lda     #$30
-        sta     $FFA1
-        lda     $2000
-        ldb     #$39
-        stb     $FFA1
-        tsta
-        lbne    pl_x
-        inc     plstage
-        ldx     #$0600          the FAT, to $0600 (Disk BASIC's own
-*                               sector buffers, $0600-$07FF: the rest
-*                               of its RAM, the NMI's return among it,
-*                               must be left alone)
-        ldb     #2
-        jsr     pl_rd
-        lbne    pl_x
-        inc     plstage
-        ldb     #3              the directory, a sector at a time
-pl_dir  ldx     #$0700
-        jsr     pl_rd
-        lbne    pl_x
-pl_ent  lda     ,x              (0: deleted; $FF: the end)
-        lbeq    pl_nx
-        inca
-        lbeq    pl_x
-        ldu     #pl_nam
-        pshs    x
-        ldb     #11
-pl_cmp  lda     ,x+
-        cmpa    ,u+
-        lbne    pl_ne
-        decb
-        bne     pl_cmp
-        puls    x
-        inc     plstage
-        pshs    x               found: count its sectors, for the bar
-        ldb     13,x            (9 a granule; the last, from the FAT)
-        ldx     #$0600
-        ldu     #0
-pl_ct   lda     b,x
-        cmpa    #$C0
-        bhs     pl_ct1
-        leau    9,u
-        tfr     a,b
-        bra     pl_ct
-pl_ct1  anda    #$1F
-        leau    a,u
-        cmpu    #NPCMPG*32      (no more than the pages hold)
-        bls     pl_ct2
-        ldu     #NPCMPG*32
-pl_ct2  stu     pltot
-        puls    x
-        ldb     13,x            found: its first granule
-        lda     #PCMPG          into the pages from PCMPG, each at
-        sta     pl_pg           $2000 in turn
-        sta     $FFA1
-        ldy     #$2000
-pl_gr   pshs    b               a granule: its track and sector
-        lsrb
-        cmpb    #17             (track 17, the directory's, skipped)
-        blo     pl_g1
-        incb
-pl_g1   stb     DCTRK
-        lda     ,s
-        anda    #1
-        ldb     #9
-        mul
-        incb
-        stb     DCSEC
-        puls    b
-        ldx     #$0600          what follows it, from the FAT
-        lda     b,x
-        ldb     #9              sectors in it: 9, or for the last
-        cmpa    #$C0            ($C0 + n) n
-        blo     pl_s
-        tfr     a,b
-        andb    #$1F
-pl_s    pshs    a,b
-pl_sec  cmpy    #$4000          a page full: the next
-        blo     pl_s1
-        lda     pl_pg
-        inca
-        cmpa    #PCMPG+NPCMPG   (no more than that)
-        bhs     pl_end
-        sta     pl_pg
-        sta     $FFA1
-        ldy     #$2000
-pl_s1   bsr     pl_bar          the bar, a sector on
-        tfr     y,x
-        ldb     DCSEC
-        bsr     pl_rd1
-        bne     pl_end
-        leay    256,y
-        inc     DCSEC
-        dec     1,s
-        bne     pl_sec
-        puls    a,b
-        tfr     a,b             the next granule
-        cmpa    #$C0
-        blo     pl_gr
-        inc     plstage
-        bra     pl_dn
-pl_end  leas    2,s
-pl_dn   lda     #$39
-        sta     $FFA1
 pl_x    orcc    #$50            (in case DSKCON let interrupts in)
         clr     $FF40           the disk controller quiet: motor off,
         lda     #$3B            no NMI from it; and should one come,
         sta     $FEFD           it returns at once (RTI), as Disk
-        rts                     BASIC's handler won't be there
-pl_ne   puls    x
-pl_nx   leax    32,x
-        cmpx    #$0800
-        lblo    pl_ent
-        ldb     DCSEC
-        incb
-        cmpb    #12
-        lblo    pl_dir
-        bra     pl_x
-* read sector B of track 17 (pl_rd) or of DCTRK (pl_rd1) to X; Z set if
-* all went well
-pl_rd   lda     #17
-        sta     DCTRK
-pl_rd1  stb     DCSEC
-        stx     DCBPT
-        lda     #2
-        sta     DCOPC
-        pshs    x,y,u
-        ldx     $C004
-        jsr     ,x
-        puls    x,y,u
-        tst     DCSTA
+        clr     BTMAG           BASIC's handler won't be there
         rts
-pl_pg   rmb     1
-* pl_bar: a sector more read; the bar grows by BARW/pltot bytes
-* (whole bytes, as the sum passes pltot), drawn in screen A's third
-* page, put in slot 5 a moment (Disk BASIC's page $3D is there)
-pl_bar  ldd     placc
-        addd    #BARW
-pb_lp   cmpd    pltot
-        blo     pb_x
-        subd    pltot
-        pshs    cc,d,x          (no interrupt while BASIC's page is
-        orcc    #$50            out: DSKCON may have let them in)
-        lda     #$32
-        sta     $FFA5
-        ldx     #$6000+BARY*160+BARX
-        ldb     plcol
-        abx
-        lda     #$BB            yellow
-        sta     ,x
-        sta     160,x
-        sta     320,x
-        sta     480,x
-        lda     #$3D
-        sta     $FFA5
-        inc     plcol
-        puls    cc,d,x
-        bra     pb_lp
-pb_x    std     placc
-        rts
-placc   fdb     0
-pltot   fdb     1               (sectors in SOUNDS.DAT, at most what
-plcol   fcb     0               fits: set once it's found)
-plstage fcb     0
-pl_nam  fcc     "SOUNDS  DAT"
+* NoBoot: GAME.BIN started on its own: it needs the loader (the
+* sounds); say so and go back to BASIC
+NoBoot  ldx     #s_noboot
+nob_lp   lda     ,x+
+        beq     nob_x
+        pshs    x
+        ldu     $A002
+        jsr     ,u
+        puls    x
+        bra     nob_lp
+nob_x    rts
+s_noboot fcc    /TYPE LOADM"DUNGEON" TO PLAY/
+        fcb     13,0
 
 
 TitleScreen
@@ -7681,19 +7357,20 @@ imgend
 ********************************************************************
 * Boot: what LOADM"DUNGEON" loads (DUNGEON.BIN, a few sectors). It
 * takes the screen at once (graphics, all black), shows the title's
-* picture with an empty bar (TITLE.DAT: LoadScr's screen, run-length
+* picture with an empty bar (TITLE.DAT: TitlePic's picture, run-length
 * coded by tools/mkimages.py), then reads GAME.BIN (the game, DECB
 * blocks, stored as LOADM would) and, on 512K, SOUNDS.DAT into the
 * samples' pages, itself, through Disk BASIC's DSKCON, the bar filling
 * as the sectors come in. Then it starts the game, with a note at
-* BTMAG: the sounds are in (PcmLoad then only keeps what saving needs).
+* BTMAG: the sounds are in (the game then only keeps, DbKeep, what
+* saving needs of Disk BASIC; started without it, it says so).
 * Everything it draws goes through slot 1 ($2000), so BASIC's own
 * pages, where its interrupt code is (DSKCON may let interrupts in),
 * never leave their places. It runs at BOOTORG, past the one-shot
 * area: no game block loads there (mkimages checks).
 ********************************************************************
 BOOTORG equ     $5B00
-BTMAG   equ     $0400           the note: $A5,$5A, then plstage
+BTMAG   equ     $0400           the note: $A5,$5A
 TITLEN  equ     128*160         TITLE.DAT: the graphics lines 0-127
 BTBAR   equ     $2000+BARY*160+BARX-$4000   the bar, page $32 in slot 1
         org     BOOTORG
@@ -7857,16 +7534,12 @@ bt_s4   std     bt_buf
         leax    -1,x
         stx     bt_n
         bne     bt_s3
-        lda     #5              all read (5, as PcmLoad's plstage)
-        sta     bt_stg
 bt_go   orcc    #$50
         sta     $FFD8           (as LOADM leaves it)
         lda     #$39
         sta     $FFA1
         ldd     #$A55A          the note for the game
         std     BTMAG
-        lda     bt_stg
-        sta     BTMAG+2
         ldx     bt_ex
         jmp     ,x
 * bt_bas: the message at X, by BASIC, and back to it (nothing changed)
@@ -8136,7 +7809,6 @@ bt_ntl  fcc     "TITLE   DAT"
 bt_ngm  fcc     "GAME    BIN"
 bt_nsd  fcc     "SOUNDS  DAT"
 bt_s1   fcb     $39             what slot 1 holds for the load
-bt_stg  fcb     0               how far (as plstage)
 bt_barf fcb     0               the bar on
 bt_fc   fcb     0               sectors, for the torches
 bt_acc  fdb     0
@@ -9494,8 +9166,6 @@ GrowlD  jsr     Rand            the next in 1.5-3.6 s
         andb    #127
         addb    #90
         stb     gcd
-        tst     pcmok
-        beq     gl_none
         tst     fpcm            (something playing: not now)
         bne     gl_none
         tst     fvol
@@ -9612,16 +9282,13 @@ Growl   dec     gcd
 gr_x    rts
 * WakeSnd: A = a monster's object byte: it has just woken to hunt
 * you, and makes its noise, loud (keeps all)
-WakeSnd tst     pcmok
-        beq     ws_x
-        pshs    d
+WakeSnd pshs    d
         anda    #$0F
         tfr     a,b
         addb    #11
         clr     pvol
         jsr     PcmPlay
-        puls    d
-ws_x    rts
+        puls    d,pc
 * FirqP: the FIRQ while a sample plays, one level each time. The
 * sample's page goes in at $2000 for a moment (this is never what was
 * interrupted: it runs below the stack); its address and its volume

@@ -62,18 +62,22 @@ print('page $34 (level generator): %d bytes used, %d free'%(S['far34top']-0xC100
 print('blocks',['$%04X-$%04X'%(a,a+len(g)-1) for a,g in blocks])
 open(OUT+'DUNGEON.BIN','wb').write(binf)
 open(OUT+'GAME.BIN','wb').write(gamef)
-# TITLE.DAT: the loading screen's graphics lines 0-127 as LoadScr draws
-# them (in the test emulator), run-length coded for the boot: n 0-127,
+# TITLE.DAT: the loading screen's graphics lines 0-127: the title's
+# picture as TitlePic draws it (in the test emulator) and an empty bar, run-length coded for the boot: n 0-127,
 # a run of n+1 of the next byte; n 128-255, n-127 bytes as they are
 def title_dat():
     import loadgame
     from emu import CPU
     c=CPU(bytearray(65536),lambda col:0x7F,mmu=True)
     loadgame.start(c,OUT+'GAME.BIN')
-    c.s=0x0D00; c.push(0); c.push(0); c.pc=S['LoadScr']; n=0
-    while c.pc!=0:
-        c.step(); n+=1
-        assert n<5_000_000, 'LoadScr runaway at $%04X'%c.pc
+    c.wr(S['jrep'],1)                       # (no journal)
+    for r in ('MapFront','ToBuffer','FontSp','TitlePic'):
+        c.s=0x0D00; c.push(0); c.push(0); c.pc=S[r]; n=0
+        while c.pc!=0:
+            c.step(); n+=1
+            assert n<5_000_000, '%s runaway at $%04X'%(r,c.pc)
+    for y in range(S['BARY'],S['BARY']+S['BARH']):   # the empty bar
+        for x in range(S['BARX'],S['BARX']+S['BARW']): c.phys[0x60000+y*160+x]=0x55
     scr=bytes(c.phys[0x60000:0x60000+S['TITLEN']])
     out=bytearray(); i=0; lit=bytearray()
     def flush():

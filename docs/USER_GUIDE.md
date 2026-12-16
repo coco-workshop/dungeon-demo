@@ -25,18 +25,18 @@ You are an adventurer with a torch, a dagger and 30 hit points, at the top of a 
 
 ## Getting started
 
-Dungeon Escape needs a **Tandy Color Computer 3 with 128K** or more, or an emulator set up as one.
+Dungeon Escape needs a **Tandy Color Computer 3 with 512K** or more, or an emulator set up as one. On a 128K machine it says so and goes back to BASIC.
 
 | How | What to do |
 |---|---|
 | Disk | Mount [`release/DUNGEON.DSK`](../release/DUNGEON.DSK) in drive 0, then type `LOADM"DUNGEON"`. It starts by itself. |
-| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb`, mount the disk and `LOADM"DUNGEON"`. 128K plays the game; `-ram 512` also gives the sampled sounds. |
+| XRoar | Choose a CoCo 3 and an RGB monitor: `-machine coco3 -tv-input rgb`, with `-ram 512`, mount the disk and `LOADM"DUNGEON"`. |
 
 The title screen plays a slow, dark tune and waits for a key. How long you take to press it shuffles the dice, so every game is different. A screen then shows *Level 1*; press a key again to enter the dungeon.
 
-**Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. On a CoCo 3 with **512K**, started from the disk, these are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. On 128K the sounds are simpler, and there are no monster noises. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. The [game menu](#the-game-menu) turns all sound off or on.
+**Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. They are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. The [game menu](#the-game-menu) turns all sound off or on.
 
-On a 512K machine the game reads its sounds from the disk as it starts, which takes a few seconds from a floppy (a little longer in some emulators); meanwhile the title picture shows, with a yellow bar filling under it. If it can't, the message log says so: "Sound samples not loaded", with a number for how far it got (0: no Disk BASIC, 1: not 512K, 2 to 4: the disk couldn't be read or the file is missing).
+The game reads itself and its sounds from the disk as it starts, which takes a while from a floppy (half a minute or so); meanwhile the title picture shows, with a yellow bar filling under it. If something is missing, it says so and goes back to BASIC: "DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING" or "DISK ERROR". (`LOADM"GAME"` on its own only says to use `LOADM"DUNGEON"`.)
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 
@@ -214,7 +214,6 @@ The drive runs for a moment each time, the sound stops while it does, and **SAVI
 | There's no saved game yet. | Nothing has been saved on this disk, or it was saved by a different version of the game. |
 | Disk error. | The disk couldn't be read or written: is it write-protected, or out of the drive? If a load fails part way, a new game starts. |
 | No DUNGEON.SAV on the disk. | The disk in the drive isn't the game's disk. |
-| Needs Disk BASIC. | The game was started without Disk BASIC (from the plain `GAME.BIN`, say), so it can't use the disk. |
 
 ## Tips
 
