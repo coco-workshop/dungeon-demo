@@ -134,7 +134,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 - **You:** a yellow arrow on black, pointing the way you face.
 - **The stairs down.**
-- **A trap you know about:** a red-rimmed pit of spikes.
+- **Traps you know about:** a red-rimmed pit of spikes, a red-rimmed pit of green poison, or a cyan ring (a teleporter).
 - **Doors:** closed, locked (with a gold lock) and open.
 - **A key, a spare torch, a weapon and a healing potion.**
 - **Monsters,** each in its own colour: shown only while you can see them.
@@ -150,12 +150,15 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 - **Spare torches:** see [Your torch](#your-torch).
 - **Healing potions:** a small red flask with a cork. Step on it and you pick it up ("You pick up a healing potion."); you can carry three, and keep them from level to level. Press **P** to drink one, worth 10 hit points (never more than 30): drunk at full health, it's wasted. There's one on every level, and two on the deeper ones.
 - **Weapons:** you start with a **dagger**; better ones are out there to be found. You take a weapon only if it is better than yours ("You leave the dagger." otherwise).
-- **Traps:** hidden spike traps are scattered about.
+- **Traps:** hidden traps are scattered about. There are three kinds, and the deeper ones show up further down:
+  - **Spikes** hurt you once.
+  - **Poison** hurts you a little at a time for a while; your health bar turns purple meanwhile. A healing potion cures it.
+  - **A teleporter** sends you back to where you started the level.
   - **A feeling:** now and then, standing next to a hidden trap, you may get a bad feeling: "Something feels wrong here." It doesn't say where. Searching is how to find out.
   - **Spotting:** as you walk you may spot one ahead, in the torchlight: "You spot a trap ahead!". It isn't likely, and the nearer it is, the better your chance.
   - **Searching:** **S** looks for traps in the four squares around you. It doesn't always find them.
   - **Known traps:** you step around them safely.
-  - **Unknown traps:** stepping on one hurts.
+  - **Unknown traps:** stepping on one springs it. Once sprung, it is a known trap.
 
 ## Secret doors
 

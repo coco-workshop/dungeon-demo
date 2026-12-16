@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # letters -> palette entries (see the palette in dungeon.asm)
 P = {'k': 0, '.': 4, '#': 5, 'y': 11, 'r': 13, 'w': 14, 'W': 10,
-     'g': 12, 'm': 7, 'o': 3, 't': 14, 'G': 2, 's': 6, 'b': 9, 'v': 1}
+     'g': 12, 'm': 7, 'o': 3, 't': 14, 'G': 2, 's': 6, 'b': 9, 'v': 1, 'C': 15}
 
 ICONS = [
     # the player, facing N, E, S, W: a yellow arrow on black
@@ -26,6 +26,10 @@ ICONS = [
     ('mi_st', ['gggggggg', 'kkgggggg', 'kkkkgggg', 'kkkkkkgg', 'kkkkkkkk']),
     # a trap you have found: a red-rimmed pit with spikes
     ('mi_tr', ['rrrrrrrr', 'rWkWkWkr', 'rWkWkWkr', 'rkkkkkkr', 'rrrrrrrr']),
+    # a poison trap found: a red-rimmed pit of green poison
+    ('mi_tp', ['rrrrrrrr', 'rggGggGr', 'rGggGggr', 'rggggGgr', 'rrrrrrrr']),
+    # a teleporter found: a cyan ring
+    ('mi_tt', ['..CCCC..', '.CWWWWC.', 'CW....WC', '.CWWWWC.', '..CCCC..']),
     # doors: closed (two wooden leaves), locked (gold lock), open (frame)
     ('mi_dr', ['wwwkkwww', 'wwwkkwww', 'wwwkkwww', 'wwwkkwww', 'wwwkkwww']),
     ('mi_lk', ['wwwkkwww', 'wwyyyyww', 'wwykkyww', 'wwyyyyww', 'wwwkkwww']),
@@ -86,7 +90,7 @@ def preview(path):
     from PIL import Image
     RGB = {0: (0, 0, 0), 2: (0, 170, 0), 3: (85, 85, 0), 4: (170, 170, 170), 5: (85, 85, 85), 6: (85, 170, 85),
            7: (170, 85, 170), 9: (85, 255, 255), 10: (255, 255, 255), 11: (255, 255, 85), 12: (0, 255, 85),
-           13: (255, 85, 85), 14: (170, 170, 85)}
+           13: (255, 85, 85), 14: (170, 170, 85), 15: (85, 255, 255)}
     S = 8
     im = Image.new('RGB', (len(ICONS) * (8 * S + 8), 5 * S * 2), (40, 40, 40))
     for i, (_, rows) in enumerate(ICONS):

@@ -26,16 +26,16 @@ sp_lp   lda     facing
         blo     sp_1
         cmpa    #O_LOCK
         bls     sp_x            a closed door blocks the view
-sp_1    cmpa    #O_TRAP
+sp_1    jsr     IsHid
         bne     sp_nx
+        inca                    (found: hidden + 1)
+        sta     oval
         lda     dep             a chance of 1 in 2 x (distance + 1)
         inca
         lsla
         jsr     RandN
         tsta
         bne     sp_nx
-        lda     #O_KTRAP
-        sta     oval
         lda     cx
         ldb     cy
         jsr     SetObj
@@ -270,12 +270,18 @@ k_fsk2  lda     #12
         jmp     k_fin
 
 * --- stepped on a hidden trap -------------------------------------
-k_trap  lda     #O_KTRAP        now it is known
+k_trap  inca                    now it is known (hidden + 1)
         sta     oval
+        pshs    a
         lda     posx
         ldb     posy
         jsr     SetObj
-        lda     #4              2-5 damage
+        puls    a
+        cmpa    #O_KPTRP
+        lbeq    k_tpsn
+        cmpa    #O_KTTRP
+        lbeq    k_ttel
+        lda     #4              spikes: 2-5 damage
         jsr     RandN
         adda    #2
         sta     dmg
@@ -772,6 +778,7 @@ IdleT   tst     idleon
         beq     id_ac
         dec     acd
 id_ac   jsr     FoeAtk          the monsters in your square strike
+        jsr     PsnTick         the poison works
         ldx     #hitt           attack indicators time out
         ldb     #3
 id_0    lda     b,x

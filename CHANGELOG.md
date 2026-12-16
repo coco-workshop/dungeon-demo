@@ -5,7 +5,12 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ## [Unreleased]
 
+### Added
+- **Two new kinds of trap.** **Poison** (from level 3): 1 hit point every 3 s for 30 s, the health bar purple meanwhile; a healing potion cures it ("You drink a potion: the poison is gone."). **Teleporters** (from level 5): back to the level's start. From level 3 one trap in 3 is poison; from level 5 one in 3 is poison and one in 3 a teleporter. Each has its own look in the view and its own icon on the map and in the legend (spike traps are SPIKES there now). New object codes (12-15: hidden and found poison traps and teleporters) rather than a kind in `MHP`, which a monster walking over the square would overwrite.
+- The poison's damage draws only the health bar, on both screens (`HpShow`, as the torch's gauge).
+
 ### Changed
+- The trap and poison code lives in low RAM (copied there at start), for room in the main program; the sprites start at `$CFB8` (was `$D000`) to make room for the two new ones.
 - The help page no longer lists L (the map's legend): the map shows that key itself. The lines below it moved up.
 - Built with lwtools 4.26 (the same disk as 4.25 gives).
 

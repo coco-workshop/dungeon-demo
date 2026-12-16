@@ -546,6 +546,8 @@ loglen  fcb     0,0,0,0,0,0,0       characters in each log line
 level   fcb     1
 kills   fcb     0
 regen   fcb     0
+psnn    fcb     0               poisoned: hurts left (0: not poisoned)
+psnc    fcb     0               ...1/60 s to the next
 tick    fdb     0
 seed    fdb     1
 

@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # art letter -> shape colour byte ($01: the monster's own colour)
 COL = {'M': 0x01, 'K': 0x00, 'Y': 0xBB, 'W': 0xAA, 'R': 0xDD, 'T': 0xEE,
        'D': 0x55, 'O': 0x33, 'P': 0x77, 'G': 0x22, 'B': 0xCC, 'S': 0x66,
-       'L': 0x44}
+       'L': 0x44, 'C': 0xFF}
 
 ART = {}
 
@@ -415,6 +415,24 @@ RKKKKKKKKKKKKKKKKKKKKKKR
 RRRRRRRRRRRRRRRRRRRRRRRR
 """
 
+# a poison trap found: a pit of green poison, bubbling
+ART['obpsn'] = """
+RRRRRRRRRRRRRRRRRRRRRRRR
+RBBBBBBBBBBBBBBBBBBBBBBR
+RBBGGBBBBBBGGBBBBBBGGBBR
+RKKKKKKKKKKKKKKKKKKKKKKR
+RRRRRRRRRRRRRRRRRRRRRRRR
+"""
+
+# a teleporter found: a glowing ring on the floor
+ART['obtel'] = """
+...CCCCCCCCCCCCCCCCCC...
+.CCWWWWWWWWWWWWWWWWWWCC.
+.CW..................WC.
+.CCWWWWWWWWWWWWWWWWWWCC.
+...CCCCCCCCCCCCCCCCCC...
+"""
+
 ART['obstair'] = """
 KKKKKKKKKKKKKKKKKKKKKKKK
 KLLLLLLLLLLLLLLLLLLLLLLK
@@ -557,7 +575,7 @@ def main():
 
 PAL = {0x01: None, 0x00: (0, 0, 0), 0x44: (170, 170, 170), 0xBB: (255, 255, 85), 0xAA: (255, 255, 255), 0xDD: (255, 85, 85),
        0xEE: (170, 170, 85), 0x55: (85, 85, 85), 0x33: (85, 85, 0), 0x77: (255, 85, 255),
-       0x22: (0, 170, 0), 0xCC: (0, 255, 0), 0x66: (85, 170, 85)}
+       0x22: (0, 170, 0), 0xCC: (0, 255, 0), 0x66: (85, 170, 85), 0xFF: (85, 255, 255)}
 MCOL = {'shrat': (85, 85, 0), 'shsnk': (170, 170, 85), 'shslm': (0, 255, 0), 'shgob': (0, 170, 0),
         'shskl': (255, 255, 255), 'shorc': (255, 85, 85), 'shtrl': (85, 170, 85),
         'shspd': (0, 0, 0), 'shimp': (255, 85, 255), 'shwrt': (85, 255, 255), 'shvmp': (0, 0, 85)}

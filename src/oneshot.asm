@@ -248,6 +248,14 @@ msgsfx
         fcb     13
         fdb     m_pot
         fcb     13
+        fdb     m_cure
+        fcb     13
+        fdb     m_psn
+        fcb     3
+        fdb     m_tel
+        fcb     14
+        fdb     m_telno
+        fcb     15
         fdb     m_ptake
         fcb     13
         fdb     m_ttake
@@ -277,6 +285,90 @@ msgsfx
         fdb     0
         fcb     0
 * --- sfxmsg end ---
+* --- traps' and poison's code, here in low RAM for room in main -----
+* IsHid: Z set if A is a hidden trap (spikes, poison, teleporter);
+* IsKnw: the same for a trap found. A is kept
+IsHid   cmpa    #O_TRAP
+        beq     ih_x
+        cmpa    #O_PTRAP
+        beq     ih_x
+        cmpa    #O_TTRAP
+ih_x    rts
+IsKnw   cmpa    #O_KTRAP
+        beq     ih_x
+        cmpa    #O_KPTRP
+        beq     ih_x
+        cmpa    #O_KTTRP
+        rts
+* k_tpsn: a poison needle: 1 hit point every 3 s for 30 s (IdleT),
+* the health bar purple meanwhile; a potion cures it
+k_tpsn  lda     #PSNN
+        sta     psnn
+        lda     #PSNGAP
+        sta     psnc
+        lda     #$FE            (the health bar drawn again: its
+        sta     osg1            colour)
+        ldx     #m_psn
+        lda     #13
+        jmp     k_log
+* k_ttel: a teleporter: back to the level's start (1,1), and what is
+* there taken as a step would; with a monster standing there it fails
+k_ttel  lda     #1
+        tfr     a,b
+        jsr     GetObj
+        cmpa    #O_MON
+        blo     k_tt1
+        ldx     #m_telno
+        lda     #11
+        jmp     k_log
+k_tt1   lda     #11
+        ldx     #m_tel
+        jsr     LogLine
+        lda     #1
+        sta     posx
+        sta     posy
+        jmp     k_rg
+
+* PsnTick: poisoned (psnn), a hit point every PSNGAP ticks, drawn on
+* the health bar alone (HpShow); at 0 hit points a redraw (you die);
+* when it wears off, the bar's colour back and a message
+PsnTick tst     psnn
+        beq     ps_x
+        dec     psnc
+        bne     ps_x
+        lda     #PSNGAP
+        sta     psnc
+        lda     hp
+        beq     ps_x
+        deca
+        sta     hp
+        bne     ps_1
+        inc     ievent          (dead: main sees it after the redraw)
+ps_1    jsr     HpShow
+        dec     psnn
+        bne     ps_x
+        lda     #$FE
+        sta     osg1
+        jsr     HpShow
+        ldx     #m_psnx
+        lda     #12
+        jmp     LogLine
+ps_x    rts
+
+* HpShow: the health bar redrawn straight onto both screens (poison:
+* no redraw of the view needed); as TorchShow
+HpShow  pshs    d,x,y,u
+        inc     jrep
+        lda     osg1
+        pshs    a
+        jsr     MapFront
+        jsr     HpPanel
+        puls    a
+        sta     osg1
+        jsr     MapBack
+        jsr     HpPanel
+        dec     jrep
+        puls    d,x,y,u,pc
 lowtop
         dephase
 lowend

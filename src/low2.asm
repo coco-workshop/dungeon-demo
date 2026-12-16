@@ -148,7 +148,7 @@ sn_lp9   ldb     gdir
         cmpa    #O_SECRT
         beq     sn_say9
         ldx     #m_uneasy
-        cmpa    #O_TRAP
+        jsr     IsHid
         beq     sn_say9
         inc     gdir
         lda     gdir
