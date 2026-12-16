@@ -10,7 +10,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ### Added
 - **Two new kinds of trap.** **Poison** (from level 3): 1 hit point every 3 s for 30 s, the health bar purple meanwhile; a healing potion cures it ("You drink a potion: the poison is gone."). **Teleporters** (from level 5): back to the level's start; a monster standing there comes into your square, face to face with you. From level 3 one trap in 3 is poison; from level 5 one in 3 is poison and one in 3 a teleporter. Each has its own look in the view and its own icon on the map and in the legend (spike traps are SPIKES there now). New object codes (12-15: hidden and found poison traps and teleporters) rather than a kind in `MHP`, which a monster walking over the square would overwrite.
-- **Each trap has its own sound:** spikes snap shut as before; poison is a needle's prick and a venomous hiss; a teleporter is a rising, shimmering whoosh with chimes (`trap_poison`, `trap_teleport` in tools/pcm.py; SOUNDS.DAT is 13 pages now).
+- **Each trap has its own sound:** spikes a metal clank (iron on iron, a short inharmonic ring, replacing the snap); poison a bubbling hiss (a fizzing sizzle with bubbles blipping up through it); a teleporter a whirring machine spinning up, its hum climbing and fluttering faster (`trap_spikes`, `trap_poison`, `trap_teleport` in tools/pcm.py; the teleporter at the slower rate, so SOUNDS.DAT stays at 13 pages).
 - The poison's damage draws only the health bar, on both screens (`HpShow`, as the torch's gauge).
 
 ### Changed

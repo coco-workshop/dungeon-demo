@@ -247,52 +247,53 @@ def hurt_blow():
 
 
 def trap_spikes():
-    """a trap springs: a catch snaps and the jaws slam shut, short and
-    hard, with no ring after"""
+    """a spike trap: a metal clank, iron jaws striking iron, a short
+    hard ring of inharmonic partials"""
     r = np.random.default_rng(43)
-    t = t_(0.18); out = np.zeros_like(t)
+    t = t_(0.40); out = np.zeros_like(t)
     def at(sec, x):
         st = int(sec * HI); n = min(len(x), len(out) - st); out[st:st + n] += x[:n]
-    tt = t_(0.04)
-    at(0.0, band(r.standard_normal(len(tt)), 900, 3200) * env(tt, 0.0003, 0.003) * 1.5)
-    tt = t_(0.12)
-    clack = band(r.standard_normal(len(tt)), 600, 3000) * env(tt, 0.0003, 0.008) * 2.2
-    clack += sum(sine(tt, f) * env(tt, 0.0005, 0.012) for f in r.uniform(1500, 3200, 5)) * 0.25
-    clack += sine(tt, 150, 90) * env(tt, 0.001, 0.025) * 0.8
-    at(0.03, clack)
+    for sec, amt in ((0.0, 1.0), (0.045, 0.55)):
+        tt = t_(0.35)
+        hit = band(r.standard_normal(len(tt)), 1200, 3800) * env(tt, 0.0002, 0.006) * 1.4
+        ring = sum(sine(tt, f) * a * env(tt, 0.0005, d) for f, a, d in
+                   ((523, 0.9, 0.10), (1307, 0.7, 0.07), (2141, 0.5, 0.05), (2987, 0.35, 0.035), (3620, 0.2, 0.02)))
+        at(sec, (hit + ring) * amt)
     return out
 
 
 def trap_poison():
-    """a poison trap: a needle's sharp prick, then a venomous hiss that
-    sinks away under a faint, sickly falling tone"""
+    """a poison trap: a bubbling hiss, a fizzing sizzle of thick liquid
+    with bubbles blipping up through it"""
     r = np.random.default_rng(49)
-    t = t_(0.55); out = np.zeros_like(t)
-    def at(sec, x):
-        st = int(sec * HI); n = min(len(x), len(out) - st); out[st:st + n] += x[:n]
-    tt = t_(0.03)
-    at(0.0, band(r.standard_normal(len(tt)), 2500, 3900) * env(tt, 0.0002, 0.004) * 1.6)
-    tt = t_(0.5)
-    hiss = sweep_band(r.standard_normal(len(tt)), tt, [3400, 3000, 2600, 2200], q=1.6)
-    hiss *= np.clip(tt / 0.04, 0, 1) * np.exp(-tt / 0.17)
-    sick = sine(tt, glide(tt, 820, 640, 470, 380)) * np.clip(tt / 0.06, 0, 1) * np.exp(-tt / 0.2) * 0.35
-    at(0.03, hiss * 1.2 + sick)
-    return out
-
-
+    t = t_(0.62); out = np.zeros_like(t)
+    sec = 0.0
+    while sec < 0.5:
+        d = r.uniform(0.025, 0.055)
+        tt = t_(d)
+        f0 = r.uniform(300, 650)
+        f = f0 * (1 + 1.6 * tt / d)                 # a bubble's note rises as it bursts
+        b = np.sin(2 * np.pi * np.cumsum(f) / HI) * np.sin(np.pi * tt / d) ** 1.5
+        st = int(sec * HI); n = min(len(b), len(out) - st)
+        out[st:st + n] += b[:n] * r.uniform(0.5, 0.9) * (1 - sec / 0.8)
+        sec += r.uniform(0.03, 0.08)
+    fizz = (r.random(len(t)) < 0.06) * r.uniform(0.4, 1.2, len(t))
+    am = low(fizz, 250, 1) * 6 + 0.4
+    hiss = band(r.standard_normal(len(t)), 1800, 3700, 2) * am
+    e = np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.25, 0, 1)
+    return out * 0.9 + hiss * e * 0.8
 def trap_teleport():
-    """a teleporter: a rising, shimmering whoosh with a run of bright
-    chimes, then gone"""
+    """a teleporter: a whirring machine spinning up, a buzzing hum that
+    climbs in pitch with its flutter quickening, then dies away"""
     r = np.random.default_rng(50)
-    t = t_(0.75)
-    whoosh = sweep_band(r.standard_normal(len(t)), t, [300, 700, 1500, 2600, 3400], q=1.4)
-    shimmer = 0.55 + 0.45 * np.sin(2 * np.pi * 23 * t)
-    e = np.clip(t / 0.25, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
-    out = whoosh * shimmer * e * 0.9
-    for k, f in enumerate((880, 1175, 1480, 1760, 2350)):
-        st = int((0.12 + k * 0.09) * HI); tt = t[:len(t) - st]
-        out[st:] += (sine(tt, f) + sine(tt, f * 2.01) * 0.3) * env(tt, 0.002, 0.12) * 0.45
-    return out
+    t = t_(0.85)
+    f = glide(t, 90, 160, 260, 380, 430)
+    hum = saw(t, f, 0.01, 51) * 0.6 + sine(t, f * 2) * 0.3
+    rate = glide(t, 14, 24, 38, 52, 60)
+    flutter = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(rate) / HI)
+    air = band(r.standard_normal(len(t)), 700, 2200) * 0.35
+    e = np.clip(t / 0.15, 0, 1) * np.clip((t[-1] - t) / 0.25, 0, 1)
+    return low((hum + air) * flutter * e, 2400, 2)
 
 
 def rattle():
@@ -842,7 +843,7 @@ NPAGES = 16
 # sounds with nothing much above 2-2.5 kHz play slower: less CPU,
 # less memory, the same sound
 SLOW = {'thud': SLOWR, 'whoosh': SLOWR, 'knock': SLOWR, 'gutter': SLOWR, 'creak': SLOWR,
-        'light': SLOWR, 'fizzle': SLOWR, 'slime': SLOWR, 'wraith': SLOWR, 'orc': SLOWR, 'troll': SLOWR}
+        'light': SLOWR, 'fizzle': SLOWR, 'teltrap': SLOWR, 'slime': SLOWR, 'wraith': SLOWR, 'orc': SLOWR, 'troll': SLOWR}
 RATES.update(SLOW)
 
 
@@ -894,7 +895,7 @@ def main():
     print('sounds.snd: %d bytes, %d pages' % (len(out), len(pages)))
 
 
-RESTPEAK = {'light': 0.55, 'ignite': 0.55, 'gutter': 0.4, 'trap_spikes': 0.55, 'knock': 0.45, 'fizzle': 0.35, 'rattle': 0.5}
+RESTPEAK = {'light': 0.55, 'ignite': 0.55, 'gutter': 0.4, 'trap_spikes': 0.7, 'psntrap': 0.6, 'teltrap': 0.6, 'knock': 0.45, 'fizzle': 0.35, 'rattle': 0.5}
 
 
 def rest(out):
