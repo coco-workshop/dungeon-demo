@@ -780,6 +780,7 @@ idleon  rmb     1               1 once a game is under way
 ievent  rmb     1               the world changed while waiting
 gkidle  rmb     1               GetKey last returned an idle event
 itick   rmb     1               ticks (1/60 s) while waiting
+burnc   rmb     1               play frames toward the torch's next unit
 actm    rmb     2               monster types acting this tick
 acd     rmb     1               1/60 s until you can strike again
 mcd     rmb     NMON            ticks to each type's next step

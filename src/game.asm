@@ -620,6 +620,7 @@ VIrq    lda     $FF02           acknowledge it (and the column driven:
         inc     vfrm            (frames, for the pace of moves)
         tst     clkon
         beq     vi_k
+        inc     burnc           (play frames, for the torch: Idle)
         ldx     #clock
         ldb     #60             60 frames, seconds and minutes: carry
 vi_c    inc     ,x              to the next
@@ -758,10 +759,17 @@ id_1    inc     itick
         bne     id_2
         jsr     Flicker
         jsr     HBeat           and the heart beats
-id_2    lda     itick           the torch burns down over time: a
-        anda    #127            unit every 128 ticks (about 2 s);
-        bne     id_2b           its light reaches 4 squares, 3 from
-        lda     fuel            75, 2 from 50, 1 from 25, none at 0
+id_2    pshs    cc              the torch burns down with play time
+        orcc    #$50            (VIrq counts burnc while the clock
+        lda     burnc           runs, drawing included, so moving
+        bpl     id_2a           doesn't slow it): a unit every 128
+        anda    #$7F            frames (about 2 s); its light reaches
+        sta     burnc           4 squares, 3 from 75, 2 from 50, 1
+        puls    cc              from 25, none at 0
+        bra     id_2c
+id_2a   puls    cc
+        bra     id_2b
+id_2c   lda     fuel
         beq     id_2b
         deca
         sta     fuel

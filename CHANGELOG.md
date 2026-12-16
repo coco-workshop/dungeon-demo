@@ -5,6 +5,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ## [Unreleased]
 
+### Fixed
+- The torch burnt only while the game waited for a key, so moving all the time kept it from burning at all (measured in the test emulator: 0 units in 30 s of steady turning, 13 standing still). It now burns with play time, counted by the vertical blank's IRQ (14 and 13 units in the same test).
+
 ### Changed
 - **Assembled with lwasm** (lwtools) instead of the game's own assembler, which always took the longer forms of an instruction: the program is 78 bytes smaller (main memory 107 bytes free, was 105; low RAM 50, the one-shot area 52 and the loader 7 bytes smaller). lwtools is now needed to build; [tools/lwasm.py](tools/lwasm.py) reads its symbols back for the tools.
 - **The source in fifteen files:** `src/dungeon.asm` is the header and the list of `include`s (see TECHNICAL.md).
