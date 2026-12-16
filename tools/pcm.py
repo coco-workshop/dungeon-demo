@@ -556,6 +556,84 @@ def groanclatter():
     return out
 
 
+# --- your death (trials): a scream from the gut --------------------------
+def throat(t, f, seed, rasp=0.4, sub=0.35):
+    """a strained voice: a wavering sawtooth with a growl an octave
+    down (the voice breaking) and a rasp of breath"""
+    v = saw(t, f, 0.05, seed) + saw(t, f / 2, 0.05, seed + 1) * sub
+    return v, band(noise(len(t)), 900, 3600, 2) * rasp
+
+
+def scream_agh():
+    """AAAGH: up, strained, and down, about a second"""
+    t = t_(0.95)
+    f = glide(t, 190, 300, 320, 280, 150)
+    v, br = throat(t, f, 51)
+    am = 1 + 0.35 * np.sin(2 * np.pi * 34 * t)
+    out = voice(v * am, [(800, 1), (1250, 0.7), (2600, 0.25)]) + br
+    return out * np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.35, 0, 1) ** 1.5
+
+
+def scream_fall():
+    """a shorter yell, cut off as you hit the floor"""
+    t = t_(1.0)
+    tt = t[:int(0.6 * HI)]
+    v, br = throat(tt, glide(tt, 210, 330, 300, 240), 52)
+    y = (voice(v, [(780, 1), (1200, 0.7), (2500, 0.25)]) + br) * np.clip(tt / 0.03, 0, 1) * np.clip((0.6 - tt) / 0.06, 0, 1)
+    out = np.zeros_like(t); out[:len(y)] += y * 0.8
+    f = fall(); st = int(0.52 * HI); n = min(len(f), len(t) - st)
+    out[st:st + n] += f[:n] * 1.6
+    return out
+
+
+def scream_choke():
+    """a scream that sinks into a choking gurgle"""
+    t = t_(1.0)
+    f = glide(t, 230, 320, 250, 130, 90)
+    v, br = throat(t, f, 53, 0.3, 0.5)
+    am = 1 + 0.8 * np.clip((t - 0.45) / 0.3, 0, 1) * np.sin(2 * np.pi * 11 * t)
+    # the vowel closes from AH to UH as it goes
+    ah = voice(v, [(800, 1), (1250, 0.7), (2600, 0.2)]); uh = voice(v, [(550, 1), (950, 0.6), (2400, 0.1)])
+    m = np.clip((t - 0.35) / 0.35, 0, 1)
+    out = (ah * (1 - m) + uh * m) * am + br * (1 - 0.6 * m)
+    return out * np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.25, 0, 1)
+
+
+def scream_roar():
+    """a deep cry of agony from the chest, lower and rougher"""
+    t = t_(0.95)
+    f = glide(t, 130, 210, 190, 110)
+    v, br = throat(t, f, 54, 0.5, 0.6)
+    am = 1 + 0.5 * np.sin(2 * np.pi * 26 * t)
+    out = voice(v * am, [(700, 1), (1150, 0.8), (2450, 0.2)]) + br + low(noise(len(t)), 500) * 0.25
+    return out * np.clip(t / 0.04, 0, 1) * np.clip((t[-1] - t) / 0.4, 0, 1) ** 1.3
+
+
+def scream_long():
+    """the long one: a high scream falling away (played slower: 1.4 s)"""
+    t = t_(1.4)
+    f = glide(t, 240, 360, 380, 330, 200, 110)
+    v, br = throat(t, f, 55, 0.35, 0.3)
+    am = 1 + 0.3 * np.sin(2 * np.pi * 30 * t)
+    out = voice(v * am, [(820, 1), (1300, 0.6), (2400, 0.15)]) + br * 0.7
+    return out * np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.6, 0, 1) ** 1.5
+
+
+SCREAMS = {'scream_agh': (scream_agh, 'fast'), 'scream_fall': (scream_fall, 'fast'), 'scream_choke': (scream_choke, 'fast'),
+           'scream_roar': (scream_roar, 'fast'), 'scream_long': (scream_long, 'slow')}
+
+
+def screams(out):
+    """previews of your death scream (trials), at the rate each would
+    play at, as the DAC gives them"""
+    os.makedirs(out, exist_ok=True)
+    for name, (fn, sp) in SCREAMS.items():
+        rate = FAST if sp == 'fast' else SLOWR
+        d = coco(fn(), rate, 0.9)
+        wav(os.path.join(out, name + '.wav'), d, round(rate))
+        print('%-12s %5d samples, %.2f s, fits a page: %s' % (name, len(d), len(d) / rate, len(d) + 1 <= USE))
+
+
 DEATHS = {'fall': fall, 'gasp': gasp, 'crumple': crumple, 'splat': splat, 'collapse': collapse, 'fade': fade, 'clatter': clatter, 'groan': groan, 'sigh': sigh, 'groanclatter': groanclatter}
 
 
@@ -716,6 +794,8 @@ if __name__ == '__main__':
         rest(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'thuds':
         thuds(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == 'screams':
+        screams(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'deaths':
         deaths(sys.argv[2])
     else:
