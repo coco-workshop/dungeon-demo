@@ -8435,7 +8435,7 @@ dm_al   lda     #36
         puls    u
         jsr     PutStr
 dm_na
-        ldd     #69*256+119     and the key for the legend (by the edge line)
+        ldd     #(93-9*3)*256+119   and the key for the legend (ending at 93, by the edge line)
         std     tcol
         lda     #12
         clrb
@@ -8451,7 +8451,7 @@ s_100   fcc     "100"
         fcb     0
 s_pct   fcc     "%"
         fcb     0
-s_leg   fcc     "L LEGEND"
+s_leg   fcc     "L: LEGEND"
         fcb     0
 s_att   fcc     "ATTACKED!"
         fcb     0
@@ -8940,7 +8940,7 @@ legend  fcb     0,3,14
         fdb     mi_po
         fcc     "POTION"
         fcb     0
-        fcb     93-13*3,119,12      (green, ending where L LEGEND does)
+        fcb     93-13*3,119,12      (green, ending where L: LEGEND does)
         fdb     0
         fcc     "ANY KEY: BACK"
         fcb     0
