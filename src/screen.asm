@@ -50,6 +50,7 @@ mv_2    addb    ,s+
         cmpb    #1
         bls     mv_x
 mv_u    lda     UNDER-MAP,x
+        anda    #$0F            (a weapon's type above: UndPut)
 mv_x    rts
 mv_0    clra
         rts

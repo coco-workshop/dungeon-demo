@@ -433,7 +433,7 @@ gp_1    jsr     gp_pot
 gw_1    sta     MHP-MAP,x
 gw_done
 
-        bsr     gn_cnt          monsters: 8 + level, up to 16
+        jsr     gn_cnt          monsters: 8 + level, up to 16
         inc     gcnt
         inc     gcnt
 gm_lp   jsr     RandFree
@@ -473,7 +473,22 @@ gt_lp   jsr     RandFree
         lda     tx
         ldb     ty
         jsr     SetObj
-        dec     gcnt
+        lda     level           spikes; from level 3 one in 3 poison,
+        cmpa    #3              from level 5 one in 3 poison and one
+        blo     gt_n            in 3 a teleporter
+        lda     #3
+        jsr     RandN
+        tsta
+        beq     gt_n
+        ldb     #O_PTRAP
+        deca
+        beq     gt_k
+        lda     level
+        cmpa    #5
+        blo     gt_n            (no teleporters yet: spikes)
+        ldb     #O_TTRAP
+gt_k    stb     OBJ-MAP,x       (SetObj leaves X at the cell)
+gt_n    dec     gcnt
         bne     gt_lp
         rts
 

@@ -14,9 +14,14 @@ DrawStatus jsr     KeyPeek
         sta     ocomp
         lsla                    (in eighths of a turn)
         jsr     Compass
-st_top  lda     hp              --- health, only when it changed
+st_top  bsr     HpPanel         --- health, only when it changed
+st_tch  jsr     TorchPanel      --- the torch, only when it changed
+        lbra    st_bot
+* HpPanel: the heart, the bar and its figure, if hp changed (osg1 $FE:
+* the bar again, for its colour)
+HpPanel lda     hp
         cmpa    osg1
-        lbeq    st_tch
+        lbeq    hpn_x
         ldb     osg1
         sta     osg1
         clr     cdark           (the view may have left it set: the
@@ -38,6 +43,9 @@ st_h1   ldu     #pnlhpi         the bar's inside, then the bar: one
         sta     rw
         lda     #6
         sta     rh
+        ldb     #$77            poisoned: purple
+        tst     psnn
+        bne     st_b1
         ldb     #$CC            green over half, yellow over a
         lda     hp              quarter, red below
         lsla
@@ -59,8 +67,7 @@ st_b2   jsr     st_col          "nn/30" right of it
         jsr     PutNum2
         ldu     #s_max
         jsr     PutStr
-st_tch  bsr     TorchPanel      --- the torch, only when it changed
-        lbra    st_bot
+hpn_x   rts
 * TorchShow: the torch's gauge redrawn straight onto both screens (a
 * unit burnt, the light the same: no redraw of the view needed)
 TorchShow

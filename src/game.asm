@@ -26,16 +26,16 @@ sp_lp   lda     facing
         blo     sp_1
         cmpa    #O_LOCK
         bls     sp_x            a closed door blocks the view
-sp_1    cmpa    #O_TRAP
+sp_1    jsr     IsHid
         bne     sp_nx
+        inca                    (found: hidden + 1)
+        sta     oval
         lda     dep             a chance of 1 in 2 x (distance + 1)
         inca
         lsla
         jsr     RandN
         tsta
         bne     sp_nx
-        lda     #O_KTRAP
-        sta     oval
         lda     cx
         ldb     cy
         jsr     SetObj
@@ -270,12 +270,18 @@ k_fsk2  lda     #12
         jmp     k_fin
 
 * --- stepped on a hidden trap -------------------------------------
-k_trap  lda     #O_KTRAP        now it is known
+k_trap  inca                    now it is known (hidden + 1)
         sta     oval
+        pshs    a
         lda     posx
         ldb     posy
         jsr     SetObj
-        lda     #4              2-5 damage
+        puls    a
+        cmpa    #O_KPTRP
+        lbeq    k_tpsn
+        cmpa    #O_KTTRP
+        lbeq    k_ttel
+        lda     #4              spikes: 2-5 damage
         jsr     RandN
         adda    #2
         sta     dmg
@@ -772,6 +778,7 @@ IdleT   tst     idleon
         beq     id_ac
         dec     acd
 id_ac   jsr     FoeAtk          the monsters in your square strike
+        jsr     PsnTick         the poison works
         ldx     #hitt           attack indicators time out
         ldb     #3
 id_0    lda     b,x
@@ -1244,9 +1251,7 @@ mm_fd2  ldb     mfd
         ldy     #foehm
         lda     HOME-MAP,x
         sta     b,y
-        lda     UNDER-MAP,x
-        sta     OBJ-MAP,x
-        clr     UNDER-MAP,x
+        jsr     UndGet          what it stood on, back
         lda     #13             "THE <MONSTER> IS UPON YOU!"
         jsr     LogStart
         ldx     #m_the
@@ -1286,8 +1291,7 @@ mm_x    rts
 * MoveMon: move the monster on square mcel to square mnb (X = that
 * square's map cell): what is under it, its hit points and its home
 * go with it
-MoveMon lda     OBJ-MAP,x       the new square: keep what is there
-        sta     UNDER-MAP,x
+MoveMon jsr     UndPut          the new square: keep what is there
         pshs    x
         ldd     mcel            the old square: put back what was
         addd    #MAP            under it
@@ -1300,9 +1304,7 @@ MoveMon lda     OBJ-MAP,x       the new square: keep what is there
         ldb     mdir            kept relative to the monster)
         jsr     HomeMv
         sta     mhome
-        lda     UNDER-MAP,x
-        sta     OBJ-MAP,x
-        clr     UNDER-MAP,x
+        jsr     UndGet
         puls    x
         lda     tmp1
         sta     OBJ-MAP,x
@@ -1462,8 +1464,7 @@ ej_lp   ldx     #foeo
         addd    ejp
         bsr     EjFree
         bne     ej_nx           (nowhere: it stays, rare)
-ej_put  lda     OBJ-MAP,x       (X = the map cell) keep what is there
-        sta     UNDER-MAP,x
+ej_put  jsr     UndPut          (X = the map cell) keep what is there
         ldy     #foeo
         ldb     ejs
         lda     b,y

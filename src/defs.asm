@@ -33,8 +33,8 @@ DSTK    equ     HOME+NCELL      queue / stack (576 entries) up to $6000
 MAXHP   equ     30
 LASTLV  equ     10              the stairs on this level lead out: you win
 O_STAIR equ     1               objects: stairs down
-O_TRAP  equ     2               hidden trap
-O_KTRAP equ     3               trap already found
+O_TRAP  equ     2               hidden spike trap (2-5 hit points)
+O_KTRAP equ     3               spike trap already found
 O_DOOR  equ     4               closed door (walk into it to open)
 O_LOCK  equ     5               locked door (needs a key)
 O_KEY   equ     6               key lying on the floor
@@ -44,6 +44,12 @@ O_WPN   equ     9               weapon (its type is kept in MHP)
 O_SECRT equ     10              secret door: on a rock square, which
 *                               looks and acts as wall until found
 O_POT   equ     11              healing potion (+POTHP hit points)
+O_PTRAP equ     12              hidden poison trap (1 hit point every
+O_KPTRP equ     13              PSNGAP, PSNN times), found
+O_TTRAP equ     14              hidden teleporter (back to the start),
+O_KTTRP equ     15              found (a trap found: hidden one + 1)
+PSNGAP  equ     180             poison: 1 hit point every 3 s,
+PSNN    equ     10              10 times (30 s)
 POTHP   equ     10
 ATKGAP  equ     60              a monster in your square strikes at most
 ATKHOLD equ     30              every 60/60 s, the first 30/60 s after it

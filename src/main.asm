@@ -138,6 +138,7 @@ NewGame lda     #MAXHP
         clr     kills
         clr     steps
         clr     regen
+        clr     psnn            (not poisoned)
         ldd     #0              the clock from 0
         std     clock
         std     clock+2
@@ -301,9 +302,7 @@ k_nomid jsr     Eject           those in your square stay behind
         lda     HOME-MAP,x
         ldy     #foehm
         sta     b,y
-        lda     UNDER-MAP,x
-        sta     OBJ-MAP,x
-        clr     UNDER-MAP,x
+        jsr     UndGet          what it stood on, back
 km_nm   lda     tx
         sta     posx
         lda     ty
@@ -328,7 +327,7 @@ k_rg    lda     posx            what is on the new square?
         jsr     GetObj
         cmpa    #O_STAIR        the stairs: SPACE takes them
         beq     k_onst
-        cmpa    #O_TRAP
+        jsr     IsHid           a hidden trap springs
         lbeq    k_trap
         cmpa    #O_KEY
         lbeq    k_key
@@ -338,7 +337,7 @@ k_rg    lda     posx            what is on the new square?
         lbeq    k_wpn
         cmpa    #O_POT
         lbeq    k_pot
-        cmpa    #O_KTRAP
+        jsr     IsKnw           a trap found: stepped round
         bne     k_plain
         ldx     #m_avoid
         bra     k_ok
@@ -519,6 +518,12 @@ k_drink tst     pots
 k_pt1   sta     hp
         ldx     #m_pot
         lda     #12
+        tst     psnn            poisoned: cured too
+        lbeq    k_log
+        clr     psnn
+        ldb     #$FE            (the bar's colour back)
+        stb     osg1
+        ldx     #m_cure
         jmp     k_log
 k_dr0   ldx     #m_nopot
         lda     #10
@@ -565,14 +570,14 @@ ks_lp   lda     gdir
         jsr     GetObj          (B = ty)
         cmpa    #O_SECRT
         beq     ks_sec
-        cmpa    #O_TRAP
+        jsr     IsHid
         bne     ks_nx
+        inca                    (found: hidden + 1)
+        sta     oval
         lda     #2              1 in 2 chance to find each one
         jsr     RandN
         tsta
         beq     ks_nx
-        lda     #O_KTRAP
-        sta     oval
         lda     tx
         ldb     ty
         jsr     SetObj

@@ -159,8 +159,8 @@ def map_icons():
     import mapicons as MI
     c = C.boot(); P = C.pal(c)
     # one monster stands for them all: the guide doesn't show them
-    names = ['you', '', '', '', 'stairs', 'trap', 'door', 'locked', 'open', 'key', 'torch', 'weapon',
-             'potion', 'a monster', '', '', '', '', '', '', '', '', '', '', '', '']
+    names = ['you', '', '', '', 'stairs', 'spikes', 'poison', 'teleporter', 'door', 'locked', 'open', 'key',
+             'torch', 'weapon', 'potion', 'a monster'] + [''] * 12
     icons = [ic for i, ic in enumerate(MI.ICONS) if names[i]]
     labels = [n for n in names if n]
     SX, SY, CW = 8, 12, 96

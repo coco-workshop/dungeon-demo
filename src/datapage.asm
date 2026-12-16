@@ -279,21 +279,15 @@ hlp1
         fcc     "THIS HELP"
         fcb     0
         fcb     4,81,7
-        fcc     "L"
-        fcb     0
-        fcb     40,81,12
-        fcc     "THE MAP'S LEGEND (WITH THE MAP UP)"
-        fcb     0
-        fcb     4,90,7
         fcc     "ENTER BREAK"
         fcb     0
-        fcb     40,90,12
+        fcb     40,81,12
         fcc     "MENU: SAVE, LOAD, OPTIONS; PAUSE"
         fcb     0
-        fcb     4,99,7
+        fcb     4,90,7
         fcc     "P  T"
         fcb     0
-        fcb     40,99,12
+        fcb     40,90,12
         fcc     "DRINK A POTION; LIGHT A TORCH"
         fcb     0
         fcb     156-46*3,119,12     (green, at the right: as the map's keys)
@@ -395,7 +389,7 @@ lf_x    rts
 
 * the icon for each object (0: none, just floor)
 mapicn  fdb     0,mi_st,0,mi_tr,mi_dr,mi_lk,mi_ky,mi_op,mi_to,mi_wp,0
-        fdb     mi_po
+        fdb     mi_po,0,mi_tp,0,mi_tt
 
 * MapPg: DrawMap's work, here in the view data page with its icons.
 * Also counts the open squares, and those seen, for the caption.
@@ -451,7 +445,7 @@ dm_c3
         mul
         addd    #mi_m0
         bra     dm_ic
-dm_obj  cmpa    #O_POT
+dm_obj  cmpa    #O_KTTRP
         bhi     dm_flr
         lsla
         ldx     #mapicn
@@ -978,7 +972,7 @@ legend  fcb     0,3,14
         fcb     0
         fcb     0,36,10
         fdb     mi_tr
-        fcc     "TRAP"
+        fcc     "SPIKES"
         fcb     0
         fcb     0,46,10
         fdb     mi_dr
@@ -1060,6 +1054,14 @@ legend  fcb     0,3,14
         fdb     mi_po
         fcc     "POTION"
         fcb     0
+        fcb     64,66,10
+        fdb     mi_tp
+        fcc     "POISON"
+        fcb     0
+        fcb     64,76,10
+        fdb     mi_tt
+        fcc     "TELEPORT"
+        fcb     0
         fcb     93-13*3,119,12      (green, ending where L: LEGEND does)
         fdb     0
         fcc     "ANY KEY: BACK"
@@ -1079,6 +1081,10 @@ mi_st   fcb     $CC,$CC,$CC,$CC,$00,$CC,$CC,$CC,$00,$00
         fcb     $CC,$CC,$00,$00,$00,$CC,$00,$00,$00,$00
 mi_tr   fcb     $DD,$DD,$DD,$DD,$DA,$0A,$0A,$0D,$DA,$0A
         fcb     $0A,$0D,$D0,$00,$00,$0D,$DD,$DD,$DD,$DD
+mi_tp   fcb     $DD,$DD,$DD,$DD,$DC,$C2,$CC,$2D,$D2,$CC
+        fcb     $2C,$CD,$DC,$CC,$C2,$CD,$DD,$DD,$DD,$DD
+mi_tt   fcb     $44,$FF,$FF,$44,$4F,$AA,$AA,$F4,$FA,$44
+        fcb     $44,$AF,$4F,$AA,$AA,$F4,$44,$FF,$FF,$44
 mi_dr   fcb     $EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0
         fcb     $0E,$EE,$EE,$E0,$0E,$EE,$EE,$E0,$0E,$EE
 mi_lk   fcb     $EE,$E0,$0E,$EE,$EE,$BB,$BB,$EE,$EE,$B0
@@ -1138,6 +1144,14 @@ m_nopot fcc     "You have no potion to drink."
 m_open  fcc     "You open the door."
         fcb     0
 m_close fcc     "You close the door."
+        fcb     0
+m_psn   fcc     "A poison needle! You are poisoned."
+        fcb     0
+m_cure  fcc     "You drink a potion: the poison is gone."
+        fcb     0
+m_psnx  fcc     "The poison wears off."
+        fcb     0
+m_tel   fcc     "A teleporter! You are back at the start."
         fcb     0
 m_locked fcc    "The door is locked. Find a key."
         fcb     0

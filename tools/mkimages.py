@@ -53,9 +53,9 @@ assert S['ramend']<=S['IMGORG'], 'program runs into the one-shot area: $%04X'%S[
 assert S['data2end']<=S['SPRPG'] and S['sprtop']<=0xE000, 'view work page full'
 assert S['low2top']<=0x0D80, 'LOW2 runs past $0D80: $%04X'%S['low2top']
 assert S['low3top']<=S['JBUF'], 'LOW3 runs into the journal: $%04X'%S['low3top']
-assert S['far6top']<=0xE000, 'the split code runs past the view work page: $%04X'%S['far6top']
+assert S['spr2top']<=0xE000, 'the split code and sprites2 run past the view work page: $%04X'%S['spr2top']
 assert S['sprtop']==S['SVPG']-0x2000, 'the save page must follow the sprites'
-print('LOW3 ends $%04X (%d bytes free); view work page %d bytes free'%(S['low3top'],S['JBUF']-S['low3top'],0xE000-S['far6top']))
+print('LOW3 ends $%04X (%d bytes free); view work page %d bytes free'%(S['low3top'],S['JBUF']-S['low3top'],0xE000-S['spr2top']))
 assert S['ramend']<=S['MAP'], 'program + variables run into the map: end $%04X'%S['ramend']
 print('program + variables end $%04X (map at $%04X, %d bytes free)'%(S['ramend'],S['MAP'],S['MAP']-S['ramend']))
 print('page $34 (level generator): %d bytes used, %d free'%(S['far34top']-0xC100,0xE000-S['far34top']))

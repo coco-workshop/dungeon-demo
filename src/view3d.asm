@@ -347,6 +347,7 @@ CStat   cmpa    #MAPW
         cmpa    #O_MON          a monster: what it stands on
         blo     cs_0
         lda     UNDER-MAP,x
+        anda    #$0F            (a weapon's type above: UndPut)
 cs_0    cmpa    #O_DOOR
         beq     cs_2
         cmpa    #O_LOCK
@@ -1303,7 +1304,7 @@ qsp_sn  ldd     4,u             bottom row, cell width
         jsr     GetObj
         sta     oitem
         tst     cdark
-        bne     qsp_mon
+        lbne    qsp_mon
         cmpa    #O_STAIR
         bne     qsp_1b
         ldu     #obstair
@@ -1318,10 +1319,16 @@ qsp_1b   cmpa    #O_KEY
         sta     fihgt
         ldb     #4
         jmp     FloorItem
-qsp_2    cmpa    #O_KTRAP
+qsp_2    ldu     #obtrap
+        cmpa    #O_KTRAP
+        beq     qsp_2t
+        ldu     #obpsn
+        cmpa    #O_KPTRP
+        beq     qsp_2t
+        ldu     #obtel
+        cmpa    #O_KTTRP
         bne     qsp_3
-        ldu     #obtrap
-        lda     #20
+qsp_2t   lda     #20
         sta     fihgt
         ldb     #8
         jmp     FloorItem
