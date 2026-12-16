@@ -39,7 +39,7 @@ In XRoar, select a CoCo 3 and an RGB monitor (`-machine coco3 -tv-input rgb`). `
 |---|---|
 | ↑ / ↓ | walk forward / step back (walk into a monster's square to fight it) |
 | ← / → | turn left / right |
-| Space | attack the monster on the side of your square you face; with none in your square, open or unlock the door ahead, or go down the stairs you stand on |
+| Space | attack the monster on the side of your square you face; with none in your square, open, close or unlock the door ahead, or go down the stairs you stand on |
 | S | search for traps and secret doors |
 | P | drink a healing potion |
 | T | light a spare torch |

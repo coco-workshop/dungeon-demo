@@ -258,7 +258,7 @@ hlp1
         fcc     "SPACE"
         fcb     0
         fcb     40,45,12
-        fcc     "FIGHT; OPEN, UNLOCK; TAKE STAIRS"
+        fcc     "FIGHT; DOORS, LOCKS; STAIRS"
         fcb     0
         fcb     4,54,7
         fcc     "S"
@@ -1136,6 +1136,8 @@ m_pfull fcc     "You can't carry another potion."
 m_nopot fcc     "You have no potion to drink."
         fcb     0
 m_open  fcc     "You open the door."
+        fcb     0
+m_close fcc     "You close the door."
         fcb     0
 m_locked fcc    "The door is locked. Find a key."
         fcb     0

@@ -214,6 +214,8 @@ pcmof   fcb     0,22,23,25,29,30,26,5,27,1,4,24,10,6,9,28,7,31
 msgsfx
         fdb     m_open
         fcb     1
+        fdb     m_close
+        fcb     1
         fdb     m_unlock
         fcb     2
         fdb     m_locked

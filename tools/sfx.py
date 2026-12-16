@@ -49,7 +49,7 @@ SFX = {
 # clang by the monster, and a step is either footstep in turn (PcmTry).
 PCM = {'light': 29, 'gutter': 30, 'creak': 22, 'unlock': 23, 'hurt': 24, 'trap': 25, 'rattle': 26, 'knock': 27, 'fizzle': 28, 'hit': 1, 'swish': 4, 'thud': 5, 'pickup': 6, 'step': 7, 'found': 9, 'dies': 10, 'scream': 31}
 # the message that plays each (see LogPut)
-MSG = [('m_open', 'creak'), ('m_unlock', 'unlock'), ('m_locked', 'rattle'), ('m_lockdu', 'rattle'), ('m_shut', 'thud'), ('m_bump', 'thud'),
+MSG = [('m_open', 'creak'), ('m_close', 'creak'), ('m_unlock', 'unlock'), ('m_locked', 'rattle'), ('m_lockdu', 'rattle'), ('m_shut', 'thud'), ('m_bump', 'thud'),
        ('m_hollow', 'knock'), ('m_youhit', 'hit'), ('m_swing', 'swish'), ('m_ymiss', 'swish'), ('m_miss', 'swish'),
        ('m_hits', 'hurt'), ('m_trap', 'trap'), ('m_dies', 'dies'), ('m_key', 'pickup'),
        ('m_take', 'pickup'), ('m_pot', 'pickup'), ('m_ptake', 'pickup'), ('m_ttake', 'pickup'), ('m_torch', 'light'), ('m_secret', 'found'), ('m_found', 'found'),

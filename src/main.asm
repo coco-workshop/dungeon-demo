@@ -389,6 +389,14 @@ k_door  lda     #O_OPEN         the door opens and stays open
         ldx     #m_open
         lda     #10
         jmp     k_log
+k_close lda     #O_DOOR         an open door ahead: SPACE shuts it
+        sta     oval
+        lda     tx
+        ldb     ty
+        jsr     SetObj
+        ldx     #m_close
+        lda     #10
+        jmp     k_log
 k_shut  ldx     #m_shut         walking into a shut door: it stays
         lda     #10             shut (SPACE opens it)
         jmp     k_log
@@ -399,8 +407,9 @@ k_lock  ldx     #m_locked       walking into a locked door: it stays
         ldx     #m_lockdu
         jmp     k_log
 * k_space: SPACE with nothing to fight ahead and not on the stairs:
-* the door ahead opened, or unlocked with a key (still shut: SPACE
-* again opens it); a monster in your square blocks both. Anything
+* the door ahead opened (or, open, shut again), or unlocked with a key
+* (still shut: SPACE again opens it); a monster in your square blocks
+* them all. Anything
 * else: a swing at empty air
 k_space lda     facing
         ldx     #dirx
@@ -415,6 +424,8 @@ k_space lda     facing
         jsr     GetObj          (B = ty)
         cmpa    #O_DOOR
         beq     k_sp1
+        cmpa    #O_OPEN
+        beq     k_sp1
         cmpa    #O_LOCK
         lbne    ka_sw
 k_sp1   ldx     #foeo           a monster in your square: not now
@@ -426,6 +437,8 @@ k_sp2   tst     b,x
         blo     k_sp2
         cmpa    #O_DOOR
         lbeq    k_door
+        cmpa    #O_OPEN
+        beq     k_close
         ldx     #m_locked
         tst     keys
         beq     k_ul1

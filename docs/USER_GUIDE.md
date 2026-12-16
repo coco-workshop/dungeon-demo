@@ -63,7 +63,7 @@ The top of the screen is pictures, the bottom is text: the view and the panel ab
 | **↑** | Walk forward. Walking into a monster's square puts you face to face with it; a door stops you until you open it. |
 | **↓** | Step back, without turning round. |
 | **←** / **→** | Turn left / right on the spot. |
-| **Space** | Attack the monster on the side of your square that you face. With no monster in your square: open the door ahead, unlock a locked one (with a key), or, standing on the stairs, go down them. |
+| **Space** | Attack the monster on the side of your square that you face. With no monster in your square: open (or close) the door ahead, unlock a locked one (with a key), or, standing on the stairs, go down them. |
 | **S** | Search the four squares around you for traps and secret doors. |
 | **P** | Drink a healing potion. |
 | **T** | Light a spare torch. |
@@ -144,7 +144,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 ![Things you will find](images/guide_things.png?v=0.26.0)
 
 - **Stairs down:** stand on them and press **SPACE** to go down to the next level ("Stairs! SPACE takes them." when you step on). You can walk past them. A monster in your square must be fought off first: it blocks the way.
-- **Doors:** wooden, with a barred window and an iron knob. Face one and press **SPACE** to open it ("The door is shut. SPACE opens it." if you walk into it).
+- **Doors:** wooden, with a barred window and an iron knob. Face one and press **SPACE** to open it ("The door is shut. SPACE opens it." if you walk into it), and **SPACE** again to close it. Monsters can't get through a shut door.
 - **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. SPACE unlocks it."). Face it and press **SPACE** to unlock it, using up a key, then **SPACE** again to open it. A monster in your square must be fought off before you can open or unlock a door, or take the stairs. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The panel shows how many you hold.
 - **Spare torches:** see [Your torch](#your-torch).
