@@ -304,8 +304,6 @@ kt_f    tst     b,x
 kt_b    leas    2,s             (nor here: "... blocks your way!")
         jmp     km_blk
 kt_x    rts
-m_stdn  fcc     "Stairs! SPACE takes them."
-        fcb     0
 low3top
         dephase
 low3end

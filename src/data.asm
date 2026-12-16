@@ -417,23 +417,11 @@ m_out   fcc     "Your torch burns out. It is dark!"
         fcb     0
 m_torch fcc     "You light a fresh torch."
         fcb     0
-m_lockdu fcc    "The door is locked. SPACE unlocks it."
-        fcb     0
-m_shut  fcc     "The door is shut. SPACE opens it."
-        fcb     0
 m_ttake fcc     "You pick up a spare torch."
-        fcb     0
-m_tfull fcc     "You can't carry another torch."
-        fcb     0
-m_notor fcc     "You have no spare torch."
         fcb     0
 m_pot   fcc     "You drink a healing potion."
         fcb     0
 m_ptake fcc     "You pick up a healing potion."
-        fcb     0
-m_pfull fcc     "You can't carry another potion."
-        fcb     0
-m_nopot fcc     "You have no potion to drink."
         fcb     0
 m_take  fcc     "You take the "
         fcb     0
@@ -450,12 +438,6 @@ wn_axe  fcc     "axe"
 wdmg    fcb     5,2,6,3,7,4         damage: range, least
 whit    fcb     0,1,1               to hit: what each weapon adds
 wshape  fdb     shdagger,shsword,shaxe
-m_open  fcc     "You open the door."
-        fcb     0
-m_locked fcc    "The door is locked. Find a key."
-        fcb     0
-m_unlock fcc    "You unlock the door with a key."
-        fcb     0
 m_key   fcc     "You pick up a key."
         fcb     0
 m_spot  fcc     "You spot a trap ahead!"

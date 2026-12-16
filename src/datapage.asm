@@ -1121,6 +1121,28 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
+* Messages main logs, here for room in main: this page is at $E000
+* whenever main runs (MapBack, R3D and DPmap all put it there)
+m_lockdu fcc    "The door is locked. SPACE unlocks it."
+        fcb     0
+m_shut  fcc     "The door is shut. SPACE opens it."
+        fcb     0
+m_tfull fcc     "You can't carry another torch."
+        fcb     0
+m_notor fcc     "You have no spare torch."
+        fcb     0
+m_pfull fcc     "You can't carry another potion."
+        fcb     0
+m_nopot fcc     "You have no potion to drink."
+        fcb     0
+m_open  fcc     "You open the door."
+        fcb     0
+m_locked fcc    "The door is locked. Find a key."
+        fcb     0
+m_unlock fcc    "You unlock the door with a key."
+        fcb     0
+m_stdn  fcc     "Stairs! SPACE takes them."
+        fcb     0
 * --- the menu and pause (from main via k_data) ---------------------
 * DataKey: A = 14 the menu, 15 pause, $40 save and $41 load (chosen
 * from the menu: saving and loading are there alone)
