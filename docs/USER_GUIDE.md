@@ -107,8 +107,8 @@ You heal slowly as you walk, and a little more each time you go down the stairs.
 
 Your torch lights the way, and it burns whether you move or not.
 
-- A fresh torch lights your square and the two ahead. The torch bar in the panel shows how much is left: a fresh torch (99%) lasts a few minutes.
-- "Your torch burns lower.": it lights one square less.
+- A fresh torch lights your square and the three ahead. The torch bar in the panel shows how much is left: a fresh torch (99%) lasts a few minutes.
+- "Your torch burns lower.": it lights one square less (this happens twice, at 75% and at 50%).
 - "Your torch is flickering.": only your own square is lit, and the walls start to flicker.
 - "Your torch burns out. It is dark!": nothing is lit, until you light another.
 - Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **darkness**.

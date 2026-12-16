@@ -28,7 +28,7 @@ At run time the 6809 never projects anything. For each square it looks up the ma
 
 **Three viewpoints, one routine.** The step and turn frames are just other tables. A turn shows a true 45° view, not a slide. The camera sits one square behind your eye, with the near plane at your eye, so the walls beside you show as they would to someone standing in the middle of the square.
 
-**Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of four little tables of what colour each band's walls are. Just out of reach, one band of walls is black with dotted outlines; past that, nothing is drawn at all.
+**Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of five little tables of what colour each band's walls are. Just out of reach, one band of walls is black with dotted outlines; past that, nothing is drawn at all.
 
 **The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each. At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
 
@@ -173,7 +173,7 @@ Keys only go where a flood fill from the start can reach without them.
 
 ## The map's fog
 
-What goes on the map is worked out from the map itself, not from the 3D picture. Your facing and the torch's reach pick the squares that could be in view: up to 3 ahead, in the view cone. For each of these, gen3d.py has stored a few lines of sight. Each line starts at the camera behind you, goes through your square, and ends at the square's centre or one of its near corners. The table lists the squares each line crosses.
+What goes on the map is worked out from the map itself, not from the 3D picture. Your facing and the torch's reach pick the squares that could be in view: up to 4 ahead, in the view cone. For each of these, gen3d.py has stored a few lines of sight. Each line starts at the camera behind you, goes through your square, and ends at the square's centre or one of its near corners. The table lists the squares each line crosses.
 
 A square goes on the map if one of its lines crosses only open squares. The eight squares around you always do. It costs about 5,000 cycles a step, and nothing behind a wall is ever shown.
 
