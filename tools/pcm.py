@@ -619,8 +619,92 @@ def scream_long():
     return out * np.clip(t / 0.03, 0, 1) * np.clip((t[-1] - t) / 0.6, 0, 1) ** 1.5
 
 
+def _fade(t, a, r, k=1.5):
+    return np.clip(t / a, 0, 1) * np.clip((t[-1] - t) / r, 0, 1) ** k
+
+
+def scream_gut():
+    """UUAARGH: low, from the belly, opening from UH to AH, lots of fry"""
+    t = t_(0.95)
+    f = glide(t, 95, 160, 200, 180, 100)
+    v, br = throat(t, f, 61, 0.55, 0.7)
+    fry = 1 + 0.7 * np.sin(2 * np.pi * 42 * t) * np.clip(1 - t / 0.25, 0.3, 1)
+    m = np.clip(t / 0.3, 0, 1)
+    uh = voice(v, [(550, 1), (950, 0.6), (2400, 0.1)]); ah = voice(v, [(780, 1), (1220, 0.75), (2500, 0.25)])
+    return ((uh * (1 - m) + ah * m) * fry + br) * _fade(t, 0.04, 0.35)
+
+
+def scream_shriek():
+    """a short, high shriek of terror"""
+    t = t_(0.75)
+    f = glide(t, 380, 520, 540, 470) * (1 + 0.03 * np.sin(2 * np.pi * 6 * t))
+    v, br = throat(t, f, 62, 0.3, 0.15)
+    return (voice(v, [(900, 1), (1500, 0.8), (2900, 0.4)]) + br) * _fade(t, 0.02, 0.25)
+
+
+def scream_gasp():
+    """a sharp breath in, then the scream: HHH-AAAGH"""
+    t = t_(1.0)
+    gi = int(0.16 * HI); tg = t[:gi]
+    g = sweep_band(noise(gi), tg, [1200, 2200, 2800], q=2) * np.sin(np.pi * tg / tg[-1]) * 0.9
+    ts = t[:len(t) - gi - int(0.04 * HI)]
+    v, br = throat(ts, glide(ts, 240, 330, 310, 170), 63)
+    sc = (voice(v * (1 + 0.35 * np.sin(2 * np.pi * 33 * ts)), [(800, 1), (1250, 0.7), (2600, 0.25)]) + br) * _fade(ts, 0.02, 0.3)
+    out = np.zeros_like(t); out[:gi] += g; st = gi + int(0.04 * HI); out[st:st + len(sc)] += sc
+    return out
+
+
+def scream_dying():
+    """AGH! and then a long, sinking groan"""
+    t = t_(1.0)
+    a = t[:int(0.32 * HI)]
+    v, br = throat(a, glide(a, 260, 320, 240), 64)
+    y = (voice(v, [(800, 1), (1250, 0.7), (2600, 0.25)]) + br) * _fade(a, 0.015, 0.06, 1)
+    b = t[:int(0.6 * HI)]
+    v2, br2 = throat(b, glide(b, 140, 120, 75), 65, 0.4, 0.6)
+    g = (voice(v2 * (1 + 0.5 * np.sin(2 * np.pi * 24 * b)), [(550, 1), (900, 0.6)]) + br2 * 0.6) * _fade(b, 0.05, 0.35) * 0.7
+    out = np.zeros_like(t); out[:len(y)] += y; st = int(0.4 * HI); out[st:st + len(g)] += g
+    return out
+
+
+def scream_raw():
+    """the AAAGH driven hard: torn and ragged"""
+    t = t_(0.95)
+    f = glide(t, 200, 290, 310, 260, 140)
+    v, br = throat(t, f, 66, 0.6, 0.5)
+    v = np.tanh(v * 4) * (1 + 0.5 * np.sin(2 * np.pi * 37 * t))
+    out = voice(v, [(820, 1), (1300, 0.8), (2700, 0.35)]) + br
+    return np.tanh(out / np.max(np.abs(out)) * 2.5) * _fade(t, 0.02, 0.35)
+
+
+def scream_crack():
+    """a yell that cracks up into a falsetto shriek, then breaks off"""
+    t = t_(0.95)
+    f = np.where(t < 0.35, glide(t, 180, 230, 230, 230, 230, 230), glide(t, 400, 430, 470, 460, 400, 330))
+    v, br = throat(t, f, 67, 0.35, np.where(t < 0.35, 0.5, 0.1))
+    out = voice(v, [(800, 1), (1300, 0.7), (2700, 0.3)]) + br
+    return out * _fade(t, 0.02, 0.2)
+
+
+def scream_thump():
+    """a scream choked off into a gurgle, and the body hits the floor"""
+    t = t_(1.0)
+    s = t[:int(0.75 * HI)]
+    v, br = throat(s, glide(s, 220, 310, 220, 110), 68, 0.35, 0.5)
+    m = np.clip((s - 0.3) / 0.3, 0, 1)
+    am = 1 + 0.8 * m * np.sin(2 * np.pi * 12 * s)
+    y = (voice(v, [(800, 1), (1250, 0.7), (2600, 0.2)]) * (1 - m) + voice(v, [(500, 1), (900, 0.6)]) * m) * am + br * (1 - 0.6 * m)
+    y = y * _fade(s, 0.02, 0.08, 1) * 0.8
+    out = np.zeros_like(t); out[:len(y)] += y
+    f = fall(); st = int(0.66 * HI); n = min(len(f), len(t) - st); out[st:st + n] += f[:n] * 1.8
+    return out
+
+
 SCREAMS = {'scream_agh': (scream_agh, 'fast'), 'scream_fall': (scream_fall, 'fast'), 'scream_choke': (scream_choke, 'fast'),
-           'scream_roar': (scream_roar, 'fast'), 'scream_long': (scream_long, 'slow')}
+           'scream_roar': (scream_roar, 'fast'), 'scream_long': (scream_long, 'slow'),
+           'scream_gut': (scream_gut, 'fast'), 'scream_shriek': (scream_shriek, 'fast'), 'scream_gasp': (scream_gasp, 'fast'),
+           'scream_dying': (scream_dying, 'fast'), 'scream_raw': (scream_raw, 'fast'), 'scream_crack': (scream_crack, 'fast'),
+           'scream_thump': (scream_thump, 'fast')}
 
 
 def screams(out):
