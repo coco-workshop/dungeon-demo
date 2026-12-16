@@ -21,15 +21,16 @@
 *            M = map   ? or H = help   ENTER or F1 = menu
 *            K / L = save / load   BREAK = pause
 *
-* Build:  lwasm --decb -o DUNGEON.BIN dungeon.asm
+* Build:  python3 tools/build.py (tables, then DUNGEON.BIN, the loader
+*         at BOOTORG; GAME.BIN, the game; and the disk DUNGEON.DSK)
 * Run:    LOADM"DUNGEON":EXEC      (RGB monitor for intended colours)
 * Exit:   press RESET
 *
 * Takes over the machine: its own interrupts, BASIC ROM unmapped.
 * 6809 code; on a 6309 it switches to native mode (faster), but uses
 * none of its instructions.
-* Needs 128K (the game uses pages $30-$3F; on 512K the sampled sounds
-* also go in pages $00-$0A): two 200-line screens (128 graphics lines,
+* Needs 512K: the game uses pages $30-$3F, its sampled sounds pages
+* $00-$0A (read by the loader). Two 200-line screens (128 graphics lines,
 * then the text rows), A at physical $60000 (pages $30-$33) and B at
 * $76000 ($3B-$3E), flipped at vertical blank; page $34 holds the
 * level generator, and $3F (up to the constant page) is free; the

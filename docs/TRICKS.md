@@ -30,7 +30,7 @@ At run time the 6809 never projects anything. For each square it looks up the ma
 
 **Light is a table too.** Each face is tagged with how far away it is (one of five bands). The torch's reach picks one of five little tables of what colour each band's walls are. Just out of reach, one band of walls is black with dotted outlines; past that, nothing is drawn at all.
 
-**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each. At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
+**The floor grid is made at start-up.** The dotted lines on the floor and ceiling are 52 segments across the three viewpoints. The program keeps only their end points, 9 bytes each, in the one-shot area (they're read only once). At start-up, GridGen steps along each one and writes out a screen address for every fourth pixel: 490 dots, 2.3K. Drawing them is then a list of `AND`s.
 
 ## Drawing fast
 
@@ -94,8 +94,8 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 | `$0A58-$0BFF` | the panel's journal (424 bytes) |
 | `$0C00-$0D7F` | the sample player and the sixth sense (copied there at start, from the view data) |
 | `$0D80-$0DFF` | the stack (it has never been seen below `$0DE0`) |
-| `$0E00-$4B3B` | the program and its variables |
-| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4C00`: the sound player's image, the code that reads the sounds and sets up the GIME, the title screen and its tune, the sprites and the font, all used or copied at start |
+| `$0E00-$4B56` | the program and its variables |
+| `$4BC0-$5FFF` | the level: seven 576-byte arrays (map, objects, monster hit points, seen, distance, what a monster stands on, its home) and a 1,152-byte queue. Before the first level, the one-shot area from `$4BC0`: the sound player's image, the floor grids' end points, the title screen and its tune, the sprites and the font, all used or copied at start; and at `$5B00` the loader, DUNGEON.BIN, which runs before the game is even read |
 | `$6000-$FDFF` | the screen being drawn (five pages) |
 | `$C000-$DFFF` | while the 3D view is drawn: **the view work page** instead (below) |
 | `$E000-$FDFF` | while the 3D view is drawn, or the help is shown: **the view data page** instead |
@@ -107,7 +107,7 @@ The 6809 sees 64K through the GIME's MMU, eight 8K windows onto the machine's me
 |---|---|
 | `$30-$33` and `$3B-$3E` | the two screens: 128 graphics lines, then the text rows (in `$32` and `$3D`) |
 | `$34` | the level generator, which runs from here while a level is made |
-| `$35` | **the view data page**: view tables, floor grid end points, the help pages, the game menu, the map's icons, code and legend, the panel's drawing, saving and loading's messages, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
+| `$35` | **the view data page**: view tables, the map's line-of-sight table, the help pages, the game menu, the map's icons, code and legend, the panel's drawing, saving and loading's messages, and the image of the code that goes below the stack. It loads at `$6000` (page `$3B`) and is copied here at start, before the second screen goes there |
 | `$36` | **the view work page** (RAM only): the floor grids' dots and every face's column heights, made at start-up, the sprites, and the save page (saving and loading, and the end screen's drawing; 1.2K from `$1928`, loaded straight there) |
 | `$37` | a copy of Disk BASIC's own page (`$C000-$DFFF`), made at start, so the game can save and load with it |
 | `$38-$3A` | the program, variables and level (`$0000-$5FFF`) |

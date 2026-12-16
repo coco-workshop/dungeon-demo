@@ -28,6 +28,7 @@ def start(c, path, dsk=None):
     if dsk is not None:                     # the sounds, as the loader reads them
         snd = disk_file(dsk, b'SOUNDS  DAT')
         c.phys[0:len(snd)] = snd            # (from page $00: PCMPG)
+    c.phys[0x60000:0x68000] = bytes(0x8000)  # screen A, cleared by the loader
     c.wr(0x0400, 0xA5); c.wr(0x0401, 0x5A)  # the loader's note (BTMAG)
     c.m[0xFF90] = 0xCC
     c.started = 1                          # (from here the MMU isn't read: see emu)
