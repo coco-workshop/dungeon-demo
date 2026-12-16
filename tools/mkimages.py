@@ -6,6 +6,8 @@ mem,S,exe=assemble(open(SRC+'dungeon.asm').read())
 bt0,bt1=S['BOOTORG'],S['bootend']
 boot=bytes(mem.pop(a) for a in range(bt0,bt1))
 assert bt1<=0x6000 and S['imgend']<=bt0, 'the boot must sit between the one-shot area and $6000'
+n=S['tsdoor']-S['tsf0']
+assert bytes(mem[S['tsf0']+i] for i in range(n))==boot[S['bt_f0']-bt0:S['bt_f0']-bt0+n], "the boot's flames differ from TsFlame's"
 assert bytes(mem[S['palette']+i] for i in range(16))==bytes(mem.get(S['bt_pal']+i,boot[S['bt_pal']-bt0+i]) for i in range(16)), "the boot's colours differ from palette"
 # split into contiguous blocks (gap of more than 256 bytes = new block)
 addrs=sorted(mem); segs=[]; st=addrs[0]; pv=st

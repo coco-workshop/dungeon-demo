@@ -7991,7 +7991,27 @@ bs_1    lda     bt_tk
         inc     bt_sc
         dec     bt_left
         tst     bt_barf
-        beq     bs_ok
+        lbeq    bs_ok
+        inc     bt_fc           the torches: the next flames every
+        lda     bt_fc           2 sectors (as TsFlame's three, the
+        lsra                    right a frame behind the left)
+        bcs     bs_fl
+bs_m3   cmpa    #3
+        blo     bs_m4
+        suba    #3
+        bra     bs_m3
+bs_m4   lsla
+        ldx     #bt_fls
+        ldx     a,x
+        pshs    cc
+        orcc    #$50
+        lda     #$31            (their lines, 57-69, all in page $31)
+        sta     $FFA1
+        jsr     bt_rct
+        lda     bt_s1
+        sta     $FFA1
+        puls    cc
+bs_fl
         ldd     bt_acc          the bar: BARW bytes over bt_tot
         addd    #BARW           sectors
 bb_lp   cmpd    bt_tot
@@ -8019,6 +8039,63 @@ bs_ok   clra
 bs_x    rts
 bs_no   lda     #1
         rts
+* bt_rct: the rectangles at X (x byte, line, bytes, lines, colour;
+* $FF ends) into page $31, in slot 1 (its lines 51-102 at $2000)
+bt_rct  lda     ,x
+        cmpa    #$FF
+        beq     br_x
+        ldb     1,x
+        lda     #160
+        mul
+        tfr     d,u
+        ldb     ,x              (x < 128: as a signed offset)
+        leau    b,u
+        ldb     3,x
+br_r    pshs    b,u
+        ldb     2,x
+        lda     4,x
+br_c    sta     ,u+
+        decb
+        bne     br_c
+        puls    b,u
+        leau    160,u
+        decb
+        bne     br_r
+        leax    5,x
+        bra     bt_rct
+br_x    rts
+bt_fls  fdb     bt_f0,bt_f1,bt_f2
+bt_f0   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,62,4,8,$DD
+        fcb     TSX+30,64,2,5,$BB
+        fcb     TSX+30,59,2,3,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,63,4,7,$DD
+        fcb     TSX+64,65,2,4,$BB
+        fcb     TSX+65,60,1,3,$DD
+        fcb     TSX+64,61,1,2,$BB
+        fcb     $FF
+bt_f1   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,63,4,7,$DD
+        fcb     TSX+30,65,2,4,$BB
+        fcb     TSX+31,60,1,3,$DD
+        fcb     TSX+30,61,1,2,$BB
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,61,4,9,$DD
+        fcb     TSX+64,63,2,6,$BB
+        fcb     TSX+64,58,1,3,$DD
+        fcb     TSX+65,59,1,2,$DD
+        fcb     $FF
+bt_f2   fcb     TSX+29,57,4,13,$44
+        fcb     TSX+29,61,4,9,$DD
+        fcb     TSX+30,63,2,6,$BB
+        fcb     TSX+30,58,1,3,$DD
+        fcb     TSX+31,59,1,2,$DD
+        fcb     TSX+63,57,4,13,$44
+        fcb     TSX+63,62,4,8,$DD
+        fcb     TSX+64,64,2,5,$BB
+        fcb     TSX+64,59,2,3,$DD
+        fcb     $FF
 * read sector B of track 17 (bt_rd) or of DCTRK (bt_rd1) to X; Z set if
 * all went well; interrupts off again after (DSKCON may let them in)
 bt_rd   lda     #17
@@ -8045,6 +8122,7 @@ bt_s1   fcb     $39             what slot 1 holds for the load
 bt_128  fcb     0
 bt_stg  fcb     0               how far (as plstage)
 bt_barf fcb     0               the bar on
+bt_fc   fcb     0               sectors, for the torches
 bt_acc  fdb     0
 bt_col  fcb     0
 bt_tot  fdb     1
