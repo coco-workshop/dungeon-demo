@@ -8003,14 +8003,14 @@ bs_m3   cmpa    #3
 bs_m4   lsla
         ldx     #bt_fls
         ldx     a,x
-        pshs    cc
+        pshs    cc,u            (U: bt_gm's, where the game's bytes go)
         orcc    #$50
         lda     #$31            (their lines, 57-69, all in page $31)
         sta     $FFA1
         jsr     bt_rct
         lda     bt_s1
         sta     $FFA1
-        puls    cc
+        puls    cc,u
 bs_fl
         ldd     bt_acc          the bar: BARW bytes over bt_tot
         addd    #BARW           sectors
@@ -8679,7 +8679,7 @@ dm_5    inc     cx
         jsr     Icon
 
         inc     jrep            the caption below the map (not
-        ldd     #3*256+120      journalled: the view is redrawn)
+        ldd     #3*256+119      journalled: the view is redrawn;
         std     tcol
         lda     #10
         clrb
@@ -8747,7 +8747,7 @@ dm_al   lda     #39
         puls    u
         jsr     PutStr
 dm_na
-        ldd     #69*256+120     and the key for the legend
+        ldd     #69*256+119     and the key for the legend
         std     tcol
         lda     #12
         clrb
