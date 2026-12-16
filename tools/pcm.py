@@ -701,6 +701,26 @@ def scream_thump():
     return out
 
 
+def scream_crack_fall(at=0.55, cut=True):
+    """the chosen scream (scream_crack x0.6), and you hit the floor at
+    "at" seconds: cut off there (cut) or fading over it; 1 s in all"""
+    t = t_(1.0)
+    sc = scream_crack(0.6, 0.85)
+    n = min(len(sc), len(t)); sc = sc[:n].copy()
+    tt = t[:n]
+    if cut:
+        sc *= np.clip((at + 0.04 - tt) / 0.06, 0, 1)
+    else:
+        sc *= np.clip((at + 0.3 - tt) / 0.3, 0, 1)
+    out = np.zeros_like(t); out[:n] += sc / np.max(np.abs(sc))
+    global rng                            # (its own noise: the same sound
+    keep, rng = rng, np.random.default_rng(70)   # in the game as previewed)
+    f = fall(); rng = keep
+    f = f / np.max(np.abs(f)); st = int(at * HI); k = min(len(f), len(t) - st)
+    out[st:st + k] += f[:k] * 1.1
+    return out * np.clip((t[-1] - t) / 0.03, 0, 1)
+
+
 SCREAMS = {'scream_agh': (scream_agh, 'fast'), 'scream_fall': (scream_fall, 'fast'), 'scream_choke': (scream_choke, 'fast'),
            'scream_roar': (scream_roar, 'fast'), 'scream_long': (scream_long, 'slow'),
            'scream_gut': (scream_gut, 'fast'), 'scream_shriek': (scream_shriek, 'fast'), 'scream_gasp': (scream_gasp, 'fast'),
@@ -708,7 +728,10 @@ SCREAMS = {'scream_agh': (scream_agh, 'fast'), 'scream_fall': (scream_fall, 'fas
            'scream_thump': (scream_thump, 'fast'),
            'scream_crack_80': (lambda: scream_crack(0.8, 0.95), 'fast'),
            'scream_crack_70': (lambda: scream_crack(0.7, 0.9), 'fast'),
-           'scream_crack_60': (lambda: scream_crack(0.6, 0.85), 'fast')}
+           'scream_crack_60': (lambda: scream_crack(0.6, 0.85), 'fast'),
+           'scream_crack_fall_cut': (lambda: scream_crack_fall(0.55, True), 'fast'),
+           'scream_crack_fall_late': (lambda: scream_crack_fall(0.62, True), 'fast'),
+           'scream_crack_fall_over': (lambda: scream_crack_fall(0.55, False), 'fast')}
 
 
 def screams(out):
@@ -793,8 +816,8 @@ RATES.update(SLOW)
 
 def make(name):
     rate = RATES.get(name, FAST)
-    if name == 'scream':                 # yours: scream_crack, pitch x0.6 (chosen)
-        return coco(scream_crack(0.6, 0.85), rate, 0.9)
+    if name == 'scream':                 # yours: scream_crack, pitch x0.6, and the
+        return coco(scream_crack_fall(0.55, False), rate, 0.9)   # fall over its fading end (chosen)
     if name == 'death':
         return coco(groanclatter(), rate, 0.85)
     late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
