@@ -8940,7 +8940,7 @@ legend  fcb     0,3,14
         fdb     mi_po
         fcc     "POTION"
         fcb     0
-        fcb     0,119,11
+        fcb     93-13*3,119,12      (green, ending where L LEGEND does)
         fdb     0
         fcc     "ANY KEY: BACK"
         fcb     0
