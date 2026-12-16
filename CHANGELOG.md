@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
+## [0.27.0] - 2026-12-16
 
 ### Added
 - **Your death scream:** "You have died." plays a scream that cracks into a shriek as you fall to the floor (a new sample, `scream`: tools/pcm.py's `scream_crack_fall`, the scream at 0.6 of its first pitch; SOUNDS.DAT is a page bigger, 12). The end screen then stays for 2 s after the scream ends before a key counts, and the dirge starts after. `python3 tools/pcm.py screams DIR` writes the trial screams as WAVs.
@@ -15,19 +15,21 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **The world now keeps real time while you move.** Everything timed by the game's tick (the torch burning, the monsters' moves and attacks, your arm's recovery after a blow, the hit arrows fading, the panel's flame and heartbeat, the monsters' animation and noises) ran only while the game waited for a key, so moving all the time nearly stopped it: in the test emulator, 30 s of steady turning gave 131 ticks (1,733 standing still) and burnt no torch at all. The vertical blank's IRQ now counts the frames of play, and the game catches up on them after each move: 1,791 ticks turning, 1,799 standing, and the torch burns the same (13 and 14 units). Monsters keep their pace while you move, so the game is harder than before.
 
 ### Changed
-- **Monsters in your square strike at most once a second each** (or at their step pace, if slower), the first blow half a second after one comes in, and never two blows within a quarter of a second of each other: with four in your square they come one after another. Each blow is drawn before the clock catches up further. They used to strike on every turn of their type's step pace (a spider 2.4 times a second), and monsters of one type all at once. Monsters still move at their old pace.
-- **The stairs show at your feet** while you stand on them (`DrawFoe`, where a monster in your square stands; in front of it).
-- **SPACE also closes an open door** ("You close the door."), with no monster in your square. A shut door keeps monsters out, as before.
-- Messages for doors, potions and torches moved to the view data page, for room in the main program.
-- **The title picture without "TANDY COLOR COMPUTER 3"** (the title screen and the loading screen).
-- **SPACE opens and unlocks doors; U is gone:** walking into a door no longer opens it ("The door is shut. SPACE opens it."); facing it, SPACE opens it. A locked door takes SPACE once to unlock it with a key and again to open it. A monster in your square must be fought off first. The K and U keys are out of the keyboard table. The help page's lines say so.
 - **SPACE takes the stairs:** walking onto the stairs no longer takes you down; stand on them and press SPACE (the log says so as you step on). A monster in your square must be fought off first. The help page's SPACE line says so. The autopilot test takes the stairs with SPACE, and now follows its path when no monster is in the way (it walked at random before, so it never left level 1).
+- **The stairs show at your feet** while you stand on them (`DrawFoe`, where a monster in your square stands; in front of it).
+- **SPACE opens and unlocks doors; U is gone:** walking into a door no longer opens it ("The door is shut. SPACE opens it."); facing it, SPACE opens it. A locked door takes SPACE once to unlock it with a key and again to open it. A monster in your square must be fought off first. The K and U keys are out of the keyboard table. The help page's lines say so.
+- **SPACE also closes an open door** ("You close the door."), with no monster in your square. A shut door keeps monsters out, as before.
 - **Saving and loading only from the game menu** (1 and 2): K no longer saves, and L no longer loads (it only shows the map's legend, with the map up). The help page's lines say so.
+- **Monsters in your square strike at most once a second each** (or at their step pace, if slower), the first blow half a second after one comes in, and never two blows within a quarter of a second of each other: with four in your square they come one after another. Each blow is drawn before the clock catches up further. They used to strike on every turn of their type's step pace (a spider 2.4 times a second), and monsters of one type all at once. Monsters still move at their old pace.
 - **No speed limit on moving, for now:** the fixed pace from 0.26.0 (`MOVEGAP`, at most 4 steps or turns a second) is gone. A turn or step pressed soon after a move had to wait out the gap, so it came late and felt queued. Steps and turns again go as fast as they are drawn.
+- **The title picture without "TANDY COLOR COMPUTER 3"** (the title screen and the loading screen).
+- The game menu's and the help pages' key lines green and at the right, as the map's and the legend's.
 - **Assembled with lwasm** (lwtools) instead of the game's own assembler, which always took the longer forms of an instruction: the program is 78 bytes smaller (main memory 107 bytes free, was 105; low RAM 50, the one-shot area 52 and the loader 7 bytes smaller). lwtools is now needed to build; [tools/lwasm.py](tools/lwasm.py) reads its symbols back for the tools.
 - **The source in fifteen files:** `src/dungeon.asm` is the header and the list of `include`s (see TECHNICAL.md).
-- The game menu's and the help pages' key lines green and at the right, as the map's and the legend's.
+- Messages for doors, potions and torches moved to the view data page, for room in the main program. Memory now: main 152 bytes free, the view data page 283, LOW3 28.
 - The autopilot's check for a wild PC knows LOW3 and the level generator's page.
+- Saves from 0.26.0 aren't loaded (the program moved: the save's stamp no longer matches).
+- Docs: the pictures regenerated (the title, the help and menu pages, and the secret door now opened with SPACE).
 
 ## [0.26.0] - 2026-12-15
 

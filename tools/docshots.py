@@ -249,8 +249,8 @@ def secret():
     def st(c):
         C.setmap(c, M, {(8, 2): 10})
         for k, v in (('posx', 8), ('posy', 4), ('facing', 0), ('fuel', 99)): c.wr(S[k], v)
-    fr = T.run([1, 6, 6, 1], st)
-    pick = [(2, '1. a dead end that sounds hollow'), (4, '2. search (S): a secret door!'), (5, '3. walk into it: it opens')]
+    fr = T.run([1, 6, 6, 7], st)
+    pick = [(2, '1. a dead end that sounds hollow'), (4, '2. search (S): a secret door!'), (5, '3. SPACE: it opens')]
     C.sheet([(lab, fr[i][1]) for i, lab in pick], IMG + 'guide_secret.png', cols=3)
 
 
