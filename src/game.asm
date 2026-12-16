@@ -620,7 +620,10 @@ VIrq    lda     $FF02           acknowledge it (and the column driven:
         inc     vfrm            (frames, for the pace of moves)
         tst     clkon
         beq     vi_k
-        inc     burnc           (play frames, for the torch: Idle)
+        inc     ipend           (play frames for Idle to catch up on)
+        bne     vi_cl
+        dec     ipend
+vi_cl
         ldx     #clock
         ldb     #60             60 frames, seconds and minutes: carry
 vi_c    inc     ,x              to the next
@@ -729,11 +732,29 @@ ak_got  rts
 
 ********************************************************************
 * Idle: called every 1/60 s while waiting for a key (once the game
-* is under way). The torch flickers, monsters in view stir, and
-* monsters near you hunt you down, each type at its own pace.
-* Sets ievent when the view needs drawing again.
+* is under way), it runs a tick (IdleT) for every frame of play since
+* the last time: VIrq counts them while the clock runs, drawing a
+* move included, so the world keeps real time however fast you move.
+* The torch burns and flickers, monsters in view stir, and monsters
+* near you hunt you down, each type at its own pace. Sets ievent when
+* the view needs drawing again.
 ********************************************************************
-Idle    tst     idleon
+Idle    lda     ipend           not too many at once (a long wait
+        cmpa    #120            with the clock running: 2 s at most)
+        bls     il_lp
+        lda     #120
+        sta     ipend
+il_lp   pshs    cc              a tick for every play frame since the
+        orcc    #$50            last time (VIrq counts them, ipend):
+        lda     ipend           the world keeps time while moves are
+        beq     il_x            drawn, and catches up after
+        dec     ipend
+        puls    cc
+        bsr     IdleT
+        bra     il_lp
+il_x    puls    cc,pc
+* IdleT: one tick (1/60 s) of the world
+IdleT   tst     idleon
         lbeq    id_x
         tst     hp
         lbeq    id_x
@@ -759,17 +780,10 @@ id_1    inc     itick
         bne     id_2
         jsr     Flicker
         jsr     HBeat           and the heart beats
-id_2    pshs    cc              the torch burns down with play time
-        orcc    #$50            (VIrq counts burnc while the clock
-        lda     burnc           runs, drawing included, so moving
-        bpl     id_2a           doesn't slow it): a unit every 128
-        anda    #$7F            frames (about 2 s); its light reaches
-        sta     burnc           4 squares, 3 from 75, 2 from 50, 1
-        puls    cc              from 25, none at 0
-        bra     id_2c
-id_2a   puls    cc
-        bra     id_2b
-id_2c   lda     fuel
+id_2    lda     itick           the torch burns down over time: a
+        anda    #127            unit every 128 ticks (about 2 s);
+        bne     id_2b           its light reaches 4 squares, 3 from
+        lda     fuel            75, 2 from 50, 1 from 25, none at 0
         beq     id_2b
         deca
         sta     fuel

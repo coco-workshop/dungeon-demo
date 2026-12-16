@@ -6,7 +6,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased]
 
 ### Fixed
-- The torch burnt only while the game waited for a key, so moving all the time kept it from burning at all (measured in the test emulator: 0 units in 30 s of steady turning, 13 standing still). It now burns with play time, counted by the vertical blank's IRQ (14 and 13 units in the same test).
+- **The world now keeps real time while you move.** Everything timed by the game's tick (the torch burning, the monsters' moves and attacks, your arm's recovery after a blow, the hit arrows fading, the panel's flame and heartbeat, the monsters' animation and noises) ran only while the game waited for a key, so moving all the time nearly stopped it: in the test emulator, 30 s of steady turning gave 131 ticks (1,733 standing still) and burnt no torch at all. The vertical blank's IRQ now counts the frames of play, and the game catches up on them after each move: 1,791 ticks turning, 1,799 standing, and the torch burns the same (13 and 14 units). Monsters keep their pace while you move, so the game is harder than before.
 
 ### Changed
 - **Assembled with lwasm** (lwtools) instead of the game's own assembler, which always took the longer forms of an instruction: the program is 78 bytes smaller (main memory 107 bytes free, was 105; low RAM 50, the one-shot area 52 and the loader 7 bytes smaller). lwtools is now needed to build; [tools/lwasm.py](tools/lwasm.py) reads its symbols back for the tools.
