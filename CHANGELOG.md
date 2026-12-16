@@ -15,6 +15,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - **The world now keeps real time while you move.** Everything timed by the game's tick (the torch burning, the monsters' moves and attacks, your arm's recovery after a blow, the hit arrows fading, the panel's flame and heartbeat, the monsters' animation and noises) ran only while the game waited for a key, so moving all the time nearly stopped it: in the test emulator, 30 s of steady turning gave 131 ticks (1,733 standing still) and burnt no torch at all. The vertical blank's IRQ now counts the frames of play, and the game catches up on them after each move: 1,791 ticks turning, 1,799 standing, and the torch burns the same (13 and 14 units). Monsters keep their pace while you move, so the game is harder than before.
 
 ### Changed
+- **The stairs show at your feet** while you stand on them (`DrawFoe`, where a monster in your square stands; in front of it).
 - **SPACE also closes an open door** ("You close the door."), with no monster in your square. A shut door keeps monsters out, as before.
 - Messages for doors, potions and torches moved to the view data page, for room in the main program.
 - **The title picture without "TANDY COLOR COMPUTER 3"** (the title screen and the loading screen).

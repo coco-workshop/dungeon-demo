@@ -1237,12 +1237,30 @@ dd_r    anda    #$7F
 DrawFoe ldd     vtbl            seen only standing, facing its side
         cmpd    #vstand
         bne     dfo_x
-        ldx     #foeo
+        lda     posx            the stairs, if you stand on them: at
+        ldb     posy            your feet, where a monster in your
+        jsr     GetObj          square would stand (in front of it)
+        cmpa    #O_STAIR
+        bne     dfo_m
+        bsr     dfo_c
+        ldu     #obstair
+        lda     #12
+        sta     fihgt
+        ldb     #8
+        jsr     FloorItem
+dfo_m   ldx     #foeo
         ldb     vf
         lda     b,x
         beq     dfo_x
         sta     oitem
-        ldx     #sclose
+        bsr     dfo_c
+        inc     monvis
+        lda     oitem
+        anda    #$0F
+        jmp     DrawMon
+dfo_x   rts
+* dfo_c: the place in your square (sclose) as the sprites' cell
+dfo_c   ldx     #sclose
         lda     ,x
         sta     ccx
         ldd     1,x
@@ -1252,13 +1270,9 @@ DrawFoe ldd     vtbl            seen only standing, facing its side
         clr     cdark           (your own square is lit while the
         ldx     wcptr           torch burns)
         tst     ,x
-        bne     dfo_1
+        bne     dfc_x
         inc     cdark
-dfo_1   inc     monvis
-        lda     oitem
-        anda    #$0F
-        jmp     DrawMon
-dfo_x   rts
+dfc_x   rts
 
 ********************************************************************
 * DoSprite: what stands in cell bwx,bwy (record cptr): stairs, key,
