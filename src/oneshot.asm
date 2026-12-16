@@ -492,12 +492,7 @@ TitlePic
         fcc     "E S C A P E"
         fcb     0
         ldu     #tsdoor         the doorway and torches
-        jsr     DrawRects
-        jsr     PrintAt
-        fcb     TSX+15,98,4,0
-        fcc     "TANDY COLOR COMPUTER 3"
-        fcb     0
-        rts
+        jmp     DrawRects
 * TsFlame: every 8/60 s the torches' flames change, drawn on the
 * screen being shown (the right one a frame behind the left)
 TsFlame inc     tsfc
