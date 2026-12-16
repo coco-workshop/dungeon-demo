@@ -263,6 +263,38 @@ def trap_spikes():
     return out
 
 
+def trap_poison():
+    """a poison trap: a needle's sharp prick, then a venomous hiss that
+    sinks away under a faint, sickly falling tone"""
+    r = np.random.default_rng(49)
+    t = t_(0.55); out = np.zeros_like(t)
+    def at(sec, x):
+        st = int(sec * HI); n = min(len(x), len(out) - st); out[st:st + n] += x[:n]
+    tt = t_(0.03)
+    at(0.0, band(r.standard_normal(len(tt)), 2500, 3900) * env(tt, 0.0002, 0.004) * 1.6)
+    tt = t_(0.5)
+    hiss = sweep_band(r.standard_normal(len(tt)), tt, [3400, 3000, 2600, 2200], q=1.6)
+    hiss *= np.clip(tt / 0.04, 0, 1) * np.exp(-tt / 0.17)
+    sick = sine(tt, glide(tt, 820, 640, 470, 380)) * np.clip(tt / 0.06, 0, 1) * np.exp(-tt / 0.2) * 0.35
+    at(0.03, hiss * 1.2 + sick)
+    return out
+
+
+def trap_teleport():
+    """a teleporter: a rising, shimmering whoosh with a run of bright
+    chimes, then gone"""
+    r = np.random.default_rng(50)
+    t = t_(0.75)
+    whoosh = sweep_band(r.standard_normal(len(t)), t, [300, 700, 1500, 2600, 3400], q=1.4)
+    shimmer = 0.55 + 0.45 * np.sin(2 * np.pi * 23 * t)
+    e = np.clip(t / 0.25, 0, 1) * np.clip((t[-1] - t) / 0.2, 0, 1)
+    out = whoosh * shimmer * e * 0.9
+    for k, f in enumerate((880, 1175, 1480, 1760, 2350)):
+        st = int((0.12 + k * 0.09) * HI); tt = t[:len(t) - st]
+        out[st:] += (sine(tt, f) + sine(tt, f * 2.01) * 0.3) * env(tt, 0.002, 0.12) * 0.45
+    return out
+
+
 def rattle():
     """a locked door: the handle shaken, three quick jiggles of loose
     metal, nothing more"""
@@ -802,7 +834,7 @@ def wav(path, data, rate, up=None):
 GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
 ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
                             'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock',
-         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light', 'gutter', 'scream']
+         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light', 'gutter', 'scream', 'psntrap', 'teltrap']
 USE = PAGE - 256                          # each page ends in its volume tables
 NPAGES = 16
 
@@ -820,7 +852,7 @@ def make(name):
         return coco(scream_crack_fall(0.55, False), rate, 0.9)   # fall over its fading end (chosen)
     if name == 'death':
         return coco(groanclatter(), rate, 0.85)
-    late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
+    late = {'hurt': hurt_blow, 'trap': trap_spikes, 'psntrap': trap_poison, 'teltrap': trap_teleport, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}
     if name in late:
         key = {'hurt': 'hurt_blow', 'trap': 'trap_spikes'}.get(name, name)
         return coco(late[name](), rate, RESTPEAK.get(key, 0.8))
