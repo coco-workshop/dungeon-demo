@@ -8231,7 +8231,7 @@ hlp1
         fcb     40,108,12
         fcc     "UNLOCK THE DOOR AHEAD (USES A KEY)"
         fcb     0
-        fcb     4,118,11
+        fcb     156-46*3,119,12     (green, at the right: as the map's keys)
         fcc     "SPACE: MORE    ANY OTHER KEY: BACK TO THE GAME"
         fcb     0
         fcb     $FF
@@ -8266,7 +8266,7 @@ hlp2
         fcb     4,108,10
         fcc     "FIGHTS HAPPEN IN YOUR SQUARE: WALK INTO A MONSTER'S."
         fcb     0
-        fcb     4,118,11
+        fcb     156-25*3,119,12     (green, at the right: as the map's keys)
         fcc     "ANY KEY: BACK TO THE GAME"
         fcb     0
         fcb     $FF
@@ -9191,7 +9191,7 @@ mnpg    fcb     4,4,14
         fcb     4,92,10
         fcc     "THE GAME WAITS WHILE THIS MENU IS UP."
         fcb     0
-        fcb     4,118,11
+        fcb     156-31*3,119,12     (green, at the right: as the map's keys)
         fcc     "ANY OTHER KEY: BACK TO THE GAME"
         fcb     0
         fcb     $FF
