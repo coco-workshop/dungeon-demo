@@ -1,5 +1,5 @@
 """Render DUNGEON's sound effects and tunes to WAV files, sample for
-sample as the FIRQ player (Firq in src/dungeon.asm) makes them, so
+sample as the FIRQ player (Firq in src/oneshot.asm) makes them, so
 they can be heard and compared without a CoCo.
 
 The player makes 3,000 samples a second for the 6-bit DAC. The WAVs

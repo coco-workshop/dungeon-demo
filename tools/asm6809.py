@@ -130,3 +130,26 @@ if __name__=='__main__':
     open(sys.argv[2],'wb').write(binf)
     print("load $%04X-$%04X (%d bytes) exec $%04X"%(lo,hi,len(data),exe))
     import json; json.dump(S,open(sys.argv[2]+'.sym','w'))
+
+
+# ---- source files: dungeon.asm includes the rest (lwasm's include) ----
+import os as _os
+_INC=re.compile(r'^\s+include\s+"([^"]+)"\s*$', re.I)
+def load(path):
+    """the source with its includes in place, and each line's file:line"""
+    out=[]; where=[]
+    def go(p):
+        d=_os.path.dirname(p)
+        for i,l in enumerate(open(p).read().split('\n')):
+            m=_INC.match(l)
+            if m: go(_os.path.join(d,m.group(1)))
+            else: out.append(l); where.append('%s:%d'%(_os.path.basename(p),i+1))
+    go(path)
+    return '\n'.join(out), where
+def assemble_file(path):
+    """assemble(path's source, includes in place); errors name file:line"""
+    text,where=load(path)
+    try: return assemble(text)
+    except SystemExit as e:
+        msg=re.sub(r'line (\d+)',lambda m:where[int(m.group(1))-1] if 0<int(m.group(1))<=len(where) else m.group(0),str(e))
+        raise SystemExit(msg)

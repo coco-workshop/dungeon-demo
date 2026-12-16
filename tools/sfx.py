@@ -1,5 +1,5 @@
 """DUNGEON's sound effects: each a list of parts, written into
-src/dungeon.asm between the sfx markers as the tables the FIRQ sound
+the source (src/) between the sfx markers as the tables the FIRQ sound
 player (Firq, in low RAM) steps through, with the messages that play
 them.
 
@@ -12,9 +12,9 @@ Usage: python3 tools/sfx.py
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
+from paths import read_src, write_src
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 LINE = 14318180 / 912                  # GIME line rate (912 dots of 14.318 MHz a line)
 RATE, TICK = LINE / 5, 25                # a sample every 5 lines (PSYN), STICK
 TMS = 1000 * TICK / RATE                 # ms per tick
@@ -175,7 +175,7 @@ def main():
     out.append('        fcb     0')
     out.append('* --- sfxmsg end ---')
     out, o3 = o3, out
-    s = open(ASM).read()
+    s = read_src()
     a = s.index('* --- sfx begin'); b = s.index('* --- sfx end ---') + len('* --- sfx end ---')
     s = s[:a] + '\n'.join(out) + s[b:]
     a = s.index('* --- sfxmsg begin'); b = s.index('* --- sfxmsg end ---') + len('* --- sfxmsg end ---')
@@ -188,7 +188,7 @@ def main():
     o2.append('* --- tunes end ---')
     a = s.index('* --- tunes begin'); b = s.index('* --- tunes end ---') + len('* --- tunes end ---')
     s = s[:a] + '\n'.join(o2) + s[b:]
-    open(ASM, 'w').write(s)
+    write_src(s)
     print('sfx:', len(names), 'sounds,', total, 'bytes; tunes', tb, 'bytes')
 
 

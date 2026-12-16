@@ -9,13 +9,13 @@ first): a rectangle may cover pixels of colours drawn after it (they
 are painted over), never transparent ones or ones already drawn.
 
 Usage: python3 tools/sprites.py [preview.png]  -- writes the shapes into
-src/dungeon.asm between the sprite markers, and optionally a preview.
+the source (src/) between the sprite markers, and optionally a preview.
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
+from paths import read_src, write_src
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
 # art letter -> shape colour byte ($01: the monster's own colour)
 COL = {'M': 0x01, 'K': 0x00, 'Y': 0xBB, 'W': 0xAA, 'R': 0xDD, 'T': 0xEE,
@@ -549,9 +549,9 @@ def main():
         print('%-6s %2dx%-2d %3d rects' % (name, len(rows[0]), len(rows), n))
     print('total', total, 'rects,', total * 5 + len(ART), 'bytes')
     out.append('* --- sprites end ---')
-    s = open(ASM).read()
+    s = read_src()
     a = s.index('* --- sprites begin'); b = s.index('* --- sprites end ---\n') + len('* --- sprites end ---\n')
-    open(ASM, 'w').write(s[:a] + '\n'.join(out) + '\n' + s[b:])
+    write_src(s[:a] + '\n'.join(out) + '\n' + s[b:])
     if len(sys.argv) > 1:
         preview(sys.argv[1])
 

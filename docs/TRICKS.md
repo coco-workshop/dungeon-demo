@@ -11,7 +11,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | 6309 | found at start-up and switched to native mode |
 | Sound | a FIRQ for the 6-bit DAC: the effects sampled, at 5,000-8,000 samples a second; the music synthesized, at 3,000 |
 | Disk | `DUNGEON.BIN`, a 1K loader, which `LOADM` alone starts; `TITLE.DAT`, the title's picture (3.4K); `GAME.BIN`, the game, 31K in nine blocks; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
-| Source | one 11,000-line assembly file and twenty-five Python tools |
+| Source | 11,000 lines of assembly in fifteen files, and twenty-five Python tools |
 
 **Contents:** [The 3D view](#the-3d-view) · [Drawing fast](#drawing-fast) · [Sprites](#sprites) · [Text and the two screens](#text-and-the-two-screens) · [Memory](#memory) · [The 6309](#the-6309) · [Sound](#sound) · [The disk](#the-disk) · [The world](#the-world) · [The map's fog](#the-maps-fog) · [Odds and ends](#odds-and-ends) · [Tools](#tools) · [What we learned](#what-we-learned)
 

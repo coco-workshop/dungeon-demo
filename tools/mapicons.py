@@ -1,5 +1,5 @@
 """The map's icons: one picture per kind of square, 8x5 pixels (4 bytes
-x 5 rows, a map cell), written into src/dungeon.asm between the
+x 5 rows, a map cell), written into the source (src/) between the
 mapicons markers. They live in the view data page, mapped at $E000
 while the map is drawn. Also writes docs/images/map_icons.png (a
 preview) when run with --preview.
@@ -8,9 +8,9 @@ Usage: python3 tools/mapicons.py [--preview]
 
 Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later.
 """
+from paths import read_src, write_src
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASM = os.path.join(HERE, '..', 'src', 'dungeon.asm')
 
 # letters -> palette entries (see the palette in dungeon.asm)
 P = {'k': 0, '.': 4, '#': 5, 'y': 11, 'r': 13, 'w': 14, 'W': 10,
@@ -76,9 +76,9 @@ def emit():
         out.append('%-8sfcb     %s' % (name, ','.join('$%02X' % b for b in bs[:10])))
         out.append('        fcb     %s' % ','.join('$%02X' % b for b in bs[10:]))
     out.append('* --- mapicons end ---')
-    s = open(ASM).read()
+    s = read_src()
     a = s.index('* --- mapicons begin'); b = s.index('* --- mapicons end ---') + len('* --- mapicons end ---')
-    open(ASM, 'w').write(s[:a] + '\n'.join(out) + s[b:])
+    write_src(s[:a] + '\n'.join(out) + s[b:])
     print('map icons:', len(ICONS), '(%d bytes)' % (20 * len(ICONS)))
 
 

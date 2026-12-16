@@ -1,5 +1,5 @@
 """Build everything: regenerate the 3D view tables and the monster sprites
-into src/dungeon.asm,
+into the source (src/),
 then assemble and write release/DUNGEON.BIN and .DSK.
 Usage: python3 tools/build.py"""
 import os, subprocess, sys

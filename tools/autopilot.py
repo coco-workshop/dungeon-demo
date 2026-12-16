@@ -3,9 +3,9 @@ the stairs), checks every level it generates, and stops on a wild PC or
 stack. Usage: python3 tools/autopilot.py KEYPRESSES"""
 import sys,random,os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
-from asm6809 import assemble
+from asm6809 import assemble, assemble_file
 from paths import SRC, OUT
-_,S,_=assemble(open(SRC+'dungeon.asm').read())
+_,S,_=assemble_file(SRC+'dungeon.asm')
 MW=S["MAPW"]
 KEYCOL={1:(3,8),2:(4,8),3:(5,8),4:(6,8),5:(5,2),6:(3,4),7:(7,8)}
 dirs=[(0,-1),(1,0),(0,1),(-1,0)]

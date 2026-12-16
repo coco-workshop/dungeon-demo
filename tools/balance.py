@@ -12,11 +12,11 @@ Copyright (C) 2026 Daniel Spears; GPL-3.0-or-later."""
 import sys, os, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import CPU
-from asm6809 import assemble
+from asm6809 import assemble, assemble_file
 from paths import SRC, OUT
 import loadgame
 
-_, S, _ = assemble(open(SRC + 'dungeon.asm').read())
+_, S, _ = assemble_file(SRC + 'dungeon.asm')
 MW = S['MAPW']
 KEYCOL = {1: (3, 8), 2: (4, 8), 3: (5, 8), 4: (6, 8), 7: (7, 8)}
 DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
