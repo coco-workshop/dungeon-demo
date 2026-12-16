@@ -181,7 +181,8 @@ def map_icons():
 def things():
     c = C.boot(); shots = []
     for o, nm in ((1, 'stairs down'), (6, 'key'), (8, 'torch'), (9, 'weapon'), (11, 'healing potion'),
-                  (4, 'door'), (5, 'locked door'), (3, 'trap (found)'), (7, 'open doorway')):
+                  (4, 'door'), (5, 'locked door'), (7, 'open doorway'), (3, 'spike trap (found)'),
+                  (13, 'poison trap (found)'), (15, 'teleporter (found)')):
         setup(c, corridor(), {(8, 8): o})
         if o == 9: c.wr(S['MHP'] + 8 * W + 8, 1)
         C.view(c, 8, 9, 0, 'STAND'); shots.append((nm, C.grab(c).crop((64, 40, 320, 256))))

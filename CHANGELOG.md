@@ -3,10 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
-
-### Fixed
-- **A weapon a monster walked over came back as a bad weapon:** its type is kept in `MHP`, which the monster's hit points took over while it stood there, so picking it up later could give a weapon type that doesn't exist (a garbage name and picture). Now `UndPut`/`UndGet` keep the weapon's type with it in `UNDER` (top nibble) while a monster stands on it.
+## [0.28.0] - 2026-12-16
 
 ### Added
 - **Two new kinds of trap.** **Poison** (from level 3): 1 hit point every 3 s for 30 s, the health bar purple meanwhile; a healing potion cures it ("You drink a potion: the poison is gone."). **Teleporters** (from level 5): back to the level's start; a monster standing there comes into your square, face to face with you. From level 3 one trap in 3 is poison; from level 5 one in 3 is poison and one in 3 a teleporter. Each has its own look in the view and its own icon on the map and in the legend (spike traps are SPIKES there now). New object codes (12-15: hidden and found poison traps and teleporters) rather than a kind in `MHP`, which a monster walking over the square would overwrite.
@@ -17,6 +14,11 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 - The trap and poison code lives in low RAM (copied there at start), for room in the main program; the two new trap sprites sit after the split code in the view work page (`tools/sprites.py`'s `LATE`, a second marker block), where there was room for more detail.
 - The help page no longer lists L (the map's legend): the map shows that key itself. The lines below it moved up.
 - Built with lwtools 4.26 (the same disk as 4.25 gives).
+- Saves from 0.27.0 aren't loaded (new variables: the save's stamp no longer matches).
+- Docs: the user guide's things picture shows the three kinds of trap found; the map icons picture and its legend names (spikes, poison, teleporter) and the help page regenerated.
+
+### Fixed
+- **A weapon a monster walked over came back as a bad weapon:** its type is kept in `MHP`, which the monster's hit points took over while it stood there, so picking it up later could give a weapon type that doesn't exist (a garbage name and picture). Now `UndPut`/`UndGet` keep the weapon's type with it in `UNDER` (top nibble) while a monster stands on it.
 
 ## [0.27.0] - 2026-12-16
 
