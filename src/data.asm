@@ -482,7 +482,6 @@ m_bump  fcc     "Ouch! A wall blocks the way."
         fcb     0
 
 * Player state
-ldask   fcb     0               K or L pressed once: again does it
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs

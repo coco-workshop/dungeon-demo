@@ -279,16 +279,16 @@ hlp1
         fcc     "THIS HELP"
         fcb     0
         fcb     4,81,7
-        fcc     "K  L"
+        fcc     "L"
         fcb     0
         fcb     40,81,12
-        fcc     "SAVE, LOAD (ON THE MAP, L: LEGEND)"
+        fcc     "THE MAP'S LEGEND (WITH THE MAP UP)"
         fcb     0
         fcb     4,90,7
         fcc     "ENTER BREAK"
         fcb     0
         fcb     40,90,12
-        fcc     "MENU (SOUND, SMOOTH STEPS); PAUSE"
+        fcc     "MENU: SAVE, LOAD, OPTIONS; PAUSE"
         fcb     0
         fcb     4,99,7
         fcc     "P  T"
@@ -1127,38 +1127,19 @@ mi_fl   fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
         fcb     $44,$44,$44,$44,$44,$44,$44,$44,$44,$44
 * --- mapicons end ---
 * --- DrawInfoD: the info panel's values (from DrawInfo) ------------
-* --- K, L, the menu and pause (from main via k_data) ---------------
-* DataKey: A = 11 L load, 13 K save (each asks first: pressed again
-* straight after, it's done), 14 the menu, 15 pause, $40 save and $41
-* load now (chosen from the menu)
-DataKey cmpa    #14
-        bhs     dk_now
-        cmpa    ldask
-        beq     dk_go
-        sta     ldask
-        ldx     #m_ldask
-        cmpa    #11
-        beq     dk_ask
-        ldx     #m_svask
-dk_ask  lda     #11
-        jsr     LogLine
-        jmp     ks_end
-dk_go   cmpa    #11
-        beq     dk_ld
-        bra     dk_sv
-dk_now  clr     ldask
-        cmpa    #15
+* --- the menu and pause (from main via k_data) ---------------------
+* DataKey: A = 14 the menu, 15 pause, $40 save and $41 load (chosen
+* from the menu: saving and loading are there alone)
+DataKey cmpa    #15
         blo     MenuD
         beq     PauseD
         cmpa    #$40
         beq     dk_sv
-dk_ld   clr     ldask
-        ldx     #s_dlod         (said below the view meanwhile)
+dk_ld   ldx     #s_dlod         (said below the view meanwhile)
         stx     dkmsg
         ldx     #LoadD
         jmp     Go36
-dk_sv   clr     ldask
-        ldx     #s_dsav
+dk_sv   ldx     #s_dsav
         stx     dkmsg
         ldx     #SaveD
         jmp     Go36
@@ -1279,10 +1260,6 @@ mn_toff fcb     MNSTX,60,7
         fcc     "OFF"
         fcb     0,$FF
 MNSTX   equ     60
-m_ldask fcc     "Press L again to load your game."
-        fcb     0
-m_svask fcc     "Press K again to save your game."
-        fcb     0
 m_pause fcc     "Paused. Press any key."
         fcb     0
 * GrowlD: the nearest monster within 7 steps (DIST, as the monsters

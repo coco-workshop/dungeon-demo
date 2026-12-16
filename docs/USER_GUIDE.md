@@ -71,8 +71,7 @@ The top of the screen is pictures, the bottom is text: the view and the panel ab
 | **M** | Show or hide the map. |
 | **?** or **H** | The help pages (below). |
 | **Enter** or **F1** | The game menu (below): saving, loading, help, sound and smooth steps. |
-| **K** | Save the game: press it twice (see [Saving the game](#saving-the-game)). |
-| **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
+| **L** | While the map is up: the map's legend, what each picture on the map means; any key goes back. |
 | **Break** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
 
 The title, level and end screens take any key. When you die, you scream and fall, and the end screen ignores the keys until two seconds after.
@@ -83,7 +82,7 @@ Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Pr
 
 ![The game menu](images/guide_menu.png?v=0.26.0)
 
-1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): from the menu there's no need to press twice.
+1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): saving and loading are only here.
 3. **Help**: the help pages, as with **?**.
 4. **Sound** and 5. **Smooth steps**: the menu shows each switch as it is (ON or OFF); pressing the number turns it the other way, and the menu stays up so you can see it change.
 
@@ -203,9 +202,9 @@ You have **one life**. If your hit points reach 0, the game is over, and the nex
 
 ## Saving the game
 
-Choose **1** in the [game menu](#the-game-menu), or press **K** twice, to save the game. (The first **K** asks: **Press K again to save your game.** Any other key carries on.) It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **Game saved.** There is one saved game: saving again replaces it.
+Choose **1** in the [game menu](#the-game-menu) (**Enter** or **F1**) to save the game. It goes to the file `DUNGEON.SAV` on the game's disk, in the drive the game was loaded from, and the log says **Game saved.** There is one saved game: saving again replaces it.
 
-Choose **2** in the menu, or press **L** twice, to load it. (The first **L** asks: **Press L again to load your game.**) You are back where you saved, with the same level, health, torch, weapon, keys, potions, spare torches and map, and the log says **Game loaded.** (On the map, **L** shows the legend instead: put the map away first.)
+Choose **2** in the menu to load it. You are back where you saved, with the same level, health, torch, weapon, keys, potions, spare torches and map, and the log says **Game loaded.**
 
 The drive runs for a moment each time, the sound stops while it does, and **SAVING YOUR GAME...** or **LOADING YOUR GAME...** shows below the view instead of the log. Saving needs the game started from its disk (`LOADM"DUNGEON"`), and a disk that isn't write-protected. If something goes wrong, the log says so:
 

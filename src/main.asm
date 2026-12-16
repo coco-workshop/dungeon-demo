@@ -161,12 +161,12 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         lbeq    k_light
         cmpa    #18             18 U: unlock the door ahead
         lbeq    k_unlk
-        cmpa    #13             13 K save, 14 ENTER or F1 the menu,
-        bhs     k_data          15 BREAK pause ($40, $41: the menu's
-*                               save and load now)
+        cmpa    #13             13 K: nothing (saving and loading are
+        lbeq    main            the menu's alone)
+        bhs     k_data          14 ENTER or F1 the menu, 15 BREAK pause
+*                               ($40, $41: the menu's save and load)
         tsta                    0: something happened while waiting
         lbeq    k_fin2          (a monster moved or struck): redraw
-        clr     ldask           (any other key: K, L must ask again)
         cmpa    #6              6 S
         lbeq    k_search
         cmpa    #7              7 space: attack
@@ -176,8 +176,9 @@ main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
         cmpa    #12             12 sound on or off (the menu)
         lbeq    k_snd
         bra     mn_1
-mn_l    tst     mapmode
-        lbne    k_legend
+mn_l    tst     mapmode         11 L: the map's legend, while the map
+        lbne    k_legend        is up (else nothing)
+        jmp     main
 k_data  jsr     DPmap           (in the view data page)
         jmp     DataKey
 mn_1
