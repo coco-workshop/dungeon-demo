@@ -1153,8 +1153,6 @@ m_psnx  fcc     "The poison wears off."
         fcb     0
 m_tel   fcc     "A teleporter! You are back at the start."
         fcb     0
-m_telno fcc     "A teleporter flickers, and fails."
-        fcb     0
 m_locked fcc    "The door is locked. Find a key."
         fcb     0
 m_unlock fcc    "You unlock the door with a key."

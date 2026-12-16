@@ -254,8 +254,6 @@ msgsfx
         fcb     3
         fdb     m_tel
         fcb     14
-        fdb     m_telno
-        fcb     15
         fdb     m_ptake
         fcb     13
         fdb     m_ttake
@@ -339,23 +337,24 @@ k_tpsn  lda     #PSNN
         ldx     #m_psn
         lda     #13
         jmp     k_log
-* k_ttel: a teleporter: back to the level's start (1,1), and what is
-* there taken as a step would; with a monster standing there it fails
-k_ttel  lda     #1
-        tfr     a,b
-        jsr     GetObj
-        cmpa    #O_MON
-        blo     k_tt1
-        ldx     #m_telno
-        lda     #11
-        jmp     k_log
-k_tt1   lda     #11
+* k_ttel: a teleporter: back to the level's start (1,1), taken as a
+* step there would be; a monster standing there comes into your
+* square on the side you face, as one does when you walk into it
+k_ttel  lda     #11
         ldx     #m_tel
         jsr     LogLine
         lda     #1
-        sta     posx
-        sta     posy
-        jmp     k_rg
+        sta     tx
+        sta     ty
+        tfr     a,b
+        jsr     GetObj
+        clr     kmon
+        cmpa    #O_MON
+        blo     k_tt1
+        inc     kmon
+k_tt1   lda     facing
+        sta     kmdir
+        jmp     k_nomid
 
 * PsnTick: poisoned (psnn), a hit point every PSNGAP ticks, drawn on
 * the health bar alone (HpShow); at 0 hit points a redraw (you die);
