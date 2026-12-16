@@ -561,7 +561,7 @@ def throat(t, f, seed, rasp=0.4, sub=0.35):
     """a strained voice: a wavering sawtooth with a growl an octave
     down (the voice breaking) and a rasp of breath"""
     v = saw(t, f, 0.05, seed) + saw(t, f / 2, 0.05, seed + 1) * sub
-    return v, band(noise(len(t)), 900, 3600, 2) * rasp
+    return v, band(np.random.default_rng(seed).standard_normal(len(t)), 900, 3600, 2) * rasp
 
 
 def scream_agh():
@@ -677,12 +677,13 @@ def scream_raw():
     return np.tanh(out / np.max(np.abs(out)) * 2.5) * _fade(t, 0.02, 0.35)
 
 
-def scream_crack():
-    """a yell that cracks up into a falsetto shriek, then breaks off"""
+def scream_crack(k=1.0, fk=1.0):
+    """a yell that cracks up into a falsetto shriek, then breaks off
+    (k: its pitch, fk: the throat's formants, both x1 as first made)"""
     t = t_(0.95)
-    f = np.where(t < 0.35, glide(t, 180, 230, 230, 230, 230, 230), glide(t, 400, 430, 470, 460, 400, 330))
+    f = np.where(t < 0.35, glide(t, 180, 230, 230, 230, 230, 230), glide(t, 400, 430, 470, 460, 400, 330)) * k
     v, br = throat(t, f, 67, 0.35, np.where(t < 0.35, 0.5, 0.1))
-    out = voice(v, [(800, 1), (1300, 0.7), (2700, 0.3)]) + br
+    out = voice(v, [(800 * fk, 1), (1300 * fk, 0.7), (2700 * fk, 0.3)]) + br
     return out * _fade(t, 0.02, 0.2)
 
 
@@ -704,7 +705,10 @@ SCREAMS = {'scream_agh': (scream_agh, 'fast'), 'scream_fall': (scream_fall, 'fas
            'scream_roar': (scream_roar, 'fast'), 'scream_long': (scream_long, 'slow'),
            'scream_gut': (scream_gut, 'fast'), 'scream_shriek': (scream_shriek, 'fast'), 'scream_gasp': (scream_gasp, 'fast'),
            'scream_dying': (scream_dying, 'fast'), 'scream_raw': (scream_raw, 'fast'), 'scream_crack': (scream_crack, 'fast'),
-           'scream_thump': (scream_thump, 'fast')}
+           'scream_thump': (scream_thump, 'fast'),
+           'scream_crack_80': (lambda: scream_crack(0.8, 0.95), 'fast'),
+           'scream_crack_70': (lambda: scream_crack(0.7, 0.9), 'fast'),
+           'scream_crack_60': (lambda: scream_crack(0.6, 0.85), 'fast')}
 
 
 def screams(out):
@@ -775,7 +779,7 @@ def wav(path, data, rate, up=None):
 GAME = ['chop', 'clang', 'clank', 'whoosh', 'thud', 'tinkle', 'step1', 'step2', 'reveal']
 ORDER = GAME + ['death'] + ['rat', 'snake', 'slime', 'goblin', 'skeleton', 'orc', 'troll',
                             'spider', 'imp', 'wraith', 'vampire'] + ['creak', 'unlock',
-         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light', 'gutter']
+         'hurt', 'trap', 'rattle', 'knock', 'fizzle', 'light', 'gutter', 'scream']
 USE = PAGE - 256                          # each page ends in its volume tables
 NPAGES = 16
 
@@ -789,6 +793,8 @@ RATES.update(SLOW)
 
 def make(name):
     rate = RATES.get(name, FAST)
+    if name == 'scream':                 # yours: scream_crack, pitch x0.6 (chosen)
+        return coco(scream_crack(0.6, 0.85), rate, 0.9)
     if name == 'death':
         return coco(groanclatter(), rate, 0.85)
     late = {'hurt': hurt_blow, 'trap': trap_spikes, 'rattle': rattle, 'knock': knock, 'fizzle': fizzle, 'light': ignite, 'gutter': gutter}

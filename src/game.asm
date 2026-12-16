@@ -407,7 +407,15 @@ EndScreen
         jmp     Go36
 es_tail jsr     MapBack
         jsr     Present
-        ldx     #tdeath         a dirge, or daylight, till a key
+        tst     endwin          you died: the scream ("You have died.")
+        bne     es_mu           plays out, then 2 s more before any
+es_w1   tst     fpcm            key counts (AnyKey wants a key let
+        bne     es_w1           go and pressed after this)
+        ldb     #120
+es_w2   jsr     WaitVBL
+        decb
+        bne     es_w2
+es_mu   ldx     #tdeath         a dirge, or daylight, till a key
         tst     endwin
         beq     es_m
         ldx     #twin

@@ -75,7 +75,7 @@ The top of the screen is pictures, the bottom is text: the view and the panel ab
 | **L** | Load your saved game: press it twice. While the map is up, **L** is instead the map's legend, what each picture on the map means; any key goes back. |
 | **Break** | Pause: nothing moves, and your torch doesn't burn, until you press a key. |
 
-The title, level and end screens take any key.
+The title, level and end screens take any key. When you die, you scream, and the end screen ignores the keys until two seconds after.
 
 ### The game menu
 

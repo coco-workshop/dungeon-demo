@@ -5,6 +5,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ## [Unreleased]
 
+### Added
+- **Your death scream:** "You have died." plays a scream that cracks into a shriek (a new sample, `scream`: tools/pcm.py's `scream_crack` at 0.6 of its first pitch; SOUNDS.DAT is a page bigger, 12). The end screen then stays for 2 s after the scream ends before a key counts, and the dirge starts after. `python3 tools/pcm.py screams DIR` writes the trial screams as WAVs.
+
 ### Fixed
 - **No redraw of the view for each unit of torch burnt:** the torch's gauge is drawn straight onto both screens; the view is redrawn only when the light changes (75, 50, 25, 0). Since the torch burns in real time, that redraw came every 2 s while moving too, and a key pressed then waited behind it.
 - **Loading retries a sector that won't read** (4 tries, each with Disk BASIC's own retries) before giving up with the red border, so a passing read error (a FujiNet hiccup, say) no longer stops the load.
