@@ -439,12 +439,19 @@ bt_rd1  stb     DCSEC
         lda     #2
         sta     DCOPC
         pshs    x,y,u
-        sta     $FFD8           (0.89 MHz, as LOADM has it)
+        ldb     #4              4 tries (DSKCON's own retries in each)
+bt_rt   sta     $FFD8           (0.89 MHz, as LOADM has it)
+        pshs    b
         ldx     $C004
         jsr     ,x
         orcc    #$50
+        puls    b
         sta     $FFD9
-        puls    x,y,u
+        tst     DCSTA
+        beq     bt_rk
+        decb
+        bne     bt_rt
+bt_rk   puls    x,y,u
         tst     DCSTA
         rts
 bt_pal  fcb     $00,$01,$10,$06,$38,$07,$15,$2D     (as palette)

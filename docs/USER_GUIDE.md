@@ -36,7 +36,7 @@ The title screen plays a slow, dark tune and waits for a key. How long you take 
 
 **Sound:** nearly everything has a sound: footsteps, doors, locks, blows and misses, traps, things you pick up, the torch catching and guttering, and monsters dying. They are recorded-style sounds, and you can **hear monsters** near you, louder as they get closer, even ones you can't see. A short phrase plays as you go down to each level, a little lower each time, and the end has its own music. The [game menu](#the-game-menu) turns all sound off or on.
 
-The game reads itself and its sounds from the disk as it starts, which takes a while from a floppy (half a minute or so); meanwhile the title picture shows, with a yellow bar filling under it. If something is missing, it says so and goes back to BASIC: "DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING" or "DISK ERROR". (`LOADM"GAME"` on its own only says to use `LOADM"DUNGEON"`.)
+The game reads itself and its sounds from the disk as it starts, which takes a while from a floppy (half a minute or so); meanwhile the title picture shows, with a yellow bar filling under it. If something is missing, it says so and goes back to BASIC: "DUNGEON ESCAPE NEEDS A 512K COCO 3", "SOUNDS.DAT IS MISSING OR WRONG", "GAME.BIN IS MISSING" or "DISK ERROR". (`LOADM"GAME"` on its own only says to use `LOADM"DUNGEON"`.) If the disk stops reading part way through, even after several tries, the border turns red and the game stops there: reset the machine and load it again.
 
 > **VCC tip:** if the arrow keys do nothing, look at *Configuration → Joysticks*. A joystick set to *Keyboard* with the arrow-key layout takes the arrows away from the CoCo.
 

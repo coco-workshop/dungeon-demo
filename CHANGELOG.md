@@ -6,6 +6,7 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ## [Unreleased]
 
 ### Fixed
+- **Loading retries a sector that won't read** (4 tries, each with Disk BASIC's own retries) before giving up with the red border, so a passing read error (a FujiNet hiccup, say) no longer stops the load.
 - **Pickup sounds:** picking up a healing potion or a spare torch now plays the pickup sound, and walking into a locked door while carrying a key rattles it, as without one (their messages had no sound).
 - **The world now keeps real time while you move.** Everything timed by the game's tick (the torch burning, the monsters' moves and attacks, your arm's recovery after a blow, the hit arrows fading, the panel's flame and heartbeat, the monsters' animation and noises) ran only while the game waited for a key, so moving all the time nearly stopped it: in the test emulator, 30 s of steady turning gave 131 ticks (1,733 standing still) and burnt no torch at all. The vertical blank's IRQ now counts the frames of play, and the game catches up on them after each move: 1,791 ticks turning, 1,799 standing, and the torch burns the same (13 and 14 units). Monsters keep their pace while you move, so the game is harder than before.
 
