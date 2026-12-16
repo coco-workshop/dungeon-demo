@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Changed
+- The help page no longer lists L (the map's legend): the map shows that key itself. The lines below it moved up.
+- Built with lwtools 4.26 (the same disk as 4.25 gives).
+
 ## [0.27.0] - 2026-12-16
 
 ### Added

@@ -279,21 +279,15 @@ hlp1
         fcc     "THIS HELP"
         fcb     0
         fcb     4,81,7
-        fcc     "L"
-        fcb     0
-        fcb     40,81,12
-        fcc     "THE MAP'S LEGEND (WITH THE MAP UP)"
-        fcb     0
-        fcb     4,90,7
         fcc     "ENTER BREAK"
         fcb     0
-        fcb     40,90,12
+        fcb     40,81,12
         fcc     "MENU: SAVE, LOAD, OPTIONS; PAUSE"
         fcb     0
-        fcb     4,99,7
+        fcb     4,90,7
         fcc     "P  T"
         fcb     0
-        fcb     40,99,12
+        fcb     40,90,12
         fcc     "DRINK A POTION; LIGHT A TORCH"
         fcb     0
         fcb     156-46*3,119,12     (green, at the right: as the map's keys)
