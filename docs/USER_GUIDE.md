@@ -97,7 +97,7 @@ A key you press while the game is still drawing your last move is not lost: it i
 
 ## Moving around
 
-Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Switch **Smooth steps** off in the [game menu](#the-game-menu) and each move draws only its new view, which is quicker.
+Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Switch **Smooth steps** off in the [game menu](#the-game-menu) and each move draws only its new view, which is quicker. Either way you take at most four steps or turns a second, however fast you press the keys.
 
 Steps and turns aren't written in the log: the view shows them. Walking into a wall does nothing but make a thump. Walking into a closed door opens it, and it stays open.
 

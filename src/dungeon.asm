@@ -87,6 +87,7 @@ POTHP   equ     10
 MAXPOT  equ     3               potions you can carry
 MAXTOR  equ     3               spare torches you can carry
 FRESH   equ     99              a fresh torch's fuel (2 digits: 99%)
+MOVEGAP equ     15              frames between moves at least (4 a s)
 O_MON   equ     $10             monster, $10 + type (0-10); +$80 awake
 NMON    equ     11              monster types
 WRAITH  equ     9               (seen only within a square of you)
@@ -317,6 +318,17 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
+        cmpa    #1              a step or turn: no sooner than MOVEGAP
+        blo     mg_ok           frames after the last (a fixed pace,
+        cmpa    #4              however fast the keys or the machine)
+        bhi     mg_ok
+mg_w    ldb     vfrm
+        subb    lastmv
+        cmpb    #MOVEGAP
+        blo     mg_w
+        ldb     vfrm
+        stb     lastmv
+mg_ok
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
         cmpa    #16             16 P: drink a potion
@@ -1361,6 +1373,7 @@ gk_hit  tfr     b,a
 VIrq    lda     $FF02           acknowledge it (and the column driven:
         ldb     #1              put back at the end)
         stb     vflag
+        inc     vfrm            (frames, for the pace of moves)
         tst     clkon
         beq     vi_k
         ldx     #clock
@@ -6126,6 +6139,8 @@ level   fcb     1
 kills   fcb     0
 regen   fcb     0
 tick    fdb     0
+vfrm    fcb     0               frames (VIrq), and at the last move
+lastmv  fcb     0
 seed    fdb     1
 
 

@@ -100,6 +100,7 @@ A wraith can't be seen, on the map or in the view, or named on the Ahead line, u
 
 - **How monsters behave:** a monster in your square hits 5 times in 8. Asleep, it wanders within 3 squares of home. It wakes within 4 walking steps of you, or when it's in your torchlight, and gives up beyond 8.
 - **Sight:** the lit squares and one more in outline; past that nothing is drawn, and the Ahead line says DARKNESS.
+- **Moving:** at most one step or turn every 15 frames (`MOVEGAP`: 4 a second), timed by the vertical blank.
 - **The torch:** 99 units (`FRESH`), one every 128 ticks (about 2 seconds, so about 3½ minutes), counted only while the game waits for a key. It lights 4 squares down to 76, 3 from 75, 2 from 50, 1 from 25 (when the walls start to flicker), and none at 0.
 - **Traps:** a spike trap costs 2-5 hit points. As you walk you may spot one in the torchlight ahead, with a chance of 1 in 4 next to you or 1 in 6 two squares away (none in the dark). Searching finds a trap next to you 1 time in 2, a secret door 3 times in 4. After any move, 1 time in 8, a hidden trap or a secret door next to you gives itself away as a feeling ("SOMETHING FEELS WRONG HERE.", "YOU FEEL A FAINT DRAFT."), without saying where.
 - **A level:**
