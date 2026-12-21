@@ -143,7 +143,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ![Things you will find](images/guide_things.png?v=0.28.0)
 
-- **Stairs down:** they show at your feet while you stand on them. Press **SPACE** there to go down to the next level ("Stairs! SPACE takes them." when you step on). You can walk past them. A monster in your square must be fought off first: it blocks the way.
+- **Stairs down:** they show at your feet while you stand on them. Press **SPACE** there to go down to the next level ("Stairs! SPACE takes them." when you step on). If you face a door, SPACE works the door instead: turn away from it first. You can walk past them. A monster in your square must be fought off first: it blocks the way.
 - **Doors:** wooden, with a barred window and an iron knob. Face one and press **SPACE** to open it ("The door is shut. SPACE opens it." if you walk into it), and **SPACE** again to close it. Monsters can't get through a shut door.
 - **Locked doors:** these have a brass padlock on them. Walking into one only tells you so: "The door is locked. Find a key." (or, with a key, "The door is locked. SPACE unlocks it."). Face it and press **SPACE** to unlock it, using up a key, then **SPACE** again to open it. A monster in your square must be fought off before you can open or unlock a door, or take the stairs. The key is somewhere on the same level.
 - **Keys:** picked up as you walk over them. The panel shows how many you hold.

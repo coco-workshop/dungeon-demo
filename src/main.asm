@@ -405,11 +405,14 @@ k_lock  ldx     #m_locked       walking into a locked door: it stays
         lbeq    k_log
         ldx     #m_lockdu
         jmp     k_log
-* k_space: SPACE with nothing to fight ahead and not on the stairs:
+* k_space: SPACE with nothing to fight ahead: a door ahead comes
+* before the stairs you stand on (to take them, face away from it):
 * the door ahead opened (or, open, shut again), or unlocked with a key
 * (still shut: SPACE again opens it); a monster in your square blocks
-* them all. Anything
-* else: a swing at empty air
+* them all. No door ahead: the stairs if you stand on them (KaStair),
+* else a swing at empty air
+k_sp0   jsr     KaStair         no door ahead: on the stairs, down them
+        jmp     ka_sw           (LOW3); else a swing at the air
 k_space lda     facing
         ldx     #dirx
         ldb     a,x
@@ -426,7 +429,7 @@ k_space lda     facing
         cmpa    #O_OPEN
         beq     k_sp1
         cmpa    #O_LOCK
-        lbne    ka_sw
+        bne     k_sp0
 k_sp1   ldx     #foeo           a monster in your square: not now
         clrb
 k_sp2   tst     b,x

@@ -187,8 +187,7 @@ k_attack
         beq     ka_ahd
         stb     fside
         jmp     k_fslot
-ka_ahd  jsr     KaStair         on the stairs: down them (LOW3)
-        jmp     k_space         else a door ahead (main.asm)
+ka_ahd  jmp     k_space         a door ahead first, then the stairs
 ka_sw   ldx     #wrec           an empty swing takes as long as a blow
         ldb     wpn
         lda     b,x
