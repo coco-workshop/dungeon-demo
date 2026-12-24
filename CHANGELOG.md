@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
-## [Unreleased]
+## [0.28.1] - 2026-12-23
 
 ### Fixed
 - **SPACE on the stairs, facing a door, works the door** (opens, closes or unlocks it) instead of taking the stairs. The door ahead comes first; with no door ahead SPACE takes the stairs you stand on, so to go down, face away from the door. A monster in your square still blocks both.
