@@ -27,6 +27,8 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 
 The game needs a **CoCo 3 with 512K** or more (its sampled sounds need the room); on 128K the loader says so and goes back to BASIC.
 
+**Known issue:** on a GIME-Z the text below the split (the message log and status line) shows as garbage; the 3D view and panel are fine. It runs correctly with an original GIME (1987) and in XRoar. To be addressed in a later release.
+
 | File | Use |
 |---|---|
 | [release/DUNGEON.DSK](release/DUNGEON.DSK) | RS-DOS disk. Type `LOADM"DUNGEON"`; it starts by itself. `DUNGEON.BIN` is a small loader: it shows the title at once and reads the rest (`TITLE.DAT`, `GAME.BIN`, the game, and `SOUNDS.DAT`, the sampled sounds) with a bar that fills as it goes. `DUNGEON.SAV` is where the menu saves your game. |

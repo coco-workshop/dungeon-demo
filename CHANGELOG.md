@@ -8,6 +8,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 ### Fixed
 - **SPACE on the stairs, facing a door, works the door** (opens, closes or unlocks it) instead of taking the stairs. The door ahead comes first; with no door ahead SPACE takes the stairs you stand on, so to go down, face away from the door. A monster in your square still blocks both.
 
+### Known issues
+- **GIME-Z:** the text below the split (message log, Ahead and status lines) shows as garbage; the graphics above it are fine. Found on a GIME-Z, correct on an original GIME (1987) and in XRoar. Tests showed the GIME-Z's interrupt flags behave as the GIME87's, but after the mid-frame switch from graphics to text it fetches the text from elsewhere in memory, whichever way the mode is written. Left for a later release.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added
