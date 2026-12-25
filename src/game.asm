@@ -566,13 +566,15 @@ nboff   fdb     -MAPW,1,MAPW,-1     N E S W as map index steps
 ********************************************************************
 GetKey  ldb     #1              the clock runs (AnyKey stops it)
         stb     clkon
+        clr     kahead
         lda     pendk           a key chosen from the menu
         beq     gk_00
         clr     pendk
         rts
 gk_00   lda     klatch          a key pressed while the last move was
-        beq     gk_0            being drawn: act on it now
-        clr     klatch
+        beq     gk_0            being drawn: act on it now (pressed
+        clr     klatch          ahead: its in-between frame skipped)
+        inc     kahead
         rts
 gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for

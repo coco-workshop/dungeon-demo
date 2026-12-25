@@ -272,7 +272,9 @@ km_ok0  sta     kmdir
         blo     km_go           square, where it stands on the side
         inc     kmon            you came in towards
 km_go   lda     mapmode         animate the step (unless the map is
-        ora     nosmth          up, or smooth steps are off): a frame
+        ora     nosmth          up, or smooth steps are off, or keys
+        ora     kahead          are pressed ahead of the drawing): a
+        ora     klatch          frame
         bne     k_nomid         from half way, seen from the rear cell of the
         lda     posx            two (old cell walking forward, new
         ldb     posy            cell stepping back)

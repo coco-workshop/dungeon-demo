@@ -151,8 +151,12 @@ ss_1    stb     light           (squares lit, for the map's fog)
 ********************************************************************
 TurnAnim
         tst     mapmode         (not on the map, nor with smooth
-        bne     ta_x            steps off; A, the way of the turn,
-        tst     nosmth          must survive this)
+        bne     ta_x            steps off, nor with keys pressed ahead
+        tst     nosmth          of the drawing; A, the way of the turn,
+        bne     ta_x            must survive this)
+        tst     kahead
+        bne     ta_x
+        tst     klatch
         bne     ta_x
         pshs    a
         jsr     SetShade
