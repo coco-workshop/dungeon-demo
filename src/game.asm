@@ -571,11 +571,17 @@ GetKey  ldb     #1              the clock runs (AnyKey stops it)
         beq     gk_00
         clr     pendk
         rts
-gk_00   lda     klatch          a key pressed while the last move was
-        beq     gk_0            being drawn: act on it now (pressed
-        clr     klatch          ahead: its in-between frame skipped)
-        inc     kahead
+gk_00   lda     #1              a key pressed while the last move was
+gk_q    pshs    cc,a            being drawn: act on it now (pressed
+        orcc    #$10            ahead: its in-between frame skipped);
+        ldd     klatch          the one pressed after it waits next
+        beq     gk_0x           (IRQ off: KeyPeek may add one)
+        stb     klatch
+        clr     klatch2
+        puls    cc,b
+        stb     kahead
         rts
+gk_0x   puls    cc,a
 gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for
         clr     gkidle
@@ -605,7 +611,11 @@ gk_scan ldd     tick            count scan passes (seeds the dice)
         sta     gkidle
         clra
         rts
-gk_s1   ldx     #keytab
+gk_s1   tst     klatch          a press KeyPeek took (during Idle's
+        beq     gk_s2           drawing, say): it, not pressed ahead
+        clra
+        bra     gk_q
+gk_s2   ldx     #keytab
         ldb     #1
 gk_nxt  lda     ,x+
         beq     gk_scan         end of table: scan again
@@ -615,9 +625,8 @@ gk_nxt  lda     ,x+
         beq     gk_hit
         incb
         bra     gk_nxt
-gk_hit  tfr     b,a
-        sta     kheld           (this key is down: don't latch it)
-        clr     klatch          (nor if VIrq just did)
+gk_hit  jsr     KHit            (this key is down: not a new press for
+        tfr     b,a             KeyPeek, nor any it just took)
         rts
 
 * GkTick: a vertical blank since the last look: 1/60 s of the world
@@ -673,39 +682,6 @@ vi_k2   pshs    a
         sta     $FF02
         rti
 
-* KeyPeek: a quick look at the keyboard while a move is drawn. A key
-* pressed after the last one was let go is latched for GetKey, so a
-* quick tap during drawing isn't lost. Keeps all registers.
-KeyPeek pshs    d,x
-        clra                    any key down?
-        sta     $FF02
-        lda     $FF00
-        ora     #$80
-        inca
-        bne     kp_dn
-        clr     kheld           none: the last key has been let go
-        puls    d,x,pc
-kp_dn   lda     kheld           $FF: all that's down is old (AnyKey)
-        inca
-        beq     kp_x
-        tst     klatch          (one is enough)
-        bne     kp_x
-        ldx     #keytab         a key down that isn't the one held
-        ldb     #1
-kp_nxt  lda     ,x+
-        beq     kp_x
-        sta     $FF02
-        lda     $FF00
-        bita    ,x+
-        bne     kp_no
-        cmpb    kheld
-        bne     kp_hit
-kp_no   incb
-        bra     kp_nxt
-kp_hit  stb     klatch
-        stb     kheld
-kp_x    puls    d,x,pc
-
 keytab  fcb     $F7,$08         UP
         fcb     $EF,$08         DOWN
         fcb     $DF,$08         LEFT
@@ -724,6 +700,28 @@ keytab  fcb     $F7,$08         UP
         fcb     $FE,$04         P (row 2, column 0)
         fcb     $EF,$04         T (row 2, column 4): light a torch
         fcb     0
+KNUM    equ     (*-1-keytab)/2  keys in keytab
+* KHit: GetKey has taken key B (down now): not a new press for
+* KeyPeek, and none it took waits
+KHit    pshs    a,x
+        ldx     #kdown-1
+        lda     #1
+        sta     b,x
+        sta     kany
+        ldx     #0
+        stx     klatch
+        puls    a,x,pc
+* KMark: every key down now is held, not a new press (AnyKey)
+KMark   pshs    d,x
+        ldx     #kdown
+        ldd     #KNUM*256+1
+km_l    stb     ,x+
+        deca
+        bne     km_l
+        stb     kany
+        ldx     #0
+        stx     klatch
+        puls    d,x,pc
 
 * AnyKey: wait for every key to be let go, then for any key at all
 * (the title, level and end screens). Counts "tick" as it waits.
@@ -758,9 +756,7 @@ ak_k    clra
         ora     #$80
         inca
         beq     ak_lp
-        lda     #$FF            the keys down now aren't moves
-        sta     kheld
-        clr     klatch
+        jsr     KMark           the keys down now aren't moves
 ak_got  rts
 
 ********************************************************************
