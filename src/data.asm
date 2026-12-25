@@ -716,6 +716,8 @@ tmp2    rmb     1
 esshp   rmb     2               end screen picture
 klatch  rmb     1               a key pressed while drawing (code)
 kahead  rmb     1               this move's key was pressed ahead
+midsh   rmb     1               this move showed its in-between frame
+skipok  rmb     1               a plain step or turn (no event)
 nosmth  rmb     1               1: no in-between frames (T)
 is6309  rmb     1               running on a 6309, in native mode
 htn     rmb     1               HtGen: faces left in a cell

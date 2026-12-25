@@ -184,6 +184,7 @@ ta_1    sta     vf
         jsr     Compass
         clr     jrep
         jsr     Present
+        inc     midsh
 ta_x    rts
 
 ********************************************************************
