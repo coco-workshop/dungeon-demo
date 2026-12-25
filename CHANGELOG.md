@@ -5,6 +5,9 @@ vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
 ## [Unreleased]
 
+### Changed
+- **Quicker response to keys pressed in quick succession.** A move whose key was pressed while the last one was still being drawn skips its in-between (half-step or 45°) frame, and a plain step or turn whose in-between frame is up when the next key is already pressed goes straight on to it without drawing its final picture; any step with something happening (a monster coming in, an item, a trap, a door, the stairs) is always drawn in full. A single key press looks as before.
+
 ### Fixed
 - **Holding a key no longer stops the world.** While a key was held down the torch, monsters, poison and animations stood still, then caught up (up to 2 s) in a burst when it was let go. They now go on while it's held.
 - **Sparkles when letting go of a key:** the torch flicker set the walls' colour at once, wherever the picture was being drawn, and many times over in that catch-up burst. It's now set in the vertical blank.
