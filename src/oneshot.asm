@@ -396,6 +396,58 @@ HpShow  pshs    d,x,y,u
         jsr     HpPanel
         dec     jrep
         puls    d,x,y,u,pc
+
+* KeyPeek: a look at the keyboard while a move is drawn (and each
+* vertical blank). A key that has gone down since the last look is a
+* new press: it waits for GetKey in klatch, or klatch2 if that's taken
+* (two at most), so quick presses during drawing aren't lost; a key
+* held down is never taken twice. Keeps all registers.
+KeyPeek pshs    d,x,u
+        clra                    any key down?
+        sta     $FF02
+        lda     $FF00
+        ora     #$80
+        inca
+        bne     kp_dn
+        tst     kany            none: all of them up (once)
+        beq     kp_x
+        clr     kany
+        ldx     #kdown
+        ldb     #KNUM
+kp_cl   clr     ,x+
+        decb
+        bne     kp_cl
+        bra     kp_x
+kp_dn   sta     kany            (A not 0 here)
+        ldx     #keytab
+        ldu     #kdown
+kp_nxt  lda     ,x+
+        beq     kp_x
+        sta     $FF02           its column, its row bit: 0 = down
+        lda     $FF00
+        anda    ,x+
+        beq     kp_d
+        clr     ,u+             up
+        bra     kp_nxt
+kp_d    tst     ,u              down, and up last time: a new press
+        bne     kp_o
+        inc     ,u
+        tfr     u,d             its number, 1 on
+        subd    #kdown-1
+        tst     klatch
+        bne     kp_2
+        stb     klatch
+        bra     kp_o
+kp_2    tst     klatch2
+        bne     kp_o
+        stb     klatch2
+kp_o    leau    1,u
+        bra     kp_nxt
+kp_x    puls    d,x,u,pc
+klatch  fcb     0               new presses waiting: the first, and the
+klatch2 fcb     0               one after it
+kany    fcb     0               some key was down at the last look
+kdown   fcb     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0   each key's last look
 lowtop
         dephase
 lowend

@@ -154,6 +154,7 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
+        clr     skipok
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
         cmpa    #16             16 P: drink a potion
@@ -198,6 +199,7 @@ k_right lda     facing          turn right
         sta     facing
         lda     #1
         jsr     TurnAnim
+        inc     skipok          (the final picture may be left out)
         jmp     k_fin           (turns aren't logged: the view shows them)
 
 k_map   lda     mapmode         toggle the map
@@ -216,6 +218,7 @@ k_left  lda     facing          turn left
         sta     facing
         clra
         jsr     TurnAnim
+        inc     skipok
         jmp     k_fin
 
 k_fwd   ldx     #m_fwd
@@ -272,7 +275,9 @@ km_ok0  sta     kmdir
         blo     km_go           square, where it stands on the side
         inc     kmon            you came in towards
 km_go   lda     mapmode         animate the step (unless the map is
-        ora     nosmth          up, or smooth steps are off): a frame
+        ora     nosmth          up, or smooth steps are off, or keys
+        ora     kahead          are pressed ahead of the drawing): a
+        ora     klatch          frame
         bne     k_nomid         from half way, seen from the rear cell of the
         lda     posx            two (old cell walking forward, new
         ldb     posy            cell stepping back)
@@ -284,6 +289,7 @@ k_mid1  pshs    a,b
         jsr     Eject
         puls    a,b
         jsr     DrawMid
+        inc     skipok          (its in-between frame shown: +1)
 k_nomid jsr     Eject           those in your square stay behind
         tst     kmon
         beq     km_nm
@@ -343,7 +349,10 @@ k_rg    lda     posx            what is on the new square?
         bra     k_ok
 k_plain ldx     msg             a plain step: its sound, not logged
         jsr     SndMsg          (the view shows it)
-        jmp     k_fin
+        lda     kmon            no monster came in: the final picture
+        bne     k_pl2           may be left out (k_fin)
+        inc     skipok
+k_pl2   jmp     k_fin
 k_ok    lda     #10             white message
         bra     k_log
 
@@ -366,6 +375,11 @@ k_fin   tst     hp              look ahead for traps (if alive)
         beq     k_fin2
         jsr     Spot
         jsr     Sense           (and maybe a feeling about this place)
+        lda     skipok          a plain step or turn (+1) whose in-
+        cmpa    #2              between frame is up (+1), with the next
+        bne     k_fin2          key already pressed: on to it, its
+        tst     klatch          picture left out (the next draws in full)
+        lbne    main
 k_fin2  jsr     Redraw
         jsr     DrawInfo
         jsr     DrawStatus

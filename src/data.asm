@@ -467,6 +467,7 @@ m_bump  fcc     "Ouch! A wall blocks the way."
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs
+wallc   fcb     $FF              colour 4 for VIrq to set, $FF = none
 * the split screen and the sound's timer (see FqSlow, FirqS)
 sndvec  fdb     FirqN           the sound's FIRQ (the vector after a split)
 sndv    fdb     FirqNT          its timer part
@@ -713,7 +714,9 @@ ylim    rmb     1
 tmpw    rmb     2
 tmp2    rmb     1
 esshp   rmb     2               end screen picture
-klatch  rmb     1               a key pressed while drawing (code)
+kahead  rmb     1               this move's key was pressed ahead
+skipok  rmb     1               2: a plain step or turn (no event)
+*                               whose in-between frame was shown
 nosmth  rmb     1               1: no in-between frames (T)
 is6309  rmb     1               running on a 6309, in native mode
 htn     rmb     1               HtGen: faces left in a cell
@@ -742,7 +745,6 @@ ffxe    rmb     1
 hsave   rmb     2               FastFace: first column's height
 fwcnt   rmb     1               FastFace: sliver rows
 fsec    rmb     1               search found a secret door
-kheld   rmb     1               the last key is still down
 tsoff   rmb     2               title: letter offset
 tscol   rmb     1               title: letter colour
 atkdir  rmb     1               map direction an attack comes from

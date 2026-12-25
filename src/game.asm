@@ -566,21 +566,33 @@ nboff   fdb     -MAPW,1,MAPW,-1     N E S W as map index steps
 ********************************************************************
 GetKey  ldb     #1              the clock runs (AnyKey stops it)
         stb     clkon
+        clr     kahead
         lda     pendk           a key chosen from the menu
         beq     gk_00
         clr     pendk
         rts
-gk_00   lda     klatch          a key pressed while the last move was
-        beq     gk_0            being drawn: act on it now
-        clr     klatch
+gk_00   lda     #1              a key pressed while the last move was
+gk_q    pshs    cc,a            being drawn: act on it now (pressed
+        orcc    #$10            ahead: its in-between frame skipped);
+        ldd     klatch          the one pressed after it waits next
+        beq     gk_0x           (IRQ off: KeyPeek may add one)
+        stb     klatch
+        clr     klatch2
+        puls    cc,b
+        stb     kahead
         rts
+gk_0x   puls    cc,a
 gk_0    tst     gkidle          back after an idle event: no key to
         beq     gk_rel          wait for
         clr     gkidle
         bra     gk_scan
 gk_rel  tst     klatch          (a new key, while the last is held)
         bne     gk_00
-        clra                    drive every column low (a STA: CLR
+        bsr     GkTick          the world goes on while a key is held
+        beq     gk_r1
+        clra                    something to show: return 0, and wait
+        rts                     for the key to go up again after it
+gk_r1   clra                    drive every column low (a STA: CLR
         sta     $FF02           reads it first, and that read would
 *                               clear the vertical blank's IRQ)
         lda     $FF00
@@ -593,23 +605,17 @@ gk_dly  leax    -1,x
 gk_scan ldd     tick            count scan passes (seeds the dice)
         addd    #1
         std     tick
-        tst     vflag           a vertical blank since the last look:
-        beq     gk_s1           1/60 s of the world goes by
-        clr     vflag
-        jsr     Idle
-        lda     clock+1         a new second: show it
-        cmpa    lsec
-        beq     gk_ie
-        sta     lsec
-        jsr     TimeShow
-gk_ie   tst     ievent
+        bsr     GkTick
         beq     gk_s1
-        clr     ievent          something to show: return 0
-        lda     #1
+        lda     #1              something to show: return 0
         sta     gkidle
         clra
         rts
-gk_s1   ldx     #keytab
+gk_s1   tst     klatch          a press KeyPeek took (during Idle's
+        beq     gk_s2           drawing, say): it, not pressed ahead
+        clra
+        bra     gk_q
+gk_s2   ldx     #keytab
         ldb     #1
 gk_nxt  lda     ,x+
         beq     gk_scan         end of table: scan again
@@ -619,10 +625,28 @@ gk_nxt  lda     ,x+
         beq     gk_hit
         incb
         bra     gk_nxt
-gk_hit  tfr     b,a
-        sta     kheld           (this key is down: don't latch it)
-        clr     klatch          (nor if VIrq just did)
+gk_hit  jsr     KHit            (this key is down: not a new press for
+        tfr     b,a             KeyPeek, nor any it just took)
         rts
+
+* GkTick: a vertical blank since the last look: 1/60 s of the world
+* goes by (Idle), a new second shown. NE (ievent cleared) when there's
+* something to show
+GkTick  tst     vflag
+        beq     gt_x
+        clr     vflag
+        jsr     Idle
+        lda     clock+1         a new second: show it
+        cmpa    lsec
+        beq     gt_ie
+        sta     lsec
+        jsr     TimeShow
+gt_ie   tst     ievent
+        beq     gt_x
+        clr     ievent
+        andcc   #$FB            NE
+        rts
+gt_x    rts                     (EQ: from TST)
 
 * VIrq: the vertical blank's IRQ, 60 times a second, whatever the
 * game is doing. It tells WaitVBL and the waits for keys (vflag),
@@ -647,44 +671,16 @@ vi_c    inc     ,x              to the next
         cmpx    #clock+3
         blo     vi_c
         inc     ,x              hours
-vi_k    pshs    a
+vi_k    ldb     wallc           Flicker's colour 4 for the walls
+        bmi     vi_k2
+        stb     $FFB4
+        ldb     #$FF
+        stb     wallc
+vi_k2   pshs    a
         jsr     KeyPeek
         puls    a
         sta     $FF02
         rti
-
-* KeyPeek: a quick look at the keyboard while a move is drawn. A key
-* pressed after the last one was let go is latched for GetKey, so a
-* quick tap during drawing isn't lost. Keeps all registers.
-KeyPeek pshs    d,x
-        clra                    any key down?
-        sta     $FF02
-        lda     $FF00
-        ora     #$80
-        inca
-        bne     kp_dn
-        clr     kheld           none: the last key has been let go
-        puls    d,x,pc
-kp_dn   lda     kheld           $FF: all that's down is old (AnyKey)
-        inca
-        beq     kp_x
-        tst     klatch          (one is enough)
-        bne     kp_x
-        ldx     #keytab         a key down that isn't the one held
-        ldb     #1
-kp_nxt  lda     ,x+
-        beq     kp_x
-        sta     $FF02
-        lda     $FF00
-        bita    ,x+
-        bne     kp_no
-        cmpb    kheld
-        bne     kp_hit
-kp_no   incb
-        bra     kp_nxt
-kp_hit  stb     klatch
-        stb     kheld
-kp_x    puls    d,x,pc
 
 keytab  fcb     $F7,$08         UP
         fcb     $EF,$08         DOWN
@@ -704,6 +700,28 @@ keytab  fcb     $F7,$08         UP
         fcb     $FE,$04         P (row 2, column 0)
         fcb     $EF,$04         T (row 2, column 4): light a torch
         fcb     0
+KNUM    equ     (*-1-keytab)/2  keys in keytab
+* KHit: GetKey has taken key B (down now): not a new press for
+* KeyPeek, and none it took waits
+KHit    pshs    a,x
+        ldx     #kdown-1
+        lda     #1
+        sta     b,x
+        sta     kany
+        ldx     #0
+        stx     klatch
+        puls    a,x,pc
+* KMark: every key down now is held, not a new press (AnyKey)
+KMark   pshs    d,x
+        ldx     #kdown
+        ldd     #KNUM*256+1
+km_l    stb     ,x+
+        deca
+        bne     km_l
+        stb     kany
+        ldx     #0
+        stx     klatch
+        puls    d,x,pc
 
 * AnyKey: wait for every key to be let go, then for any key at all
 * (the title, level and end screens). Counts "tick" as it waits.
@@ -738,9 +756,7 @@ ak_k    clra
         ora     #$80
         inca
         beq     ak_lp
-        lda     #$FF            the keys down now aren't moves
-        sta     kheld
-        clr     klatch
+        jsr     KMark           the keys down now aren't moves
 ak_got  rts
 
 ********************************************************************
@@ -925,7 +941,8 @@ Flicker jsr     Rand            B = random
         bitb    #$30            1 in 4: dark grey
         bne     fk_w
         lda     #$07
-fk_w    sta     $FFB4
+fk_w    sta     wallc           (set by VIrq, in the vertical blank:
+*                               not written during the picture)
         tst     fuel
         beq     fk_x
         andb    #3              one of 3 flames
