@@ -7,7 +7,7 @@ How a 1.79 MHz 8-bit computer draws a first-person 3D dungeon, with real-time mo
 | Machine | CoCo 3: 6809 at 1.79 MHz, GIME graphics, 512K, no sprites, no blitter |
 | Screen | split: 320×128 graphics in 16 colours (the 3D view is 192×128), then 9 rows of the GIME's own 80-column text |
 | A view | about 180,000 cycles (0.1 s) for a corridor; a monster close up adds 20,000-57,000 |
-| A step or turn | two views (the in-between frame and the new one), the panel and the text: about 0.22 s; with smooth steps off (in the menu), one view |
+| A step or turn | two views (the in-between frame and the new one), the panel and the text: about 0.2-0.27 s; with smooth steps off (in the menu), one view. Keys pressed ahead skip the in-between frame, and a plain move with another key already waiting leaves out its final view |
 | 6309 | found at start-up and switched to native mode |
 | Sound | a FIRQ for the 6-bit DAC: the effects sampled, at 5,000-8,000 samples a second; the music synthesized, at 3,000 |
 | Disk | `DUNGEON.BIN`, a 1K loader, which `LOADM` alone starts; `TITLE.DAT`, the title's picture (3.4K); `GAME.BIN`, the game, 31K in nine blocks; `SOUNDS.DAT`, 88K of sampled sounds; `DUNGEON.SAV`, 4.75K for a saved game |
@@ -181,9 +181,9 @@ A square goes on the map if one of its lines crosses only open squares. The eigh
 
 **Random numbers.** A 16-bit Galois shift register, stepped 8 times per byte. It is seeded by how long you take to press a key on the title screen.
 
-**Keyboard.** The keyboard is polled while the game waits for a key, and looked at again on every vertical blank by the IRQ, whatever the game is busy with (drawing the view, the map, a sound). A key pressed then is remembered and acted on next, as is a second key pressed while the first is still held, so quick taps aren't lost. The IRQ's other jobs: telling the waits that a frame has gone by, and running the play clock. One catch: a 6809 `CLR` of an address reads it first, and reading `$FF02` acknowledges the vertical blank's interrupt, so a `CLR $FF02` at the wrong moment swallowed it. The keyboard code writes the columns with `STA`.
+**Keyboard.** The keyboard is polled while the game waits for a key, and looked at again on every vertical blank by the IRQ, whatever the game is busy with (drawing the view, the map, a sound). Each look remembers which keys were down, so only a key that has just gone down counts: up to two such presses are remembered and acted on next, so quick taps aren't lost, and a key held down (or two held together) is never taken again and again. The IRQ's other jobs: telling the waits that a frame has gone by, and running the play clock. One catch: a 6809 `CLR` of an address reads it first, and reading `$FF02` acknowledges the vertical blank's interrupt, so a `CLR $FF02` at the wrong moment swallowed it. The keyboard code writes the columns with `STA`.
 
-**Torch flicker for nothing.** At low fuel, the walls dim now and then by changing one palette register, `$FFB4`, so nothing is redrawn. It is left alone while the map is up, where that colour is the floor.
+**Torch flicker for nothing.** At low fuel, the walls dim now and then by changing one palette register, `$FFB4`, so nothing is redrawn. The change is made in the vertical blank: written in the middle of the picture, it showed as sparkles on a real machine. It is left alone while the map is up, where that colour is the floor.
 
 ## Tools
 

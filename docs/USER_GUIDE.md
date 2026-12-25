@@ -1,10 +1,10 @@
 # Dungeon Escape — User Guide
 
-*For version 0.28.1. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
+*For version 0.29.0. Text CC BY-SA 4.0. This guide has no spoilers. For how the game works inside, see [For programmers](#for-programmers).*
 
 You are an adventurer with a torch, a dagger and 30 hit points, at the top of a dungeon ten levels deep. Somewhere on each level a stair leads further down, and somewhere below, they say, is a way out. Find it before your torch, or your luck, runs out.
 
-![Title screen](images/title_screen.png?v=0.28.1)
+![Title screen](images/title_screen.png?v=0.29.0)
 
 ## Contents
 
@@ -42,7 +42,7 @@ The game reads itself and its sounds from the disk as it starts, which takes a w
 
 ## The screen
 
-![The game screen, numbered](images/guide_screen.png?v=0.28.1)
+![The game screen, numbered](images/guide_screen.png?v=0.29.0)
 
 The top of the screen is pictures, the bottom is text: the view and the panel above the blue line, the message log and two status lines below it.
 
@@ -79,7 +79,7 @@ The title, level and end screens take any key. When you die, you scream and fall
 
 Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Press a number to choose, or any other key to go back:
 
-![The game menu](images/guide_menu.png?v=0.28.1)
+![The game menu](images/guide_menu.png?v=0.29.0)
 
 1. **Save your game**, and 2. **Load your saved game** (see [Saving the game](#saving-the-game)): saving and loading are only here.
 3. **Help**: the help pages, as with **?**.
@@ -89,13 +89,13 @@ Press **Enter** (or **F1**) for the game menu. The game waits while it is up. Pr
 
 Press **?** (the **/** key, with or without SHIFT) or **H** for two pages of help over the view and the panel: your keys, then how to stay alive. **SPACE** turns the page; any other key takes you back to the game.
 
-![The help pages](images/guide_help.png?v=0.28.1)
+![The help pages](images/guide_help.png?v=0.29.0)
 
 A key you press while the game is still drawing your last move is not lost: it is done as soon as that move is finished. Holding a key down does not repeat it.
 
 ## Moving around
 
-Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Switch **Smooth steps** off in the [game menu](#the-game-menu) and each move draws only its new view, which is quicker. Either way you take at most four steps or turns a second, however fast you press the keys.
+Each level is a maze of narrow corridors and a few small rooms. You stand in the middle of a square and move one square at a time. Turning is on the spot, a quarter turn at a time. Every step and turn is shown with an in-between frame, so you can follow where you are going. Switch **Smooth steps** off in the [game menu](#the-game-menu) and each move draws only its new view, which is quicker. Press keys quickly and the game keeps up: a move pressed while the last is still being drawn skips its in-between frame, and up to two presses wait their turn. Holding a key down makes one move, not many.
 
 Steps and turns aren't written in the log: the view shows them. Walking into a wall does nothing but make a thump. Walking into a closed door opens it, and it stays open.
 
@@ -111,7 +111,7 @@ Your torch lights the way, and it burns whether you move or not.
 - "Your torch burns out. It is dark!": nothing is lit, until you light another.
 - Past the light you see only dotted outlines of the walls, and monsters' eyes glowing, one square further and no more. Beyond that it is dark, and the Ahead line says **darkness**.
 
-![The torch burning down](images/light_preview.png?v=0.28.1)
+![The torch burning down](images/light_preview.png?v=0.29.0)
 
 **Spare torches** are picked up as you walk over them ("You pick up a spare torch."). You can carry three; the panel shows how many you have. Press **T** to light one: you get a fresh torch, and whatever was left of the old one is gone. So when yours burns out, you stay in the dark until you press **T**. Keep an eye out for them.
 
@@ -119,7 +119,7 @@ Your torch lights the way, and it burns whether you move or not.
 
 Press **M** to unfold your map; press it again to put it away. The game keeps going while the map is up, and you can still walk and turn.
 
-![The map](images/guide_map.png?v=0.28.1)
+![The map](images/guide_map.png?v=0.29.0)
 
 Under the map, **MAPPED** tells you how much of the level's open floor is on your map so far; **L: LEGEND** is a reminder of the legend key. Between them, a warning shows while you look at the map: **SPOTTED!** in yellow when a monster is hunting you, and **ATTACKED!** in red when one is in your square or has just struck at you. A level's secrets count too, so you may not reach 100% without finding them.
 
@@ -128,7 +128,7 @@ The map starts blank and fills in as you explore:
 - **Your torchlight:** the squares it reaches go on the map, along with the walls at the edge of the light. Nothing behind a wall is shown until you go and look.
 - **The eight squares around you:** their walls and doors always go on the map, even in total darkness, as if you felt your way.
 
-![What the map shows (each kind of monster has its own icon)](images/guide_map_icons.png?v=0.28.1)
+![What the map shows (each kind of monster has its own icon)](images/guide_map_icons.png?v=0.29.0)
 
 Press **L** while the map is up for the legend. Dark grey squares are walls and light grey squares open floor. On the floor, from left to right above:
 
@@ -141,7 +141,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 ## Things you will find
 
-![Things you will find](images/guide_things.png?v=0.28.1)
+![Things you will find](images/guide_things.png?v=0.29.0)
 
 - **Stairs down:** they show at your feet while you stand on them. Press **SPACE** there to go down to the next level ("Stairs! SPACE takes them." when you step on). If you face a door, SPACE works the door instead: turn away from it first. You can walk past them. A monster in your square must be fought off first: it blocks the way.
 - **Doors:** wooden, with a barred window and an iron knob. Face one and press **SPACE** to open it ("The door is shut. SPACE opens it." if you walk into it), and **SPACE** again to close it. Monsters can't get through a shut door.
@@ -164,7 +164,7 @@ Press **L** while the map is up for the legend. Dark grey squares are walls and 
 
 Some walls are really **secret doors**. They look exactly like wall, but walking into one gives you a clue: "This wall sounds hollow...". Now and then, standing next to one, you may also feel "a faint draft" without being told where. Search (**S**) next to it, perhaps more than once, until "You find a secret door!". It is then an ordinary door. Somewhere there may be a **hidden room**; where it is, and what it holds, is for you to find out.
 
-![Finding a secret door](images/guide_secret.png?v=0.28.1)
+![Finding a secret door](images/guide_secret.png?v=0.29.0)
 
 ## Monsters
 
@@ -188,13 +188,13 @@ Fights happen **inside a square**. A monster that reaches you comes into your sq
 - **A monster** in your square attacks when its turn comes. It doesn't always hit.
 - **Attack arrows:** each attack flashes a small arrow at the edge of the view, pointing at the attacker: top for in front, left or right for beside you, bottom for behind. **Red** means it hit you, **yellow** that it missed. Attacks from several sides show together. An arrow goes as soon as there's nothing on that side any more.
 
-![Attack arrows](images/attack_indicator.png?v=0.28.1)
+![Attack arrows](images/attack_indicator.png?v=0.29.0)
 
 - **Backing off:** a side with a monster on it blocks that way, but you can leave through any free side. The monster stays in the square you left, one square from you, and chases you again.
 
 ## Levels and death
 
-![Level screen](images/level_screen.png?v=0.28.1)
+![Level screen](images/level_screen.png?v=0.29.0)
 
 Going down the stairs gives you a short rest, which heals a little. Each time you go down the stairs, a screen shows the new level with your kills and hit points. Deeper levels have more monsters, doors, traps and secret doors.
 

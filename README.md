@@ -4,7 +4,7 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 
 **How to play:** the [user guide](docs/USER_GUIDE.md). It, and this page, have no spoilers.
 
-![Title screen](docs/images/title_screen.png?v=0.28.1)
+![Title screen](docs/images/title_screen.png?v=0.29.0)
 
 ## What it is
 
@@ -20,8 +20,8 @@ A dungeon game demo written in 6809 assembly for the CoCo 3, made in conversatio
 - **Only what your torch shows:** past its light you see one square of outline, then darkness.
 - **Faster on a 6309**, if your CoCo 3 has one.
 
-![The game screen](docs/images/game_screen.png?v=0.28.1)
-![The map, with only what you've seen](docs/images/fog_preview.png?v=0.28.1)
+![The game screen](docs/images/game_screen.png?v=0.29.0)
+![The map, with only what you've seen](docs/images/fog_preview.png?v=0.29.0)
 
 ## Running it
 
