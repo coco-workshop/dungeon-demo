@@ -154,7 +154,6 @@ NewGame lda     #MAXHP
 
 * --- main loop: wait for a key, act, redraw -----------------------
 main    jsr     GetKey          A = 1 up, 2 down, 3 left, 4 right, 5 M
-        clr     midsh
         clr     skipok
         cmpa    #11             11 L: the map's legend (while the map
         beq     mn_l            is up), else load the saved game
@@ -290,7 +289,7 @@ k_mid1  pshs    a,b
         jsr     Eject
         puls    a,b
         jsr     DrawMid
-        inc     midsh
+        inc     skipok          (its in-between frame shown: +1)
 k_nomid jsr     Eject           those in your square stay behind
         tst     kmon
         beq     km_nm
@@ -376,11 +375,10 @@ k_fin   tst     hp              look ahead for traps (if alive)
         beq     k_fin2
         jsr     Spot
         jsr     Sense           (and maybe a feeling about this place)
-        tst     skipok          a plain step or turn whose in-between
-        beq     k_fin2          frame is up, with the next key already
-        tst     midsh           pressed: on to it, its picture left
-        beq     k_fin2          out (the next move draws in full)
-        tst     klatch
+        lda     skipok          a plain step or turn (+1) whose in-
+        cmpa    #2              between frame is up (+1), with the next
+        bne     k_fin2          key already pressed: on to it, its
+        tst     klatch          picture left out (the next draws in full)
         lbne    main
 k_fin2  jsr     Redraw
         jsr     DrawInfo

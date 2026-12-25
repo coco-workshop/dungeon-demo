@@ -637,8 +637,7 @@ gt_ie   tst     ievent
         clr     ievent
         andcc   #$FB            NE
         rts
-gt_x    orcc    #$04            EQ
-        rts
+gt_x    rts                     (EQ: from TST)
 
 * VIrq: the vertical blank's IRQ, 60 times a second, whatever the
 * game is doing. It tells WaitVBL and the waits for keys (vflag),

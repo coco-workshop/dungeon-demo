@@ -184,7 +184,7 @@ ta_1    sta     vf
         jsr     Compass
         clr     jrep
         jsr     Present
-        inc     midsh
+        inc     skipok          (its in-between frame shown: +1)
 ta_x    rts
 
 ********************************************************************
