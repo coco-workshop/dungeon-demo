@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The project uses
 vMAJOR.MINOR.PATCH versions (see [VERSION](VERSION)).
 
+## [Unreleased]
+
+### Fixed
+- **Holding a key no longer stops the world.** While a key was held down the torch, monsters, poison and animations stood still, then caught up (up to 2 s) in a burst when it was let go. They now go on while it's held.
+- **Sparkles when letting go of a key:** the torch flicker set the walls' colour at once, wherever the picture was being drawn, and many times over in that catch-up burst. It's now set in the vertical blank.
+
 ## [0.28.1] - 2026-12-23
 
 ### Fixed
