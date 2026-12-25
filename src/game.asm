@@ -580,7 +580,11 @@ gk_0    tst     gkidle          back after an idle event: no key to
         bra     gk_scan
 gk_rel  tst     klatch          (a new key, while the last is held)
         bne     gk_00
-        clra                    drive every column low (a STA: CLR
+        bsr     GkTick          the world goes on while a key is held
+        beq     gk_r1
+        clra                    something to show: return 0, and wait
+        rts                     for the key to go up again after it
+gk_r1   clra                    drive every column low (a STA: CLR
         sta     $FF02           reads it first, and that read would
 *                               clear the vertical blank's IRQ)
         lda     $FF00
@@ -593,19 +597,9 @@ gk_dly  leax    -1,x
 gk_scan ldd     tick            count scan passes (seeds the dice)
         addd    #1
         std     tick
-        tst     vflag           a vertical blank since the last look:
-        beq     gk_s1           1/60 s of the world goes by
-        clr     vflag
-        jsr     Idle
-        lda     clock+1         a new second: show it
-        cmpa    lsec
-        beq     gk_ie
-        sta     lsec
-        jsr     TimeShow
-gk_ie   tst     ievent
+        bsr     GkTick
         beq     gk_s1
-        clr     ievent          something to show: return 0
-        lda     #1
+        lda     #1              something to show: return 0
         sta     gkidle
         clra
         rts
@@ -622,6 +616,26 @@ gk_nxt  lda     ,x+
 gk_hit  tfr     b,a
         sta     kheld           (this key is down: don't latch it)
         clr     klatch          (nor if VIrq just did)
+        rts
+
+* GkTick: a vertical blank since the last look: 1/60 s of the world
+* goes by (Idle), a new second shown. NE (ievent cleared) when there's
+* something to show
+GkTick  tst     vflag
+        beq     gt_x
+        clr     vflag
+        jsr     Idle
+        lda     clock+1         a new second: show it
+        cmpa    lsec
+        beq     gt_ie
+        sta     lsec
+        jsr     TimeShow
+gt_ie   tst     ievent
+        beq     gt_x
+        clr     ievent
+        andcc   #$FB            NE
+        rts
+gt_x    orcc    #$04            EQ
         rts
 
 * VIrq: the vertical blank's IRQ, 60 times a second, whatever the
