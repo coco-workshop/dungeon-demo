@@ -467,6 +467,7 @@ m_bump  fcc     "Ouch! A wall blocks the way."
 pendk   fcb     0               a key chosen from the menu
 vflag   fcb     0               VIrq: a vertical blank since cleared
 clkon   fcb     0               VIrq: the clock runs
+wallc   fcb     $FF              colour 4 for VIrq to set, $FF = none
 * the split screen and the sound's timer (see FqSlow, FirqS)
 sndvec  fdb     FirqN           the sound's FIRQ (the vector after a split)
 sndv    fdb     FirqNT          its timer part

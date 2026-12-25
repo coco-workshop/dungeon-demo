@@ -647,7 +647,12 @@ vi_c    inc     ,x              to the next
         cmpx    #clock+3
         blo     vi_c
         inc     ,x              hours
-vi_k    pshs    a
+vi_k    ldb     wallc           Flicker's colour 4 for the walls
+        bmi     vi_k2
+        stb     $FFB4
+        ldb     #$FF
+        stb     wallc
+vi_k2   pshs    a
         jsr     KeyPeek
         puls    a
         sta     $FF02
@@ -925,7 +930,8 @@ Flicker jsr     Rand            B = random
         bitb    #$30            1 in 4: dark grey
         bne     fk_w
         lda     #$07
-fk_w    sta     $FFB4
+fk_w    sta     wallc           (set by VIrq, in the vertical blank:
+*                               not written during the picture)
         tst     fuel
         beq     fk_x
         andb    #3              one of 3 flames
